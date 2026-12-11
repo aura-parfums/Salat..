@@ -102,7 +102,7 @@ class SalatCircularWidgetProvider : AppWidgetProvider() {
 
         private fun renderCircularRingBitmap(context: Context, progressPercent: Int): Bitmap {
             val density = context.resources.displayMetrics.density
-            val sizePx = (144f * density).toInt().coerceIn(220, 440)
+            val sizePx = (148f * density).toInt().coerceIn(220, 440)
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
 
@@ -179,8 +179,8 @@ class SalatCircularWidgetProvider : AppWidgetProvider() {
                     intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                // Non-waking RTC alarm preserves battery while keeping widget live whenever awake
-                am.set(AlarmManager.RTC, nextMinuteMs, pi)
+                // Non-waking RTC window preserves battery while keeping countdown fresh minute-by-minute
+                am.setWindow(AlarmManager.RTC, nextMinuteMs, 10_000L, pi)
             } catch (_: Exception) {
             }
         }

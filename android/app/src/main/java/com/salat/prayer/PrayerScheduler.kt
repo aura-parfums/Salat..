@@ -315,8 +315,9 @@ object PrayerScheduler {
         val mins = totalMinutes % 60
         val remainingText = when {
             remainingMs <= 45_000L -> "الآن"
-            hours > 0 -> String.format(Locale.US, "متبقي %02d:%02d", hours, mins)
-            else -> "متبقي $mins د"
+            hours > 0 && mins > 0 -> "متبقي ${hours} س ${mins} د"
+            hours > 0 -> "متبقي ${hours} س"
+            else -> "متبقي ${mins} د"
         }
 
         return PrayerWidgetSnapshot(
@@ -376,6 +377,7 @@ object PrayerScheduler {
                         putExtra("cityNameAr", cityNameAr)
                         putExtra("time24h", prayer.time24h)
                         putExtra("leadMinutes", settings.preAdhanMinutes)
+                        putExtra("prayerTriggerAtMs", prayer.triggerAtMs)
                     }
                     scheduleExact(
                         alarmManager = alarmManager,

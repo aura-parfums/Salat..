@@ -91,7 +91,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
-        webView = WebView(this)
+        webView = WebView(this).apply {
+            setBackgroundColor(android.graphics.Color.parseColor("#0D1522"))
+        }
         setContentView(webView)
 
         assetLoader = WebViewAssetLoader.Builder()
@@ -538,6 +540,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     });
                     localStorage.setItem('prayer_app_completed_v1', JSON.stringify(logs));
                     localStorage.setItem('prayer_app_pending_locks_v1', JSON.stringify(locks));
+                    window.dispatchEvent(new CustomEvent('salat-native-synced'));
                   }
                 }
                 if (!window.__salatNativeHooked) {

@@ -23,6 +23,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             }
 
             "pre_adhan" -> {
+                val prayerTriggerAtMs = intent.getLongExtra("prayerTriggerAtMs", 0L)
+                // Never fire delayed "prepare for Wudu" alert right when Adhan time arrives
+                if (prayerTriggerAtMs > 0L && System.currentTimeMillis() >= prayerTriggerAtMs - 60_000L) {
+                    return
+                }
                 val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "الصلاة"
                 val cityNameAr = intent.getStringExtra("cityNameAr") ?: ""
                 val leadMinutes = intent.getIntExtra("leadMinutes", 10)
@@ -72,6 +77,12 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
 
         val pendingResult = goAsync()
+        // Dismiss any lingering pre-Adhan Wudu notification once Adhan arrives
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(8101)
+        } catch (_: Exception) {
+        }
         val prayerId = intent.getStringExtra("prayerId") ?: "maghrib"
         val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "المغرب"
         val cityNameAr = intent.getStringExtra("cityNameAr") ?: "الدار البيضاء"

@@ -206,6 +206,21 @@ export default function App() {
     nativeBridge?.syncSettings?.(JSON.stringify(next));
   }, []);
 
+  const isAndroidNativeShell =
+    typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
+
+  // Listen for native Android prayer confirmation syncs on resume
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setCompletedByDate(loadSavedLogs());
+      setPendingLocks(loadSavedPendingLocks());
+    };
+    window.addEventListener('salat-native-synced', syncFromStorage);
+    return () => {
+      window.removeEventListener('salat-native-synced', syncFromStorage);
+    };
+  }, []);
+
   // Secret keyboard shortcut Ctrl+Shift+T (or Cmd+Shift+T) to open private developer test panel
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -442,11 +457,17 @@ export default function App() {
   const triggeredAlertsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    // On Android APK, native PrayerScheduler + PrayerOverlayService exclusively handles all Adhan, Reminder Lock, and Pre-Adhan alerts
+    if (isAndroidNativeShell) return;
+
     const prevMs = lastCheckedMsRef.current;
     const currMs = now.getTime();
     lastCheckedMsRef.current = currMs;
 
     if (currMs <= prevMs) return;
+
+    // Only fire reminder notifications if they happened within the last 2 minutes (prevents stale blasts after waking from sleep)
+    const MAX_STALE_MS = 2 * 60 * 1000;
 
     // 1. Pre-Adhan Alerts (#3)
     if (settings.preAdhanMinutes > 0) {
@@ -454,7 +475,12 @@ export default function App() {
       for (const prayer of schedule.prayers) {
         if (!prayer.isObligatory) continue;
         const alertAtMs = prayer.time.getTime() - leadMs;
-        if (alertAtMs > prevMs && alertAtMs <= currMs) {
+        if (
+          alertAtMs > prevMs &&
+          alertAtMs <= currMs &&
+          currMs - alertAtMs <= MAX_STALE_MS &&
+          currMs < prayer.time.getTime() - 60_000
+        ) {
           const alertKey = `pre-${schedule.localDateKey}-${prayer.id}-${settings.preAdhanMinutes}`;
           if (!triggeredAlertsRef.current.has(alertKey)) {
             triggeredAlertsRef.current.add(alertKey);
@@ -471,7 +497,7 @@ export default function App() {
     // 2. Last Third of Night Alert (#3)
     if (settings.lastThirdNightEnabled) {
       const lastThirdMs = schedule.lastThirdNightTime.getTime();
-      if (lastThirdMs > prevMs && lastThirdMs <= currMs) {
+      if (lastThirdMs > prevMs && lastThirdMs <= currMs && currMs - lastThirdMs <= MAX_STALE_MS) {
         const alertKey = `last-third-${schedule.localDateKey}`;
         if (!triggeredAlertsRef.current.has(alertKey)) {
           triggeredAlertsRef.current.add(alertKey);
@@ -496,7 +522,7 @@ export default function App() {
 
         if (dhuhr) {
           const kahfAtMs = dhuhr.time.getTime() - 2 * 60 * 60 * 1000;
-          if (kahfAtMs > prevMs && kahfAtMs <= currMs) {
+          if (kahfAtMs > prevMs && kahfAtMs <= currMs && currMs - kahfAtMs <= MAX_STALE_MS) {
             const alertKey = `friday-kahf-${schedule.localDateKey}`;
             if (!triggeredAlertsRef.current.has(alertKey)) {
               triggeredAlertsRef.current.add(alertKey);
@@ -511,7 +537,7 @@ export default function App() {
 
         if (maghrib) {
           const duaAtMs = maghrib.time.getTime() - 45 * 60 * 1000;
-          if (duaAtMs > prevMs && duaAtMs <= currMs) {
+          if (duaAtMs > prevMs && duaAtMs <= currMs && currMs - duaAtMs <= MAX_STALE_MS) {
             const alertKey = `friday-dua-${schedule.localDateKey}`;
             if (!triggeredAlertsRef.current.has(alertKey)) {
               triggeredAlertsRef.current.add(alertKey);
@@ -556,7 +582,7 @@ export default function App() {
     if (latestPrayer) {
       triggerPrayerArrival(latestPrayer);
     }
-  }, [now, schedule, completedByDate, settings, city.nameAr, city.timeZone, enqueueLock, triggerPrayerArrival]);
+  }, [isAndroidNativeShell, now, schedule, completedByDate, settings, city.nameAr, city.timeZone, enqueueLock, triggerPrayerArrival]);
 
   const handleSelectCity = (nextCity: CityLocation) => {
     setCity(nextCity);

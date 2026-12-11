@@ -18155,17 +18155,18 @@ var QuranScreen = () => {
 		onClose: () => setQuranReward(null)
 	})] });
 };
+// src/assets/images/salat_app_icon_1796955927758.jpg
+var salat_app_icon_1796955927758_default = "/assets/salat_app_icon_1796955927758-CNc3Sz_d.jpg";
 // src/components/SplashScreen.tsx
-var APP_ICON_SRC = "/src/assets/images/salat_app_icon_1796955927758.jpg";
-var SplashScreen = ({ onComplete }) => {
+var SplashScreen = import_react.memo(({ onComplete }) => {
 	const [fadingOut, setFadingOut] = (0, import_react.useState)(false);
 	const [imgFailed, setImgFailed] = (0, import_react.useState)(false);
 	const onCompleteRef = (0, import_react.useRef)(onComplete);
 	onCompleteRef.current = onComplete;
 	(0, import_react.useEffect)(() => {
 		const prefersReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const fadeDelay = prefersReduced ? 500 : 1850;
-		const endDelay = prefersReduced ? 700 : 2350;
+		const fadeDelay = prefersReduced ? 450 : 1150;
+		const endDelay = prefersReduced ? 650 : 1550;
 		const fadeTimer = window.setTimeout(() => setFadingOut(true), fadeDelay);
 		const doneTimer = window.setTimeout(() => onCompleteRef.current(), endDelay);
 		return () => {
@@ -18177,9 +18178,9 @@ var SplashScreen = ({ onComplete }) => {
 		role: "presentation",
 		onClick: () => {
 			setFadingOut(true);
-			window.setTimeout(onComplete, 220);
+			window.setTimeout(() => onCompleteRef.current(), 180);
 		},
-		className: `fixed inset-0 z-[1000] bg-[#0D1522] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none transition-opacity duration-500 ${fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"}`,
+		className: `fixed inset-0 z-[1000] bg-[#0D1522] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none transition-opacity duration-400 ${fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"}`,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			"aria-hidden": "true",
 			className: "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(244,184,88,0.16)_0%,rgba(13,21,34,0.6)_44%,rgba(13,21,34,1)_82%)]"
@@ -18189,8 +18190,10 @@ var SplashScreen = ({ onComplete }) => {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "relative w-28 h-28 sm:w-32 sm:h-32 rounded-[28px] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.65),0_0_40px_rgba(244,184,88,0.18)] border border-[#F4B858]/25 bg-[#0D1522] flex items-center justify-center",
 					children: !imgFailed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
-						src: APP_ICON_SRC,
+						src: salat_app_icon_1796955927758_default,
 						alt: "شعار تطبيق صلاتك",
+						loading: "eager",
+						decoding: "sync",
 						referrerPolicy: "no-referrer",
 						onError: () => setImgFailed(true),
 						className: "w-full h-full object-cover"
@@ -18237,13 +18240,14 @@ var SplashScreen = ({ onComplete }) => {
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "w-24 h-0.5 rounded-full overflow-hidden bg-[#2A2E37] mt-2",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-full w-full bg-gradient-to-l from-[#FFD9A3] via-[#F4B858] to-transparent animate-pulse" })
+					className: "w-24 h-0.5 rounded-full overflow-hidden bg-[#2A2E37] mt-1",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-full w-full bg-gradient-to-l from-[#FFD9A3] via-[#F4B858] to-transparent" })
 				})
 			]
 		})]
 	});
-};
+});
+SplashScreen.displayName = "SplashScreen";
 // src/components/SettingsScreen.tsx
 var MAX_CUSTOM_AUDIO_BYTES = 0xf00000;
 var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted, onUpdateSettings, onToggleTheme, onOpenCityPicker }) => {
@@ -18982,6 +18986,17 @@ function App() {
 		saveSalatSettings(next);
 		window.SalatNative?.syncSettings?.(JSON.stringify(next));
 	}, []);
+	const isAndroidNativeShell = typeof window !== "undefined" && Boolean(window.SalatNative);
+	(0, import_react.useEffect)(() => {
+		const syncFromStorage = () => {
+			setCompletedByDate(loadSavedLogs());
+			setPendingLocks(loadSavedPendingLocks());
+		};
+		window.addEventListener("salat-native-synced", syncFromStorage);
+		return () => {
+			window.removeEventListener("salat-native-synced", syncFromStorage);
+		};
+	}, []);
 	(0, import_react.useEffect)(() => {
 		const handleKeyDown = (e) => {
 			if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "t") {
@@ -19153,16 +19168,18 @@ function App() {
 	const triggeredKeysRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const triggeredAlertsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	(0, import_react.useEffect)(() => {
+		if (isAndroidNativeShell) return;
 		const prevMs = lastCheckedMsRef.current;
 		const currMs = now.getTime();
 		lastCheckedMsRef.current = currMs;
 		if (currMs <= prevMs) return;
+		const MAX_STALE_MS = 12e4;
 		if (settings.preAdhanMinutes > 0) {
 			const leadMs = settings.preAdhanMinutes * 60 * 1e3;
 			for (const prayer of schedule.prayers) {
 				if (!prayer.isObligatory) continue;
 				const alertAtMs = prayer.time.getTime() - leadMs;
-				if (alertAtMs > prevMs && alertAtMs <= currMs) {
+				if (alertAtMs > prevMs && alertAtMs <= currMs && currMs - alertAtMs <= MAX_STALE_MS && currMs < prayer.time.getTime() - 6e4) {
 					const alertKey = `pre-${schedule.localDateKey}-${prayer.id}-${settings.preAdhanMinutes}`;
 					if (!triggeredAlertsRef.current.has(alertKey)) {
 						triggeredAlertsRef.current.add(alertKey);
@@ -19177,7 +19194,7 @@ function App() {
 		}
 		if (settings.lastThirdNightEnabled) {
 			const lastThirdMs = schedule.lastThirdNightTime.getTime();
-			if (lastThirdMs > prevMs && lastThirdMs <= currMs) {
+			if (lastThirdMs > prevMs && lastThirdMs <= currMs && currMs - lastThirdMs <= MAX_STALE_MS) {
 				const alertKey = `last-third-${schedule.localDateKey}`;
 				if (!triggeredAlertsRef.current.has(alertKey)) {
 					triggeredAlertsRef.current.add(alertKey);
@@ -19198,7 +19215,7 @@ function App() {
 				const maghrib = schedule.prayers.find((p) => p.id === "maghrib");
 				if (dhuhr) {
 					const kahfAtMs = dhuhr.time.getTime() - 72e5;
-					if (kahfAtMs > prevMs && kahfAtMs <= currMs) {
+					if (kahfAtMs > prevMs && kahfAtMs <= currMs && currMs - kahfAtMs <= MAX_STALE_MS) {
 						const alertKey = `friday-kahf-${schedule.localDateKey}`;
 						if (!triggeredAlertsRef.current.has(alertKey)) {
 							triggeredAlertsRef.current.add(alertKey);
@@ -19212,7 +19229,7 @@ function App() {
 				}
 				if (maghrib) {
 					const duaAtMs = maghrib.time.getTime() - 27e5;
-					if (duaAtMs > prevMs && duaAtMs <= currMs) {
+					if (duaAtMs > prevMs && duaAtMs <= currMs && currMs - duaAtMs <= MAX_STALE_MS) {
 						const alertKey = `friday-dua-${schedule.localDateKey}`;
 						if (!triggeredAlertsRef.current.has(alertKey)) {
 							triggeredAlertsRef.current.add(alertKey);
@@ -19250,6 +19267,7 @@ function App() {
 		}
 		if (latestPrayer) triggerPrayerArrival(latestPrayer);
 	}, [
+		isAndroidNativeShell,
 		now,
 		schedule,
 		completedByDate,

@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import appIconSrc from '../assets/images/salat_app_icon_1796955927758.jpg';
 
 interface SplashScreenProps {
   onComplete: () => void;
 }
 
-const APP_ICON_SRC = '/src/assets/images/salat_app_icon_1796955927758.jpg';
-
-export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
+export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplete }) => {
   const [fadingOut, setFadingOut] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const onCompleteRef = useRef(onComplete);
@@ -17,8 +16,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const fadeDelay = prefersReduced ? 500 : 1850;
-    const endDelay = prefersReduced ? 700 : 2350;
+    const fadeDelay = prefersReduced ? 450 : 1150;
+    const endDelay = prefersReduced ? 650 : 1550;
 
     const fadeTimer = window.setTimeout(() => setFadingOut(true), fadeDelay);
     const doneTimer = window.setTimeout(() => onCompleteRef.current(), endDelay);
@@ -34,9 +33,9 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       role="presentation"
       onClick={() => {
         setFadingOut(true);
-        window.setTimeout(onComplete, 220);
+        window.setTimeout(() => onCompleteRef.current(), 180);
       }}
-      className={`fixed inset-0 z-[1000] bg-[#0D1522] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[1000] bg-[#0D1522] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none transition-opacity duration-400 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -51,8 +50,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
         <div className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-[28px] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.65),0_0_40px_rgba(244,184,88,0.18)] border border-[#F4B858]/25 bg-[#0D1522] flex items-center justify-center">
           {!imgFailed ? (
             <img
-              src={APP_ICON_SRC}
+              src={appIconSrc}
               alt="شعار تطبيق صلاتك"
+              loading="eager"
+              decoding="sync"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
               className="w-full h-full object-cover"
@@ -88,11 +89,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
           </p>
         </div>
 
-        {/* Subtle Progress Line */}
-        <div className="w-24 h-0.5 rounded-full overflow-hidden bg-[#2A2E37] mt-2">
-          <div className="h-full w-full bg-gradient-to-l from-[#FFD9A3] via-[#F4B858] to-transparent animate-pulse" />
+        {/* Steady Subtle Accent Line (no blink/pulse re-render illusion) */}
+        <div className="w-24 h-0.5 rounded-full overflow-hidden bg-[#2A2E37] mt-1">
+          <div className="h-full w-full bg-gradient-to-l from-[#FFD9A3] via-[#F4B858] to-transparent" />
         </div>
       </div>
     </div>
   );
-};
+});
+
+SplashScreen.displayName = 'SplashScreen';

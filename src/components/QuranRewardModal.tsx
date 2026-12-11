@@ -148,7 +148,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
             <span className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums">
               {reward.completedSurahsCount} / 114
             </span>
-            <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">سور مكتملة</span>
+            <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">سورة مكتملة</span>
           </div>
           <div className="flex flex-col items-center gap-0.5">
             <span className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums">
@@ -160,7 +160,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
             <span className="font-display text-lg font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
               {reward.khatmahCount}
             </span>
-            <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">ختمات</span>
+            <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">الختمات</span>
           </div>
         </div>
 

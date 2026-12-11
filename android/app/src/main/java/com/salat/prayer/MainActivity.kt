@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -44,6 +45,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
@@ -1015,6 +1017,79 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     context.stopService(Intent(context, QuranPlaybackService::class.java))
                 } catch (_: Exception) {
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun canShareNativeImage(): Boolean = true
+
+        @JavascriptInterface
+        fun shareImageBase64(
+            base64Data: String,
+            fileName: String,
+            shareText: String,
+            targetApp: String
+        ): Boolean {
+            return try {
+                val cleanBase64 = base64Data.substringAfter("base64,", base64Data)
+                val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+                if (bytes.isEmpty()) return false
+
+                val shareDir = File(context.cacheDir, "shared_cards").apply { mkdirs() }
+                val cutoff = System.currentTimeMillis() - 3_600_000L
+                shareDir.listFiles()?.forEach { old ->
+                    if (old.lastModified() < cutoff) {
+                        old.delete()
+                    }
+                }
+
+                val safeName = fileName
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    .ifBlank { "salat-card.png" }
+                val finalName = if (safeName.endsWith(".png", ignoreCase = true)) safeName else "$safeName.png"
+                val imageFile = File(shareDir, finalName)
+                imageFile.writeBytes(bytes)
+
+                val contentUri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "${context.packageName}.fileprovider",
+                    imageFile
+                )
+
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    if (shareText.isNotBlank()) {
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    clipData = ClipData.newRawUri(finalName, contentUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+
+                runOnUiThread {
+                    try {
+                        if (targetApp.equals("whatsapp", ignoreCase = true)) {
+                            val pm = packageManager
+                            val waIntent = Intent(sendIntent).setPackage("com.whatsapp")
+                            val wabIntent = Intent(sendIntent).setPackage("com.whatsapp.w4b")
+                            when {
+                                waIntent.resolveActivity(pm) != null -> startActivity(waIntent)
+                                wabIntent.resolveActivity(pm) != null -> startActivity(wabIntent)
+                                else -> startActivity(Intent.createChooser(sendIntent, "مشاركة البطاقة"))
+                            }
+                        } else {
+                            startActivity(Intent.createChooser(sendIntent, "مشاركة البطاقة"))
+                        }
+                    } catch (_: Exception) {
+                        try {
+                            startActivity(Intent.createChooser(sendIntent, "مشاركة البطاقة"))
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 

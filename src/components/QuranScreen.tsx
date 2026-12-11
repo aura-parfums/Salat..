@@ -195,6 +195,13 @@ function getFontSizeClass(size: number): string {
   }
 }
 
+function formatKhatmahCountAr(count: number): string {
+  if (count === 1) return 'ختمة واحدة';
+  if (count === 2) return 'ختمتان';
+  if (count >= 3 && count <= 10) return `${count} ختمات`;
+  return `${count} ختمة`;
+}
+
 type IndexTab = 'surahs' | 'juzs';
 
 export const QuranScreen: React.FC = React.memo(() => {
@@ -239,8 +246,11 @@ export const QuranScreen: React.FC = React.memo(() => {
 
   const autoContinueNextPageRef = useRef(false);
   const autoContinuePrevPageLastRef = useRef(false);
+  const prefetchedPageRef = useRef<{ pageNum: number; data: QuranPageData } | null>(null);
+  const autoContinuedPageRef = useRef<number | null>(null);
   const playingPageRef = useRef<number | null>(null);
   const playingPageAyahsRef = useRef<QuranAyah[] | null>(null);
+  const playingGlobalAyahRef = useRef<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const reciterRef = useRef(reciterId);
   reciterRef.current = reciterId;
@@ -443,8 +453,10 @@ export const QuranScreen: React.FC = React.memo(() => {
       playRequestSeqRef.current++;
       autoContinueNextPageRef.current = false;
       autoContinuePrevPageLastRef.current = false;
+      autoContinuedPageRef.current = null;
       playingPageRef.current = null;
       playingPageAyahsRef.current = null;
+      playingGlobalAyahRef.current = null;
       setPlayingGlobalAyah(null);
       setAudioPaused(false);
       setAudioLoading(false);
@@ -461,8 +473,10 @@ export const QuranScreen: React.FC = React.memo(() => {
     playRequestSeqRef.current++;
     autoContinueNextPageRef.current = false;
     autoContinuePrevPageLastRef.current = false;
+    autoContinuedPageRef.current = null;
     playingPageRef.current = null;
     playingPageAyahsRef.current = null;
+    playingGlobalAyahRef.current = null;
     quranAudio.stop(false);
     setPlayingGlobalAyah(null);
     setAudioPaused(false);
@@ -474,9 +488,16 @@ export const QuranScreen: React.FC = React.memo(() => {
     (ayah: QuranAyah, pageNum: number, isPlayingState: boolean) => {
       const reciterName =
         QURAN_RECITERS.find((r) => r.id === reciterRef.current)?.nameAr ?? 'القارئ';
+      const surahName = ayah.surah?.name ?? 'المصحف الشريف';
+      quranAudio.setMetadata({
+        surahName,
+        ayahNumber: ayah.numberInSurah,
+        pageNumber: pageNum,
+        reciterName,
+      });
       setQuranMediaSession(
         {
-          surahName: ayah.surah?.name ?? 'المصحف الشريف',
+          surahName,
           ayahNumber: ayah.numberInSurah,
           pageNumber: pageNum,
           reciterName,
@@ -504,14 +525,54 @@ export const QuranScreen: React.FC = React.memo(() => {
     []
   );
 
+  const playFromAyahRef = useRef<
+    (ayahsOnPage: QuranAyah[], startIndex: number, currentPageNum: number) => void
+  >(() => {});
+
+  const continueToPageInBackground = useCallback(
+    (targetPage: number, startAtEnd: boolean, requestSeq: number) => {
+      const cachedPage =
+        prefetchedPageRef.current?.pageNum === targetPage ? prefetchedPageRef.current.data : null;
+
+      const startTargetPage = (targetData: QuranPageData) => {
+        if (requestSeq !== playRequestSeqRef.current) return;
+        if (targetData.ayahs.length === 0) {
+          stopAudio();
+          return;
+        }
+        const targetIndex = startAtEnd ? targetData.ayahs.length - 1 : 0;
+        autoContinuedPageRef.current = targetPage;
+        autoContinueNextPageRef.current = false;
+        autoContinuePrevPageLastRef.current = false;
+        setPageTurnDir(startAtEnd ? 'prev' : 'next');
+        setActivePage(targetPage);
+        playFromAyahRef.current(targetData.ayahs, targetIndex, targetPage);
+      };
+
+      if (cachedPage) {
+        startTargetPage(cachedPage);
+        return;
+      }
+
+      void fetchMushafPage(targetPage)
+        .then(startTargetPage)
+        .catch(() => {
+          if (requestSeq === playRequestSeqRef.current) {
+            autoContinueNextPageRef.current = !startAtEnd;
+            autoContinuePrevPageLastRef.current = startAtEnd;
+            setPageTurnDir(startAtEnd ? 'prev' : 'next');
+            setActivePage(targetPage);
+          }
+        });
+    },
+    [stopAudio]
+  );
+
   const playFromAyahOnPage = useCallback(
     (ayahsOnPage: QuranAyah[], startIndex: number, currentPageNum: number) => {
       if (startIndex < 0 || startIndex >= ayahsOnPage.length) {
         if (currentPageNum < 604) {
-          autoContinueNextPageRef.current = true;
-          autoContinuePrevPageLastRef.current = false;
-          setPageTurnDir('next');
-          setActivePage(currentPageNum + 1);
+          continueToPageInBackground(currentPageNum + 1, false, playRequestSeqRef.current);
         } else {
           stopAudio();
         }
@@ -543,6 +604,7 @@ export const QuranScreen: React.FC = React.memo(() => {
       const firstAyah = ayahsOnPage[startIndex];
       playingPageRef.current = currentPageNum;
       playingPageAyahsRef.current = ayahsOnPage;
+      playingGlobalAyahRef.current = firstAyah.number;
       setAudioError(null);
       setAudioLoading(true);
       setAudioPaused(false);
@@ -557,6 +619,7 @@ export const QuranScreen: React.FC = React.memo(() => {
             const activeAyah = ayahsOnPage[idx];
             if (!activeAyah) return;
 
+            playingGlobalAyahRef.current = activeAyah.number;
             setAudioLoading(false);
             setAudioPaused(false);
             setPlayingGlobalAyah(activeAyah.number);
@@ -602,7 +665,8 @@ export const QuranScreen: React.FC = React.memo(() => {
               void fetchMushafPage(currentPageNum + 1)
                 .then((nextPage) => {
                   if (requestSeq !== playRequestSeqRef.current) return;
-                  nextPage.ayahs.slice(0, 2).forEach((nextAyah) => {
+                  prefetchedPageRef.current = { pageNum: currentPageNum + 1, data: nextPage };
+                  nextPage.ayahs.slice(0, 3).forEach((nextAyah) => {
                     quranAudio.preload(reciterRef.current, {
                       globalAyahNumber: nextAyah.number,
                       surahNumber: nextAyah.surah?.number ?? 1,
@@ -618,16 +682,26 @@ export const QuranScreen: React.FC = React.memo(() => {
           onQueueComplete: () => {
             if (requestSeq !== playRequestSeqRef.current) return;
             if (currentPageNum < 604) {
-              autoContinueNextPageRef.current = true;
-              autoContinuePrevPageLastRef.current = false;
-              setPageTurnDir('next');
-              setActivePage(currentPageNum + 1);
+              continueToPageInBackground(currentPageNum + 1, false, requestSeq);
             } else {
               stopAudio();
             }
           },
+          onStatusChange: (nextStatus) => {
+            if (requestSeq !== playRequestSeqRef.current) return;
+            const currentAyah =
+              ayahsOnPage.find((a) => a.number === playingGlobalAyahRef.current) ?? firstAyah;
+            if (nextStatus === 'paused') {
+              setAudioPaused(true);
+              syncAyahMediaSession(currentAyah, currentPageNum, false);
+            } else if (nextStatus === 'playing') {
+              setAudioPaused(false);
+              syncAyahMediaSession(currentAyah, currentPageNum, true);
+            }
+          },
           onError: () => {
             if (requestSeq !== playRequestSeqRef.current) return;
+            playingGlobalAyahRef.current = null;
             setAudioLoading(false);
             setAudioPaused(false);
             setPlayingGlobalAyah(null);
@@ -639,16 +713,16 @@ export const QuranScreen: React.FC = React.memo(() => {
           if (requestSeq !== playRequestSeqRef.current) return;
           setAudioLoading(false);
           if (!ok) {
+            playingGlobalAyahRef.current = null;
             setPlayingGlobalAyah(null);
             setAudioPaused(false);
             clearQuranMediaSession();
           }
         });
     },
-    [stopAudio, handleCompleteSurah, syncAyahMediaSession]
+    [stopAudio, handleCompleteSurah, syncAyahMediaSession, continueToPageInBackground]
   );
 
-  const playFromAyahRef = useRef(playFromAyahOnPage);
   playFromAyahRef.current = playFromAyahOnPage;
 
   const pauseAudio = useCallback(() => {
@@ -716,24 +790,28 @@ export const QuranScreen: React.FC = React.memo(() => {
           if (safeIdx + 1 < activeAyahs.length) {
             playFromAyahRef.current(activeAyahs, safeIdx + 1, pageNum);
           } else if (pageNum < 604) {
-            autoContinueNextPageRef.current = true;
-            autoContinuePrevPageLastRef.current = false;
-            setPageTurnDir('next');
-            setActivePage(pageNum + 1);
+            continueToPageInBackground(pageNum + 1, false, playRequestSeqRef.current);
           }
         } else {
           if (safeIdx > 0) {
             playFromAyahRef.current(activeAyahs, safeIdx - 1, pageNum);
           } else if (pageNum > 1) {
-            autoContinuePrevPageLastRef.current = true;
-            autoContinueNextPageRef.current = false;
-            setPageTurnDir('prev');
-            setActivePage(pageNum - 1);
+            continueToPageInBackground(pageNum - 1, true, playRequestSeqRef.current);
           }
         }
       }
     },
-    [pauseAudio, resumeAudio, stopAudio, audioPaused, playingGlobalAyah, pageData, activePage, selectedAyah]
+    [
+      pauseAudio,
+      resumeAudio,
+      stopAudio,
+      continueToPageInBackground,
+      audioPaused,
+      playingGlobalAyah,
+      pageData,
+      activePage,
+      selectedAyah,
+    ]
   );
 
   const mediaControlHandlerRef = useRef(handleMediaAction);
@@ -782,9 +860,15 @@ export const QuranScreen: React.FC = React.memo(() => {
         setPageData(data);
         markPageRead(activePage);
 
+        const alreadyAutoPlaying = autoContinuedPageRef.current === activePage;
+        if (alreadyAutoPlaying) {
+          autoContinuedPageRef.current = null;
+        }
+
         const firstAyah = data.ayahs[0];
         if (
           firstAyah &&
+          !alreadyAutoPlaying &&
           !autoContinueNextPageRef.current &&
           !autoContinuePrevPageLastRef.current
         ) {
@@ -805,12 +889,14 @@ export const QuranScreen: React.FC = React.memo(() => {
           });
         }
 
-        if (autoContinueNextPageRef.current && data.ayahs.length > 0) {
-          autoContinueNextPageRef.current = false;
-          playFromAyahRef.current(data.ayahs, 0, activePage);
-        } else if (autoContinuePrevPageLastRef.current && data.ayahs.length > 0) {
-          autoContinuePrevPageLastRef.current = false;
-          playFromAyahRef.current(data.ayahs, data.ayahs.length - 1, activePage);
+        if (!alreadyAutoPlaying) {
+          if (autoContinueNextPageRef.current && data.ayahs.length > 0) {
+            autoContinueNextPageRef.current = false;
+            playFromAyahRef.current(data.ayahs, 0, activePage);
+          } else if (autoContinuePrevPageLastRef.current && data.ayahs.length > 0) {
+            autoContinuePrevPageLastRef.current = false;
+            playFromAyahRef.current(data.ayahs, data.ayahs.length - 1, activePage);
+          }
         }
 
         prefetchMushafPage(activePage + 1);
@@ -1003,9 +1089,9 @@ export const QuranScreen: React.FC = React.memo(() => {
           ref={containerRef}
           className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col gap-4"
         >
-          {/* Streamlined Glass Reader Bar */}
-          <div className="sticky top-2.5 z-30 rounded-2xl bg-[#F9F9FF]/95 dark:bg-[#161922]/95 backdrop-blur-md border border-[#D4C4B1]/75 dark:border-[#2A2E37] px-3.5 py-2.5 flex flex-col gap-2.5 shadow-[0_8px_24px_rgba(16,19,26,0.08)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
-            <div className="flex items-center justify-between gap-2">
+          {/* Clean Non-Sticky Mushaf Reader Header (scrolls naturally without covering Quran text) */}
+          <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#161922] border border-[#D4C4B1]/75 dark:border-[#2A2E37] p-3 sm:p-4 flex flex-col gap-3 shadow-[0_6px_20px_rgba(16,19,26,0.06)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.32)]">
+            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -1013,29 +1099,29 @@ export const QuranScreen: React.FC = React.memo(() => {
                   setPageTurnDir('fade');
                   setActivePage(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl px-2.5 py-2 min-h-[42px] text-xs sm:text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors shrink-0"
+                className="inline-flex items-center gap-1 rounded-xl px-3 py-2 min-h-[44px] bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs sm:text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60 transition-colors shrink-0"
               >
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 <span>الفهرس</span>
               </button>
 
-              <div className="flex flex-col items-center text-center min-w-0">
-                <span className="font-[var(--font-quran)] text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-[155px] sm:max-w-xs leading-snug">
+              <div className="flex flex-col items-center text-center min-w-0 px-1">
+                <span className="font-[var(--font-quran)] text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-full leading-snug">
                   {pageSurahs[0]?.name ?? `صفحة ${activePage}`}
                 </span>
-                <span className="text-[11px] font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
+                <span className="text-[11px] sm:text-xs font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
                   صفحة {activePage} · الجزء {juzNumber}
                 </span>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 {playingGlobalAyah !== null ? (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1.5">
                     {audioPaused ? (
                       <button
                         type="button"
                         onClick={resumeAudio}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                         <span>متابعة</span>
@@ -1044,14 +1130,16 @@ export const QuranScreen: React.FC = React.memo(() => {
                       <button
                         type="button"
                         onClick={pauseAudio}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity"
+                        aria-label="إيقاف مؤقت"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity"
                       >
                         {audioLoading ? (
                           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                         ) : (
                           <Pause className="w-4 h-4" aria-hidden="true" />
                         )}
-                        <span>إيقاف مؤقت</span>
+                        <span className="sm:hidden">إيقاف</span>
+                        <span className="hidden sm:inline">إيقاف مؤقت</span>
                       </button>
                     )}
 
@@ -1059,7 +1147,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                       type="button"
                       onClick={stopAudio}
                       aria-label="إيقاف التلاوة نهائياً"
-                      className="inline-flex items-center justify-center w-10 min-h-[42px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:opacity-85 transition-opacity"
+                      className="inline-flex items-center justify-center w-11 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:opacity-85 transition-opacity"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -1077,7 +1165,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                         : 0;
                       playFromAyahOnPage(ayahs, idx, activePage);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold disabled:opacity-45 hover:opacity-95 transition-opacity"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold disabled:opacity-45 hover:opacity-95 transition-opacity"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                     <span>استماع</span>
@@ -1092,13 +1180,13 @@ export const QuranScreen: React.FC = React.memo(() => {
                   }}
                   aria-expanded={readerSettingsOpen}
                   aria-label="خيارات الخط والقارئ"
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl border text-xs font-semibold transition-colors ${
+                  className={`inline-flex items-center justify-center sm:justify-start gap-1.5 w-11 sm:w-auto sm:px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${
                     readerSettingsOpen
                       ? 'bg-[#F4B858]/20 border-[#F4B858]/60 text-[#805600] dark:text-[#FFD9A3]'
                       : 'bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                  <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
                   <span className="hidden sm:inline">الخط والقارئ</span>
                 </button>
               </div>
@@ -1116,7 +1204,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                     aria-label="اختيار القارئ"
                     value={reciterId}
                     onChange={(e) => handleReciterChange(e.target.value)}
-                    className="sm:w-64 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2.5 min-h-[42px] text-sm font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+                    className="sm:w-72 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2.5 min-h-[44px] text-sm font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
                   >
                     {QURAN_RECITERS.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -1126,17 +1214,17 @@ export const QuranScreen: React.FC = React.memo(() => {
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="flex items-center justify-between sm:justify-start gap-2.5">
                     <span className="text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]">
                       حجم الخط ({getFontSizeLabel(fontSize)}):
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleChangeFontSize(-1)}
                         disabled={fontSize <= FONT_SIZE_STEPS[0]}
-                        className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
+                        className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>تصغير</span>
@@ -1145,7 +1233,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                         type="button"
                         onClick={() => handleChangeFontSize(1)}
                         disabled={fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]}
-                        className="inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
+                        className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>تكبير</span>
@@ -1153,15 +1241,15 @@ export const QuranScreen: React.FC = React.memo(() => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between sm:justify-end gap-2.5">
                     <span className="text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]">
                       لون الورق:
                     </span>
-                    <div className="inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                    <div className="inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-1 border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
                       <button
                         type="button"
                         onClick={() => handleSetPaperMode('classic')}
-                        className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
+                        className={`px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
                           !isParchment
                             ? 'bg-[#F4B858] text-[#281800]'
                             : 'text-[#504537] dark:text-[#A9ABB4]'
@@ -1172,7 +1260,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                       <button
                         type="button"
                         onClick={() => handleSetPaperMode('parchment')}
-                        className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
+                        className={`px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
                           isParchment
                             ? 'bg-[#F4B858] text-[#281800]'
                             : 'text-[#504537] dark:text-[#A9ABB4]'
@@ -1188,23 +1276,25 @@ export const QuranScreen: React.FC = React.memo(() => {
 
             {/* Selected / Reciting Ayah Action Strip */}
             {(selectedAyah || activeRecitingAyah || audioError) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ECEDF8]/95 dark:bg-[#10131A] px-3 py-2 text-xs sm:text-sm">
-                {audioError ? (
-                  <span className="text-[#BA1A1A] dark:text-[#FFB4AB] font-medium">{audioError}</span>
-                ) : activeRecitingAyah ? (
-                  <span className="font-bold text-[#805600] dark:text-[#FFD9A3] tabular-nums">
-                    {audioPaused ? 'متوقف مؤقتاً: ' : 'يُتلى الآن: '}
-                    {activeRecitingAyah.surah?.name ?? ''} · الآية{' '}
-                    {activeRecitingAyah.numberInSurah}
-                  </span>
-                ) : selectedAyah ? (
-                  <span className="font-semibold text-[#191C23] dark:text-[#F5F6FA] tabular-nums">
-                    الآية {selectedAyah.numberInSurah} من {selectedAyah.surah?.name ?? ''}
-                  </span>
-                ) : null}
+              <div className="rounded-xl bg-[#ECEDF8]/90 dark:bg-[#10131A] border border-[#D4C4B1]/50 dark:border-[#2A2E37] p-3 flex flex-col gap-2.5 text-xs sm:text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  {audioError ? (
+                    <span className="text-[#BA1A1A] dark:text-[#FFB4AB] font-medium">{audioError}</span>
+                  ) : activeRecitingAyah ? (
+                    <span className="font-bold text-[#805600] dark:text-[#FFD9A3] tabular-nums">
+                      {audioPaused ? 'متوقف مؤقتاً: ' : 'يُتلى الآن: '}
+                      {activeRecitingAyah.surah?.name ?? ''} · الآية{' '}
+                      {activeRecitingAyah.numberInSurah}
+                    </span>
+                  ) : selectedAyah ? (
+                    <span className="font-semibold text-[#191C23] dark:text-[#F5F6FA] tabular-nums">
+                      الآية {selectedAyah.numberInSurah} من {selectedAyah.surah?.name ?? ''}
+                    </span>
+                  ) : null}
+                </div>
 
                 {selectedAyah && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {playingGlobalAyah === null && (
                       <button
                         type="button"
@@ -1212,7 +1302,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                           const idx = ayahs.findIndex((a) => a.number === selectedAyah.number);
                           if (idx !== -1) playFromAyahOnPage(ayahs, idx, activePage);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D3038] dark:bg-[#272A31] text-[#F5F6FA] px-3 py-2 min-h-[38px] text-xs font-bold hover:opacity-90"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D3038] dark:bg-[#272A31] text-[#F5F6FA] px-3.5 py-2 min-h-[40px] text-xs font-bold hover:opacity-90"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
                         <span>استمع من هنا</span>
@@ -1222,7 +1312,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                     <button
                       type="button"
                       onClick={() => handleSaveBookmark(selectedAyah)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[38px] text-xs font-bold transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 min-h-[40px] text-xs font-bold transition-colors ${
                         progress.hasExplicitPin &&
                         progress.globalAyahNumber === selectedAyah.number
                           ? 'bg-[#F4B858]/24 text-[#805600] dark:text-[#FFD9A3]'
@@ -1257,7 +1347,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                         });
                       }}
                       aria-label="مشاركة الآية كبطاقة"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] px-3 py-2 min-h-[38px] text-xs font-bold hover:border-[#F4B858] transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] px-3.5 py-2 min-h-[40px] text-xs font-bold hover:border-[#F4B858] transition-colors"
                     >
                       <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>مشاركة</span>
@@ -1642,7 +1732,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                       }
                       className="font-bold text-[#805600] dark:text-[#F4B858] hover:underline"
                     >
-                      {achievements.khatmahCount} ختمات
+                      {formatKhatmahCountAr(achievements.khatmahCount)}
                     </button>
                   </>
                 )}
@@ -2034,7 +2124,7 @@ export const QuranScreen: React.FC = React.memo(() => {
                     </span>
                     <span className="text-xs opacity-80 tabular-nums">
                       {isFullQuranCached
-                        ? 'يعمل المصحف كاملاً بدون اتصال (604 صفحات)'
+                        ? 'يعمل المصحف كاملاً بدون اتصال (604 صفحة)'
                         : offlinePagesCount > 0
                         ? `تم حفظ ${offlinePagesCount} من 604 صفحة · اضغط للاستكمال`
                         : 'احفظ 604 صفحة لقراءتها في أي وقت بدون إنترنت'}

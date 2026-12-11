@@ -11,8 +11,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -41,10 +39,6 @@ class QuranPlaybackService : Service() {
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
-    private var hasAudioFocus = false
-    private var pausedByTransientFocus = false
     private var isForegroundActive = false
 
     private var currentSurah = "المصحف الشريف"
@@ -53,43 +47,15 @@ class QuranPlaybackService : Service() {
     private var currentIsPlaying = false
     private var cachedArtwork: Bitmap? = null
 
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                hasAudioFocus = false
-                pausedByTransientFocus = false
-                if (currentIsPlaying) {
-                    dispatchCommand("pause")
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (currentIsPlaying) {
-                    pausedByTransientFocus = true
-                    dispatchCommand("pause")
-                }
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                if (pausedByTransientFocus && !currentIsPlaying) {
-                    pausedByTransientFocus = false
-                    dispatchCommand("play")
-                }
-            }
-        }
-    }
-
     private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 AudioManager.ACTION_AUDIO_BECOMING_NOISY -> {
                     if (currentIsPlaying) {
-                        pausedByTransientFocus = false
                         dispatchCommand("pause")
                     }
                 }
                 ACTION_PAUSE_FOR_ADHAN -> {
-                    pausedByTransientFocus = false
                     if (currentIsPlaying) {
                         dispatchCommand("pause")
                     }
@@ -102,18 +68,15 @@ class QuranPlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         cachedArtwork = SalatApplication.decodeQuranArtworkBitmap(this)
 
         mediaSession = MediaSession(this, "SalatQuranSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    pausedByTransientFocus = false
                     dispatchCommand("play")
                 }
 
                 override fun onPause() {
-                    pausedByTransientFocus = false
                     dispatchCommand("pause")
                 }
 
@@ -126,7 +89,6 @@ class QuranPlaybackService : Service() {
                 }
 
                 override fun onStop() {
-                    pausedByTransientFocus = false
                     dispatchCommand("stop")
                     stopPlaybackService()
                 }
@@ -161,12 +123,10 @@ class QuranPlaybackService : Service() {
                 return START_STICKY
             }
             ACTION_NOTIF_TOGGLE -> {
-                pausedByTransientFocus = false
                 dispatchCommand(if (currentIsPlaying) "pause" else "play")
                 return START_STICKY
             }
             ACTION_NOTIF_STOP -> {
-                pausedByTransientFocus = false
                 dispatchCommand("stop")
                 stopPlaybackService()
                 return START_NOT_STICKY
@@ -182,7 +142,6 @@ class QuranPlaybackService : Service() {
 
         if (currentIsPlaying) {
             acquireBackgroundLocks()
-            requestAudioFocus()
         } else {
             releaseBackgroundLocks()
         }
@@ -352,50 +311,6 @@ class QuranPlaybackService : Service() {
         )
     }
 
-    private fun requestAudioFocus() {
-        val am = audioManager ?: return
-        if (hasAudioFocus) return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                    .setAudioAttributes(attrs)
-                    .setOnAudioFocusChangeListener(audioFocusListener)
-                    .build()
-                focusRequest = req
-                hasAudioFocus = am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            } else {
-                @Suppress("DEPRECATION")
-                val granted = am.requestAudioFocus(
-                    audioFocusListener,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN
-                )
-                hasAudioFocus = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun abandonAudioFocus() {
-        val am = audioManager ?: return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest?.let { am.abandonAudioFocusRequest(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(audioFocusListener)
-            }
-        } catch (_: Exception) {
-        } finally {
-            hasAudioFocus = false
-            focusRequest = null
-        }
-    }
-
     private fun acquireBackgroundLocks() {
         try {
             if (wakeLock == null) {
@@ -446,7 +361,6 @@ class QuranPlaybackService : Service() {
 
     private fun stopPlaybackService() {
         releaseBackgroundLocks()
-        abandonAudioFocus()
         if (isForegroundActive) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -463,7 +377,6 @@ class QuranPlaybackService : Service() {
 
     override fun onDestroy() {
         releaseBackgroundLocks()
-        abandonAudioFocus()
         try {
             unregisterReceiver(systemEventReceiver)
         } catch (_: Exception) {

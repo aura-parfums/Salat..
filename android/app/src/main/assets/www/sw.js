@@ -1,1 +1,229 @@
-if(!self.define){let e,s={};const a=(a,i)=>(a=new URL(a+".js",i).href,s[a]||new Promise(s=>{if("document"in self){const e=document.createElement("script");e.src=a,e.onload=s,document.head.appendChild(e)}else e=a,importScripts(a),s()}).then(()=>{let e=s[a];if(!e)throw new Error(`Module ${a} didn’t register its module`);return e}));self.define=(i,n)=>{const c=e||("document"in self?document.currentScript.src:"")||location.href;if(s[c])return;let r={};const o=e=>a(e,c),t={module:{uri:c},exports:r,require:o};s[c]=Promise.all(i.map(e=>t[e]||o(e))).then(e=>(n(...e),r))}}define(["./workbox-63c18b4d"],function(e){"use strict";importScripts("/sw-notifications.js"),self.skipWaiting(),e.clientsClaim(),e.precacheAndRoute([{url:"sw-notifications.js",revision:"4010a8cb27060362c3873467d912b3c1"},{url:"pwa-maskable-512x512.png",revision:"3e584f0ccbf98a6fd85a000e28888988"},{url:"pwa-512x512.png",revision:"65833949d0bf285fe994459a51bf756f"},{url:"pwa-192x192.png",revision:"a5aeafe3d0deb42df3392a67cdba763c"},{url:"notif-badge.svg",revision:"a5526d7a2fcb3723c5be709f35763884"},{url:"index.html",revision:"763311c5b7e1606c3cd2aa63af2a57d6"},{url:"icon.svg",revision:"9ab964f75e9581c0bafb2e6b32b4d929"},{url:"apple-touch-icon.png",revision:"ced22438e4e742d8c895a0a34d373d94"},{url:"src/assets/images/salat_sanctuary_icon_1796994107787.jpg",revision:"c40cc87e40f5e52609842736ab6ddde0"},{url:"src/assets/images/salat_luxury_icon_1796991616696.jpg",revision:"3f3b3ac4e2a247798000aee78038d055"},{url:"src/assets/images/mosque_sunset_hero_1796942301475.jpg",revision:"9058f1f0dd407309bd36556f5cb42e8a"},{url:"src/assets/images/mosque_isha_night_1796943976480.jpg",revision:"eedfc8f9ddc2ecb1ddf0061f9d25c301"},{url:"src/assets/images/mosque_fajr_dawn_1796943976518.jpg",revision:"d22435901e583723e281604d472751ad"},{url:"src/assets/images/mosque_dhuhr_noon_1796943976038.jpg",revision:"9df0f342aa2a86da22899c9652b13378"},{url:"src/assets/images/mosque_asr_afternoon_1796943976038.jpg",revision:"0232672b8575ed7d2b085ee5c5ef7c32"},{url:"src/assets/images/minaret_sound_waves_1796942301045.jpg",revision:"cf2e3a25c6e12e2fee54997393f48d0d"},{url:"src/assets/images/minaret_clean_1796944876471.jpg",revision:"e003d5e578bcd78f8e3fb246b5153db2"},{url:"assets/workbox-window.prod.es5-CzJxx9q2.js",revision:null},{url:"assets/salat_sanctuary_icon_1796994107787-BlbUlVHW.jpg",revision:null},{url:"assets/index-DUHcwOus.css",revision:null},{url:"assets/index-CsrEV4LA.js",revision:null},{url:"assets/aistudio/Azan_71f50da5.mp3",revision:null},{url:"apple-touch-icon.png",revision:"ced22438e4e742d8c895a0a34d373d94"},{url:"icon.svg",revision:"9ab964f75e9581c0bafb2e6b32b4d929"},{url:"pwa-192x192.png",revision:"a5aeafe3d0deb42df3392a67cdba763c"},{url:"pwa-512x512.png",revision:"65833949d0bf285fe994459a51bf756f"},{url:"pwa-maskable-512x512.png",revision:"3e584f0ccbf98a6fd85a000e28888988"},{url:"sw-notifications.js",revision:"4010a8cb27060362c3873467d912b3c1"},{url:"assets/aistudio/Azan_71f50da5.mp3",revision:"8bccb87a7ee9e0222897af064992e805"},{url:"manifest.webmanifest",revision:"1432799880d41dafbb2e6117280f26c6"}],{}),e.cleanupOutdatedCaches(),e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("index.html"))),e.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i,new e.CacheFirst({cacheName:"google-fonts-cache",plugins:[new e.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),e.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i,new e.CacheFirst({cacheName:"gstatic-fonts-cache",plugins:[new e.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),e.registerRoute(/\/api\/v1\/quran\/.*/i,new e.CacheFirst({cacheName:"quran-api-cache",plugins:[new e.ExpirationPlugin({maxEntries:750,maxAgeSeconds:31536e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),e.registerRoute(/\/api\/v1\/(prayer-times|available-cities)/i,new e.NetworkFirst({cacheName:"prayer-api-cache",networkTimeoutSeconds:4,plugins:[new e.ExpirationPlugin({maxEntries:40,maxAgeSeconds:2592e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),e.registerRoute(/\/api\/v1\/adhan-audio\/.*/i,new e.CacheFirst({cacheName:"adhan-audio-cache",plugins:[new e.ExpirationPlugin({maxEntries:10,maxAgeSeconds:31536e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET"),e.registerRoute(/^\/src\/assets\/images\/.*/i,new e.CacheFirst({cacheName:"local-images-cache",plugins:[new e.ExpirationPlugin({maxEntries:30,maxAgeSeconds:31536e3}),new e.CacheableResponsePlugin({statuses:[0,200]})]}),"GET")});
+/**
+ * Copyright 2018 Google Inc. All Rights Reserved.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// If the loader is already loaded, just stop.
+if (!self.define) {
+  let registry = {};
+
+  // Used for `eval` and `importScripts` where we can't get script URL by other means.
+  // In both cases, it's safe to use a global var because those functions are synchronous.
+  let nextDefineUri;
+
+  const singleRequire = (uri, parentUri) => {
+    uri = new URL(uri + ".js", parentUri).href;
+    return registry[uri] || (
+      
+        new Promise(resolve => {
+          if ("document" in self) {
+            const script = document.createElement("script");
+            script.src = uri;
+            script.onload = resolve;
+            document.head.appendChild(script);
+          } else {
+            nextDefineUri = uri;
+            importScripts(uri);
+            resolve();
+          }
+        })
+      
+      .then(() => {
+        let promise = registry[uri];
+        if (!promise) {
+          throw new Error(`Module ${uri} didn’t register its module`);
+        }
+        return promise;
+      })
+    );
+  };
+
+  self.define = (depsNames, factory) => {
+    const uri = nextDefineUri || ("document" in self ? document.currentScript.src : "") || location.href;
+    if (registry[uri]) {
+      // Module is already loading or loaded.
+      return;
+    }
+    let exports = {};
+    const require = depUri => singleRequire(depUri, uri);
+    const specialDeps = {
+      module: { uri },
+      exports,
+      require
+    };
+    registry[uri] = Promise.all(depsNames.map(
+      depName => specialDeps[depName] || require(depName)
+    )).then(deps => {
+      factory(...deps);
+      return exports;
+    });
+  };
+}
+define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
+
+  importScripts("/sw-notifications.js");
+  self.skipWaiting();
+  workbox.clientsClaim();
+  /**
+   * The precacheAndRoute() method efficiently caches and responds to
+   * requests for URLs in the manifest.
+   * See https://goo.gl/S9QRab
+   */
+  workbox.precacheAndRoute([{
+    "url": "sw-notifications.js",
+    "revision": "4010a8cb27060362c3873467d912b3c1"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "3e584f0ccbf98a6fd85a000e28888988"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "65833949d0bf285fe994459a51bf756f"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "a5aeafe3d0deb42df3392a67cdba763c"
+  }, {
+    "url": "notif-badge.svg",
+    "revision": "a5526d7a2fcb3723c5be709f35763884"
+  }, {
+    "url": "index.html",
+    "revision": "81f1470731778e6efd26dd2aff232d90"
+  }, {
+    "url": "icon.svg",
+    "revision": "9ab964f75e9581c0bafb2e6b32b4d929"
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "ced22438e4e742d8c895a0a34d373d94"
+  }, {
+    "url": "src/assets/images/salat_sanctuary_icon_1796994107787.jpg",
+    "revision": "c40cc87e40f5e52609842736ab6ddde0"
+  }, {
+    "url": "src/assets/images/salat_luxury_icon_1796991616696.jpg",
+    "revision": "3f3b3ac4e2a247798000aee78038d055"
+  }, {
+    "url": "src/assets/images/mosque_sunset_hero_1796942301475.jpg",
+    "revision": "9058f1f0dd407309bd36556f5cb42e8a"
+  }, {
+    "url": "src/assets/images/mosque_isha_night_1796943976480.jpg",
+    "revision": "eedfc8f9ddc2ecb1ddf0061f9d25c301"
+  }, {
+    "url": "src/assets/images/mosque_fajr_dawn_1796943976518.jpg",
+    "revision": "d22435901e583723e281604d472751ad"
+  }, {
+    "url": "src/assets/images/mosque_dhuhr_noon_1796943976038.jpg",
+    "revision": "9df0f342aa2a86da22899c9652b13378"
+  }, {
+    "url": "src/assets/images/mosque_asr_afternoon_1796943976038.jpg",
+    "revision": "0232672b8575ed7d2b085ee5c5ef7c32"
+  }, {
+    "url": "src/assets/images/minaret_sound_waves_1796942301045.jpg",
+    "revision": "cf2e3a25c6e12e2fee54997393f48d0d"
+  }, {
+    "url": "src/assets/images/minaret_clean_1796944876471.jpg",
+    "revision": "e003d5e578bcd78f8e3fb246b5153db2"
+  }, {
+    "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
+    "revision": null
+  }, {
+    "url": "assets/salat_sanctuary_icon_1796994107787-BlbUlVHW.jpg",
+    "revision": null
+  }, {
+    "url": "assets/index-px1QwvtJ.js",
+    "revision": null
+  }, {
+    "url": "assets/index-5xm_HsX1.css",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Azan_71f50da5.mp3",
+    "revision": null
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "ced22438e4e742d8c895a0a34d373d94"
+  }, {
+    "url": "icon.svg",
+    "revision": "9ab964f75e9581c0bafb2e6b32b4d929"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "a5aeafe3d0deb42df3392a67cdba763c"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "65833949d0bf285fe994459a51bf756f"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "3e584f0ccbf98a6fd85a000e28888988"
+  }, {
+    "url": "sw-notifications.js",
+    "revision": "4010a8cb27060362c3873467d912b3c1"
+  }, {
+    "url": "assets/aistudio/Azan_71f50da5.mp3",
+    "revision": "8bccb87a7ee9e0222897af064992e805"
+  }, {
+    "url": "manifest.webmanifest",
+    "revision": "1432799880d41dafbb2e6117280f26c6"
+  }], {});
+  workbox.cleanupOutdatedCaches();
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
+  workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "google-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^https:\/\/fonts\.gstatic\.com\/.*/i, new workbox.CacheFirst({
+    "cacheName": "gstatic-fonts-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/v1\/quran\/.*/i, new workbox.CacheFirst({
+    "cacheName": "quran-api-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 750,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/v1\/(prayer-times|available-cities)/i, new workbox.NetworkFirst({
+    "cacheName": "prayer-api-cache",
+    "networkTimeoutSeconds": 4,
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 40,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/api\/v1\/adhan-audio\/.*/i, new workbox.CacheFirst({
+    "cacheName": "adhan-audio-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 10,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/^\/src\/assets\/images\/.*/i, new workbox.CacheFirst({
+    "cacheName": "local-images-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 30,
+      maxAgeSeconds: 31536000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+
+}));

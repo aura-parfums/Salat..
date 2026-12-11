@@ -199,7 +199,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
           setDownloadError('تعذر تنزيل التلاوة الآن. تأكد من اتصالك بالإنترنت ثم حاول مرة أخرى.');
         } else if (result.failed > 0) {
           setDownloadError(
-            `تعذر تحميل ${result.failed} آية بسبب انقطاع الشبكة. اضغط استكمال لإتمام الباقي.`
+            `تعذر تحميل ${formatQuranPluralAyahs(result.failed)} بسبب انقطاع الشبكة. اضغط استكمال لإتمام الباقي.`
           );
         } else if (result.completed >= result.total && result.total > 0) {
           uiSounds.playSuccessChime();

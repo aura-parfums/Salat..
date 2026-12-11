@@ -54,7 +54,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     notificationId = 8101,
                     subText = if (cityNameAr.isNotBlank()) "استعداد للوضوء · $cityNameAr" else "استعداد للوضوء",
                     title = "اقترب موعد صلاة $prayerNameAr",
-                    body = "تبقّت $leadMinutes دقيقة على الأذان — استعدّ للوضوء والصلاة بقلب حاضر."
+                    body = "تبقّت $leadMinutes ${if (leadMinutes in 3..10) "دقائق" else "دقيقة"} على الأذان — استعدّ للوضوء والصلاة بقلب حاضر."
                 )
                 SalatCircularWidgetProvider.updateAllWidgets(context)
                 return
@@ -150,7 +150,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     time24h = time24h,
                     dateKey = dateKey,
                     title = "تذكير: صلاة $prayerNameAr",
-                    body = "مرّ $elapsedMins دقيقة على أذان $prayerNameAr ($time24h) — اضغط «صلّيت ✓» عند الانتهاء."
+                    body = "${if (elapsedMins in 3..10) "مرّت $elapsedMins دقائق" else "مرّ $elapsedMins دقيقة"} على أذان $prayerNameAr ($time24h) — اضغط «صلّيت ✓» عند الانتهاء."
                 )
                 if (repeatCount < 24) {
                     PrayerScheduler.scheduleRepeatReminder(
@@ -225,7 +225,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 time24h = time24h,
                 dateKey = dateKey,
                 title = "حان الآن موعد صلاة $prayerNameAr",
-                body = "حيّ على الصلاة، حيّ على الفلاح ($time24h) — سيُعاد تذكيرك كل ${settings.repeatReminderMinutes} دقائق حتى تؤكد «صلّيت ✓»."
+                body = "حيّ على الصلاة، حيّ على الفلاح ($time24h) — سيُعاد تذكيرك كل ${settings.repeatReminderMinutes} ${if (settings.repeatReminderMinutes in 3..10) "دقائق" else "دقيقة"} حتى تؤكد «صلّيت ✓»."
             )
             PrayerScheduler.scheduleRepeatReminder(
                 context = context,

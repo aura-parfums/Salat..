@@ -233,11 +233,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
           الإعدادات
         </h1>
         <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4]">
-          اختر بين التذكير المتكرر أو التركيز المطلق، وخصّص صوت المؤذن والسنن
+          اختر بين التركيز المطلق أو التذكير المتكرر، وخصّص صوت المؤذن والسنن
         </p>
       </header>
 
-      {/* 0. Prayer Reminder Mode: Repeat Reminder vs Strict Lock */}
+      {/* 0. Prayer Reminder Mode: Strict Lock (Default) vs Repeat Reminder */}
       <section className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <BellRing className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
@@ -251,16 +251,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
             {(
               [
                 {
-                  id: 'repeat_reminder' as PrayerReminderMode,
-                  title: 'التذكير المتكرر (بدون قفل الهاتف)',
-                  desc: 'يترك الهاتف مفتوحاً تماماً ويرسل إشعاراً متكرراً لتذكيرك حتى تؤكد أداء الصلاة.',
-                  icon: BellRing,
-                },
-                {
                   id: 'strict_lock' as PrayerReminderMode,
                   title: 'التركيز المطلق (قفل الشاشة)',
                   desc: 'يقفل الشاشة تلقائياً عند الأذان ولا يُفتح إلا بعد التأكيد والقَسَم بأداء الصلاة.',
                   icon: Lock,
+                },
+                {
+                  id: 'repeat_reminder' as PrayerReminderMode,
+                  title: 'التذكير المتكرر (بدون قفل الهاتف)',
+                  desc: 'يترك الهاتف مفتوحاً تماماً ويرسل إشعاراً متكرراً لتذكيرك حتى تؤكد أداء الصلاة.',
+                  icon: BellRing,
                 },
               ] as const
             ).map((option) => {
@@ -670,9 +670,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
 
           <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex items-center justify-between gap-3">
             <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold">صيام الإثنين والخميس والأيام البيض</span>
+              <span className="text-sm font-semibold">صيام الاثنين والخميس والأيام البيض</span>
               <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
-                تذكير عشية الصيام وقبل الفجر لصيام السنة (١٣–١٥ هـ والإثنين والخميس)
+                تذكير عشية الصيام وقبل الفجر لصيام السنة (١٣–١٥ هـ والاثنين والخميس)
               </span>
             </div>
             <button

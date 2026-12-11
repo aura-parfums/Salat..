@@ -67,7 +67,7 @@ function evaluateFastingDay(
   let labelAr: string | null = null;
   if (isFasting) {
     const parts: string[] = [];
-    if (isMonday) parts.push('الإثنين');
+    if (isMonday) parts.push('الاثنين');
     if (isThursday) parts.push('الخميس');
     if (isWhiteDay && hijriDay) parts.push(`الأيام البيض (${hijriDay} هـ)`);
     labelAr = `صيام ${parts.join(' و')}`;

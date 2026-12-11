@@ -66,7 +66,7 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   lastThirdNightEnabled: false,
   fridayRemindersEnabled: true,
   sunnahFastingEnabled: true,
-  reminderMode: 'repeat_reminder',
+  reminderMode: 'strict_lock',
   repeatReminderMinutes: 10,
   autoDndEnabled: false,
   autoDndMinutes: 15,

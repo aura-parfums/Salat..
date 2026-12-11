@@ -25,9 +25,14 @@ import { AppScreenshotsGallery, RealAppHomePreview } from './AppScreenshotsGalle
 import { WebPrayersView } from './WebPrayersView';
 import { QuranScreen } from './QuranScreen';
 import { AdhkarScreen } from './AdhkarScreen';
+import { QuranMiniPlayerBar } from './QuranMiniPlayerBar';
+import { usePWAInstall } from './PWAInstallBanner';
 import { uiSounds } from '../utils/uiSounds';
 import { triggerHaptic } from '../utils/haptics';
 import appEmblemImg from '../assets/images/salat_sanctuary_icon_1796994107787.jpg';
+
+const CLIENT_ENV_APK_URL =
+  ((import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? '').trim();
 
 export type WebsiteSection = 'landing' | 'prayers' | 'quran' | 'adhkar';
 
@@ -75,20 +80,32 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   });
   const [emblemFailed, setEmblemFailed] = useState(false);
   const [apkMeta, setApkMeta] = useState<ApkMeta>({
-    available: false,
-    downloadUrl: null,
+    available: Boolean(CLIENT_ENV_APK_URL),
+    downloadUrl: CLIENT_ENV_APK_URL || null,
     version: '1.0.0',
     minAndroid: 'Android 7.0+',
     sizeLabel: '~18 MB',
   });
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   useEffect(() => {
     let active = true;
     fetch('/api/v1/apk-meta')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: ApkMeta | null) => {
-        if (active && data) setApkMeta(data);
+        if (!active || !data) return;
+        if (data.available && data.downloadUrl) {
+          setApkMeta(data);
+        } else if (CLIENT_ENV_APK_URL) {
+          setApkMeta({
+            ...data,
+            available: true,
+            downloadUrl: CLIENT_ENV_APK_URL,
+          });
+        } else {
+          setApkMeta(data);
+        }
       })
       .catch(() => {
         // Fallback metadata already initialized cleanly
@@ -446,7 +463,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       تنبيهات السنن والثلث الأخير والجمعة
                     </h3>
                     <p className="mt-1.5 text-sm leading-[1.8] text-[#504537] dark:text-[#A9ABB4]">
-                      تذكير بالثلث الأخير من الليل، وسورة الكهف وساعة الاستجابة يوم الجمعة، وتنبيه صيام الإثنين والخميس والأيام البيض قبل السحور.
+                      تذكير بالثلث الأخير من الليل، وسورة الكهف وساعة الاستجابة يوم الجمعة، وتنبيه صيام الاثنين والخميس والأيام البيض قبل السحور.
                     </p>
                   </div>
                 </div>
@@ -500,7 +517,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     استخدم مواقيت الصلاة والمصحف والأذكار مباشرة هنا
                   </h2>
                   <p className="mt-1 text-sm text-[#504537] dark:text-[#A9ABB4]">
-                    يمكنك التصفح الآن من المتصفح، وحفظ نسخة الأندرويد متى شئت لأجل التنبيهات والويدجت.
+                    يمكنك التصفح الآن من المتصفح، وحفظ نسخة الأندرويد متى شئت للتنبيهات والويدجت.
                   </p>
                 </div>
               </div>
@@ -607,6 +624,17 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       <Smartphone className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
                       <span>معاينة واجهة الموبايل التفاعلية</span>
                     </button>
+
+                    {!isInstalled && isInstallable && (
+                      <button
+                        type="button"
+                        onClick={() => void install()}
+                        className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#F4B858]/45 bg-[#F4B858]/10 text-[#FFD9A3] px-5 py-3.5 min-h-[50px] text-xs sm:text-sm font-semibold hover:bg-[#F4B858]/18 transition-colors"
+                      >
+                        <Download className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
+                        <span>تثبيت نسخة الويب مباشرة</span>
+                      </button>
+                    )}
                   </div>
 
                   <p className="mt-4 text-xs text-[#A9ABB4] tabular-nums">
@@ -733,6 +761,13 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
         </div>
       </footer>
 
+      {/* Persistent Background Quran Mini-Player on Website Views */}
+      <QuranMiniPlayerBar
+        visible={section !== 'quran'}
+        onOpenQuran={() => navigateTo('quran')}
+        bottomOffsetClass="bottom-20 md:bottom-5"
+      />
+
       {/* Mobile Compact Bottom Bar for Quick Web Navigation */}
       <nav
         aria-label="تنقل الموقع للهواتف"
@@ -805,17 +840,31 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
               <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#1D212D] border border-[#D4C4B1]/60 dark:border-[#2A2E37] p-4 text-xs sm:text-[13px] leading-[1.8] text-[#504537] dark:text-[#CBD0DC] space-y-2.5">
                 <p>
-                  يتم بناء ملف التثبيت <strong className="text-[#191C23] dark:text-[#F5F6FA]">Salat-Android-APK</strong> تلقائياً عبر حزمة الأندرويد المرفقة بالمشروع (من تبويب <span className="font-semibold">GitHub Actions</span> أو عبر أداة <span className="font-semibold">Android Studio</span>).
+                  لتفعيل التحميل المباشر لجميع زوّار الموقع، يمكن بناء ملف <strong className="text-[#191C23] dark:text-[#F5F6FA]">APK</strong> من مجلد الأندرويد (أو عبر <span className="font-semibold">GitHub Actions</span> باسم <span className="font-semibold">Salat-Android-APK</span>).
                 </p>
                 <p className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>
-                    بعد توليد ملف <span className="font-semibold">app-debug.apk</span> أو رفعه إلى مستودعك، يتفعّل التحميل المباشر من هذا الزر تلقائياً للجميع.
+                    بعدها ضَع الملف في <span dir="ltr" className="font-mono font-semibold text-[#191C23] dark:text-[#F5F6FA]">public/downloads/salat.apk</span> أو أضف رابط التحميل في <span dir="ltr" className="font-mono font-semibold text-[#191C23] dark:text-[#F5F6FA]">VITE_APK_DOWNLOAD_URL</span> ليعمل هذا الزر فوراً.
                   </span>
                 </p>
               </div>
 
               <div className="mt-5 flex flex-col gap-2.5">
+                {!isInstalled && isInstallable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDownloadModalOpen(false);
+                      void install();
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-[#F4B858] bg-[#F4B858]/14 text-[#805600] dark:text-[#FFD9A3] py-3 min-h-[46px] text-sm font-bold hover:opacity-90 transition-opacity"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>تثبيت نسخة الويب كتطبيق الآن</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {

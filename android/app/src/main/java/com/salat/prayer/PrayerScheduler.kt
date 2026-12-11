@@ -36,7 +36,7 @@ data class SalatNativeSettings(
     val fridayRemindersEnabled: Boolean = true,
     val autoDndEnabled: Boolean = false,
     val autoDndMinutes: Int = 15,
-    val reminderMode: String = "repeat_reminder",
+    val reminderMode: String = "strict_lock",
     val repeatReminderMinutes: Int = 10,
     val sunnahFastingEnabled: Boolean = true
 )
@@ -102,8 +102,8 @@ object PrayerScheduler {
                 fridayRemindersEnabled = obj.optBoolean("fridayRemindersEnabled", true),
                 autoDndEnabled = obj.optBoolean("autoDndEnabled", false),
                 autoDndMinutes = obj.optInt("autoDndMinutes", 15).let { if (it == 20) 20 else 15 },
-                reminderMode = obj.optString("reminderMode", "repeat_reminder").let {
-                    if (it == "strict_lock") "strict_lock" else "repeat_reminder"
+                reminderMode = obj.optString("reminderMode", "strict_lock").let {
+                    if (it == "repeat_reminder") "repeat_reminder" else "strict_lock"
                 },
                 repeatReminderMinutes = obj.optInt("repeatReminderMinutes", 10).let {
                     if (it == 5 || it == 10 || it == 15 || it == 20 || it == 30) it else 10
@@ -421,9 +421,9 @@ object PrayerScheduler {
         val mins = totalMinutes % 60
         val remainingText = when {
             remainingMs <= 45_000L -> "الآن"
-            hours > 0 && mins > 0 -> "متبقي ${hours} س ${mins} د"
-            hours > 0 -> "متبقي ${hours} س"
-            else -> "متبقي ${mins} د"
+            hours > 0 && mins > 0 -> "متبقٍّ ${hours} س ${mins} د"
+            hours > 0 -> "متبقٍّ ${hours} س"
+            else -> "متبقٍّ ${mins} د"
         }
 
         return PrayerWidgetSnapshot(
@@ -656,14 +656,14 @@ object PrayerScheduler {
             hijriDay = hijriCal.get(android.icu.util.Calendar.DAY_OF_MONTH)
             isWhiteDay = hijriDay in 13..15
         } catch (_: Exception) {
-            return (isMon || isThu) to if (isMon) "صيام الإثنين" else if (isThu) "صيام الخميس" else ""
+            return (isMon || isThu) to if (isMon) "صيام الاثنين" else if (isThu) "صيام الخميس" else ""
         }
 
         if (!isMon && !isThu && !isWhiteDay) {
             return false to ""
         }
         val parts = mutableListOf<String>()
-        if (isMon) parts.add("الإثنين")
+        if (isMon) parts.add("الاثنين")
         if (isThu) parts.add("الخميس")
         if (isWhiteDay) parts.add("الأيام البيض ($hijriDay هـ)")
         return true to "صيام ${parts.joinToString(" و")}"

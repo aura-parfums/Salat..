@@ -19,6 +19,7 @@ import { OfflineIndicator } from './components/PWAInstallBanner';
 import { SettingsScreen } from './components/SettingsScreen';
 import { AdhkarScreen } from './components/AdhkarScreen';
 import { QuranRewardModal } from './components/QuranRewardModal';
+import { QuranMiniPlayerBar } from './components/QuranMiniPlayerBar';
 import { WebsitePortal } from './components/WebsitePortal';
 import {
   getKhatmahRewardState,
@@ -281,7 +282,7 @@ export default function App() {
     nativeBridge?.syncSettings?.(JSON.stringify(next));
   }, []);
 
-  // Ensure Android shell always receives current settings (including default repeat_reminder) and logs on startup
+  // Ensure Android shell always receives current settings (including default strict_lock) and logs on startup
   useEffect(() => {
     const nativeBridge = (
       window as {
@@ -769,7 +770,7 @@ export default function App() {
             void showReminderNotification({
               tag: alertKey,
               title: `اقترب موعد صلاة ${prayer.nameAr}`,
-              body: `متبقي ${settings.preAdhanMinutes} دقيقة · استعد للوضوء والصلاة (${city.nameAr})`,
+              body: `تبقّت ${settings.preAdhanMinutes} ${settings.preAdhanMinutes <= 10 ? 'دقائق' : 'دقيقة'} · استعدّ للوضوء والصلاة (${city.nameAr})`,
             });
           }
         }
@@ -811,7 +812,7 @@ export default function App() {
               void showReminderNotification({
                 tag: alertKey,
                 title: 'جمعة مباركة · تذكير سورة الكهف',
-                body: 'لا تنس قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ',
+                body: 'لا تنسَ قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ',
               });
             }
           }
@@ -854,7 +855,7 @@ export default function App() {
             void showReminderNotification({
               tag: alertKey,
               title: `تذكير بصيام الغد · ${fasting.tomorrow.labelAr}`,
-              body: 'اعقد النية لصيام غد وجهّز السحور قبل الفجر بإذن الله',
+              body: 'اعقد النية لصيام غدٍ وتجهّز للسحور قبل الفجر بإذن الله',
             });
           }
         }
@@ -869,7 +870,7 @@ export default function App() {
             void showReminderNotification({
               tag: alertKey,
               title: `وقت السحور · ${fasting.today.labelAr}`,
-              body: `متبقي نحو ٤٠ دقيقة على أذان الفجر (${city.nameAr})`,
+              body: `متبقٍّ نحو ٤٠ دقيقة على أذان الفجر (${city.nameAr})`,
             });
           }
         }
@@ -899,7 +900,7 @@ export default function App() {
           void showReminderNotification({
             tag: `repeat-${activeRepeatPrayer.key}`,
             title: `تذكير: صلاة ${activeRepeatPrayer.prayerNameAr}`,
-            body: `مرّ ${elapsedMins} دقيقة على الأذان · اضغط «صلّيت ✓» عند الانتهاء`,
+            body: `${elapsedMins >= 3 && elapsedMins <= 10 ? `مرّت ${elapsedMins} دقائق` : `مرّ ${elapsedMins} دقيقة`} على الأذان · اضغط «صلّيت ✓» عند الانتهاء`,
             renotify: true,
             data: {
               prayerId: activeRepeatPrayer.prayerId,
@@ -1364,6 +1365,13 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {/* Persistent Background Quran Mini-Player when browsing other tabs */}
+      <QuranMiniPlayerBar
+        visible={activeTab !== 'quran'}
+        onOpenQuran={() => handleSelectTab('quran')}
+        bottomOffsetClass="bottom-24 md:bottom-5"
+      />
 
       {/* Floating Oval Bottom Navigation Dock (Home, Quran & Settings; never shown on Focus Lock screens) */}
       <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />

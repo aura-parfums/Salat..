@@ -9,6 +9,14 @@ export interface QuranQueueItem {
 
 export type QuranPlaybackStatus = 'idle' | 'playing' | 'paused';
 
+export interface QuranPlaybackSnapshot {
+  status: QuranPlaybackStatus;
+  surahName: string;
+  ayahNumber: number | null;
+  pageNumber: number | null;
+  reciterName: string;
+}
+
 export interface QuranQueueCallbacks {
   onItemStart?: (index: number) => void;
   onItemEnd?: (index: number) => void;
@@ -128,6 +136,7 @@ function analyzeSpeechBounds(buffer: AudioBuffer): { speechStart: number; speech
 class QuranAudioController {
   private ctx: AudioContext | null = null;
   private rawBufferCache = new Map<string, Promise<ArrayBuffer>>();
+  private resolvedRawCache = new Map<string, ArrayBuffer>();
   private decodedCache = new Map<string, Promise<DecodedEntry>>();
   private activeSources = new Set<AudioBufferSourceNode>();
   private timers = new Set<number>();
@@ -136,11 +145,19 @@ class QuranAudioController {
   private fallbackBlobUrl: string | null = null;
   private keepaliveAudio: HTMLAudioElement | null = null;
   private keepaliveUrl: string | null = null;
+  private keepaliveGraceTimer: number | null = null;
   private playSeq = 0;
   private status: QuranPlaybackStatus = 'idle';
   private activeSession: ActiveSession | null = null;
   private stopListeners = new Set<() => void>();
+  private snapshotListeners = new Set<(snap: QuranPlaybackSnapshot) => void>();
   private usingFallbackMode = false;
+  private metadata: Omit<QuranPlaybackSnapshot, 'status'> = {
+    surahName: 'المصحف الشريف',
+    ayahNumber: null,
+    pageNumber: null,
+    reciterName: 'القرآن الكريم',
+  };
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -175,7 +192,30 @@ class QuranAudioController {
     }
   };
 
+  private clearKeepaliveGraceTimer(): void {
+    if (this.keepaliveGraceTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.keepaliveGraceTimer);
+      this.keepaliveGraceTimer = null;
+    }
+  }
+
+  private scheduleKeepalivePause(): void {
+    if (typeof window === 'undefined') {
+      this.pauseKeepalive();
+      return;
+    }
+    this.clearKeepaliveGraceTimer();
+    const seqSnapshot = this.playSeq;
+    this.keepaliveGraceTimer = window.setTimeout(() => {
+      this.keepaliveGraceTimer = null;
+      if (seqSnapshot === this.playSeq && this.status !== 'playing') {
+        this.pauseKeepalive();
+      }
+    }, 4500);
+  }
+
   private startKeepalive(): void {
+    this.clearKeepaliveGraceTimer();
     if (typeof window === 'undefined') return;
     try {
       if (!this.keepaliveUrl) {
@@ -200,6 +240,7 @@ class QuranAudioController {
   }
 
   private pauseKeepalive(): void {
+    this.clearKeepaliveGraceTimer();
     try {
       this.keepaliveAudio?.pause();
     } catch {
@@ -219,6 +260,16 @@ class QuranAudioController {
     return this.ctx;
   }
 
+  private setResolvedRaw(cacheKey: string, buf: ArrayBuffer): void {
+    if (this.resolvedRawCache.has(cacheKey)) {
+      this.resolvedRawCache.delete(cacheKey);
+    } else if (this.resolvedRawCache.size >= 40) {
+      const oldestKey = this.resolvedRawCache.keys().next().value;
+      if (oldestKey) this.resolvedRawCache.delete(oldestKey);
+    }
+    this.resolvedRawCache.set(cacheKey, buf);
+  }
+
   private getRawAudioBuffer(reciterId: string, target: number | AyahAudioTarget): Promise<ArrayBuffer> {
     const url = getAyahAudioUrl(reciterId, target);
     const cacheKey = `${reciterId}:${url}`;
@@ -226,6 +277,7 @@ class QuranAudioController {
     if (existing) return existing;
 
     const promise = (async () => {
+      let buf: ArrayBuffer;
       if (typeof target !== 'number' && target.surahNumber && target.numberInSurah) {
         try {
           const offlineBuf = await getOfflineAudioAyah(
@@ -234,7 +286,9 @@ class QuranAudioController {
             target.numberInSurah
           );
           if (offlineBuf) {
-            return offlineBuf.slice(0);
+            buf = offlineBuf.slice(0);
+            this.setResolvedRaw(cacheKey, buf);
+            return buf;
           }
         } catch {
           // Fallback to network fetch
@@ -245,10 +299,12 @@ class QuranAudioController {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      return res.arrayBuffer();
+      buf = await res.arrayBuffer();
+      this.setResolvedRaw(cacheKey, buf);
+      return buf;
     })();
 
-    if (this.rawBufferCache.size >= 36) {
+    if (this.rawBufferCache.size >= 40) {
       const oldestKey = this.rawBufferCache.keys().next().value;
       if (oldestKey) this.rawBufferCache.delete(oldestKey);
     }
@@ -276,7 +332,7 @@ class QuranAudioController {
       return { buffer, speechStart, speechEnd };
     })();
 
-    if (this.decodedCache.size >= 36) {
+    if (this.decodedCache.size >= 40) {
       const oldestKey = this.decodedCache.keys().next().value;
       if (oldestKey) this.decodedCache.delete(oldestKey);
     }
@@ -311,10 +367,53 @@ class QuranAudioController {
     return this.status;
   }
 
+  public getSnapshot(): QuranPlaybackSnapshot {
+    return {
+      status: this.status,
+      ...this.metadata,
+    };
+  }
+
+  public subscribe(listener: (snap: QuranPlaybackSnapshot) => void): () => void {
+    this.snapshotListeners.add(listener);
+    listener(this.getSnapshot());
+    return () => {
+      this.snapshotListeners.delete(listener);
+    };
+  }
+
+  private emitSnapshot(): void {
+    const snap = this.getSnapshot();
+    for (const listener of this.snapshotListeners) {
+      try {
+        listener(snap);
+      } catch {
+        // Ignore subscriber error
+      }
+    }
+  }
+
+  public setMetadata(partial: Partial<Omit<QuranPlaybackSnapshot, 'status'>>): void {
+    this.metadata = {
+      ...this.metadata,
+      ...partial,
+    };
+    this.emitSnapshot();
+  }
+
+  public togglePlayPause(): void {
+    if (this.status === 'playing') {
+      this.pause();
+    } else if (this.status === 'paused') {
+      void this.resume();
+    }
+  }
+
   private setStatus(next: QuranPlaybackStatus): void {
     if (this.status === next) return;
     this.status = next;
     this.activeSession?.callbacks?.onStatusChange?.(next);
+    this.emitSnapshot();
   }
 
   /**
@@ -331,12 +430,13 @@ class QuranAudioController {
     if (startIndex < 0 || startIndex >= items.length) {
       this.activeSession = null;
       this.setStatus('idle');
-      this.pauseKeepalive();
+      this.scheduleKeepalivePause();
       callbacks?.onQueueComplete?.();
       return true;
     }
 
     const seq = ++this.playSeq;
+    this.clearKeepaliveGraceTimer();
     this.clearScheduledResources();
 
     this.activeSession = {
@@ -370,7 +470,7 @@ class QuranAudioController {
       }
       if (seq !== this.playSeq) return false;
 
-      for (let k = startIndex; k < Math.min(items.length, startIndex + 3); k++) {
+      for (let k = startIndex; k < Math.min(items.length, startIndex + 4); k++) {
         this.preload(reciterId, items[k].target);
       }
 
@@ -383,8 +483,8 @@ class QuranAudioController {
           const msLeft = Math.max(0, (cursorTime - ctx.currentTime) * 1000);
           const endTimer = window.setTimeout(() => {
             if (seq === this.playSeq) {
-              this.pauseKeepalive();
               this.setStatus('idle');
+              this.scheduleKeepalivePause();
               callbacks?.onQueueComplete?.();
             }
           }, msLeft);
@@ -496,8 +596,8 @@ class QuranAudioController {
   ): Promise<boolean> {
     if (seq !== this.playSeq) return false;
     if (startIndex >= items.length) {
-      this.pauseKeepalive();
       this.setStatus('idle');
+      this.scheduleKeepalivePause();
       callbacks?.onQueueComplete?.();
       return true;
     }
@@ -511,8 +611,8 @@ class QuranAudioController {
     const audio = this.fallbackAudio;
     this.clearFallbackListeners();
 
-    // Prefetch next 3 ayahs & notify UI near page end
-    for (let ahead = startIndex + 1; ahead < Math.min(items.length, startIndex + 4); ahead++) {
+    // Prefetch next 5 ayahs into synchronous memory cache & notify UI near page end
+    for (let ahead = startIndex + 1; ahead < Math.min(items.length, startIndex + 6); ahead++) {
       this.preload(reciterId, items[ahead].target);
     }
     if (startIndex >= Math.max(0, items.length - 3)) {
@@ -526,16 +626,25 @@ class QuranAudioController {
     }
 
     const item = items[startIndex];
-    let primaryUrl = getAyahAudioUrl(reciterId, item.target);
+    const directPrimaryUrl = getAyahAudioUrl(reciterId, item.target);
+    const cacheKey = `${reciterId}:${directPrimaryUrl}`;
+    let primaryUrl = directPrimaryUrl;
     const fallbackUrl = getFallbackAyahAudioUrl(reciterId, item.target);
 
-    try {
-      const cachedOrFetched = await this.getRawAudioBuffer(reciterId, item.target);
-      if (seq !== this.playSeq) return false;
-      this.fallbackBlobUrl = URL.createObjectURL(new Blob([cachedOrFetched], { type: 'audio/mpeg' }));
+    // Synchronous cache hit avoids any `await` inside `ended` while app is backgrounded/locked
+    const syncCachedBuf = this.resolvedRawCache.get(cacheKey);
+    if (syncCachedBuf) {
+      this.fallbackBlobUrl = URL.createObjectURL(new Blob([syncCachedBuf], { type: 'audio/mpeg' }));
       primaryUrl = this.fallbackBlobUrl;
-    } catch {
-      // Fall back to direct URL below
+    } else {
+      try {
+        const cachedOrFetched = await this.getRawAudioBuffer(reciterId, item.target);
+        if (seq !== this.playSeq) return false;
+        this.fallbackBlobUrl = URL.createObjectURL(new Blob([cachedOrFetched], { type: 'audio/mpeg' }));
+        primaryUrl = this.fallbackBlobUrl;
+      } catch {
+        // Fall back to direct URL below
+      }
     }
 
     let triedSecondary = false;
@@ -591,18 +700,20 @@ class QuranAudioController {
       audio.pause();
       audio.src = primaryUrl;
       audio.currentTime = startOffsetSec > 0 ? startOffsetSec : 0;
-      await audio.play();
+      const playPromise = audio.play();
       if (seq === this.playSeq) {
         callbacks?.onItemStart?.(startIndex);
       }
+      await playPromise;
       return seq === this.playSeq;
     } catch {
       if (fallbackUrl && !triedSecondary && seq === this.playSeq) {
         triedSecondary = true;
         try {
           audio.src = fallbackUrl;
-          await audio.play();
+          const fallbackPlayPromise = audio.play();
           if (seq === this.playSeq) callbacks?.onItemStart?.(startIndex);
+          await fallbackPlayPromise;
           return seq === this.playSeq;
         } catch {
           // Fall through to error

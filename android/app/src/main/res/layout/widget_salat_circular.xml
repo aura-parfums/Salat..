@@ -71,7 +71,7 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
-                android:text="متبقي 1 س 20 د"
+                android:text="متبقٍّ 1 س 20 د"
                 android:textColor="#F5F6FA"
                 android:textSize="10sp" />
 

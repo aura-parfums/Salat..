@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Download, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, Image as ImageIcon, MessageCircle, Share2, X } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 
@@ -15,6 +15,26 @@ interface ShareCardModalProps {
   isOpen: boolean;
   data: ShareCardPayload | null;
   onClose: () => void;
+}
+
+interface RenderedShareAssets {
+  blob: Blob;
+  base64Png: string;
+}
+
+interface NativeShareBridge {
+  canShareNativeImage?: () => boolean;
+  shareImageBase64?: (
+    base64Data: string,
+    fileName: string,
+    shareText: string,
+    targetApp: string
+  ) => boolean;
+}
+
+function getNativeShareBridge(): NativeShareBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { SalatNative?: NativeShareBridge }).SalatNative;
 }
 
 function wrapArabicLines(
@@ -65,7 +85,9 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-async function renderShareCardToPngBlob(payload: ShareCardPayload): Promise<Blob | null> {
+async function renderShareCardAssets(
+  payload: ShareCardPayload
+): Promise<RenderedShareAssets | null> {
   if (typeof document === 'undefined') return null;
 
   try {
@@ -93,7 +115,14 @@ async function renderShareCardToPngBlob(payload: ShareCardPayload): Promise<Blob
   ctx.fillRect(0, 0, width, height);
 
   // 2. Soft Warm Gold Radial Aura
-  const aura = ctx.createRadialGradient(width / 2, height * 0.34, 40, width / 2, height * 0.34, 540);
+  const aura = ctx.createRadialGradient(
+    width / 2,
+    height * 0.34,
+    40,
+    width / 2,
+    height * 0.34,
+    540
+  );
   aura.addColorStop(0, 'rgba(244, 184, 88, 0.14)');
   aura.addColorStop(1, 'rgba(244, 184, 88, 0)');
   ctx.fillStyle = aura;
@@ -150,7 +179,7 @@ async function renderShareCardToPngBlob(payload: ShareCardPayload): Promise<Blob
   // 6. Main Quoted Content with Adaptive Sizing
   const quoted = `«${payload.mainText.trim()}»`;
   const maxTextWidth = width - 210;
-  const maxContentHeight = 690;
+  const maxContentHeight = 730;
   const fontFamily =
     payload.kind === 'ayah'
       ? '"Amiri", "IBM Plex Sans Arabic", serif'
@@ -160,21 +189,22 @@ async function renderShareCardToPngBlob(payload: ShareCardPayload): Promise<Blob
   let lineHeight = Math.round(fontSize * 1.72);
   let wrappedLines: string[] = [];
 
-  while (fontSize >= 26) {
+  while (fontSize >= 20) {
     ctx.font = `${payload.kind === 'ayah' ? '700' : '500'} ${fontSize}px ${fontFamily}`;
-    lineHeight = Math.round(fontSize * (payload.kind === 'ayah' ? 1.82 : 1.68));
+    lineHeight = Math.round(fontSize * (payload.kind === 'ayah' ? 1.8 : 1.64));
     wrappedLines = wrapArabicLines(ctx, quoted, maxTextWidth);
     if (wrappedLines.length * lineHeight <= maxContentHeight) {
       break;
     }
-    fontSize -= 3;
+    fontSize -= 2;
   }
 
   const totalBlockHeight = wrappedLines.length * lineHeight;
-  let cursorY = Math.max(350, (height - 180 - 290 - totalBlockHeight) / 2 + 315);
+  let cursorY = Math.max(336, (height - 190 - 290 - totalBlockHeight) / 2 + 315);
 
   ctx.fillStyle = '#F7F8FC';
   for (const line of wrappedLines) {
+    if (cursorY > height - 245) break;
     ctx.fillText(line, width / 2, cursorY);
     cursorY += lineHeight;
   }
@@ -188,9 +218,35 @@ async function renderShareCardToPngBlob(payload: ShareCardPayload): Promise<Blob
   ctx.font = '700 26px "Cairo", "IBM Plex Sans Arabic", sans-serif';
   ctx.fillText('تطبيق صلاتك', width / 2, height - 122);
 
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
+  const dataUrl = canvas.toDataURL('image/png', 1.0);
+  const base64Png = dataUrl.includes('base64,') ? dataUrl.split('base64,')[1] : dataUrl;
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((result) => resolve(result), 'image/png', 1.0);
   });
+
+  if (!blob) return null;
+  return { blob, base64Png };
+}
+
+function canWriteImageToClipboard(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.clipboard) &&
+    typeof navigator.clipboard.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  );
+}
+
+async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
+  if (!canWriteImageToClipboard()) return false;
+  try {
+    const item = new ClipboardItem({ 'image/png': blob });
+    await navigator.clipboard.write([item]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const ShareCardModal: React.FC<ShareCardModalProps> = ({
@@ -200,23 +256,107 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 }) => {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const assetsRef = useRef<RenderedShareAssets | null>(null);
+  const renderPromiseRef = useRef<Promise<RenderedShareAssets | null> | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+  const whatsappLinkRef = useRef<HTMLAnchorElement | null>(null);
+
+  useEffect(() => {
+    assetsRef.current = null;
+    renderPromiseRef.current = null;
+    setFeedback(null);
+
+    if (!isOpen || !data) return;
+
+    let cancelled = false;
+    const promise = renderShareCardAssets(data).then((rendered) => {
+      if (!cancelled && rendered) {
+        assetsRef.current = rendered;
+      }
+      return rendered;
+    });
+    renderPromiseRef.current = promise;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, data]);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen || !data || typeof document === 'undefined') return null;
 
+  const fileName = data.kind === 'ayah' ? 'salat-ayah-card.png' : 'salat-hadith-card.png';
   const formattedCopyText = `«${data.mainText.trim()}»\n\n— ${data.titleAr}\n${data.attributionAr}\nعبر تطبيق صلاتك`;
+  const whatsappTextUrl = `https://wa.me/?text=${encodeURIComponent(formattedCopyText)}`;
 
   const showTempFeedback = (msg: string) => {
     setFeedback(msg);
-    window.setTimeout(() => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
       setFeedback((prev) => (prev === msg ? null : prev));
-    }, 2400);
+    }, 3400);
+  };
+
+  const getAssetsOrRender = async (): Promise<RenderedShareAssets | null> => {
+    if (assetsRef.current) return assetsRef.current;
+    if (renderPromiseRef.current) {
+      const pending = await renderPromiseRef.current;
+      if (pending) return pending;
+    }
+    const fresh = await renderShareCardAssets(data);
+    if (fresh) assetsRef.current = fresh;
+    return fresh;
+  };
+
+  const tryWebShareFile = async (blob: Blob): Promise<'shared' | 'canceled' | 'unsupported'> => {
+    const nav = navigator as Navigator & {
+      canShare?: (shareData: ShareData) => boolean;
+    };
+    if (typeof nav.share !== 'function' || typeof File === 'undefined') {
+      return 'unsupported';
+    }
+    const file = new File([blob], fileName, { type: 'image/png' });
+    if (nav.canShare && !nav.canShare({ files: [file] })) {
+      return 'unsupported';
+    }
+    try {
+      await nav.share({
+        files: [file],
+        title: data.titleAr,
+        text: `${data.titleAr} — تطبيق صلاتك`,
+      });
+      return 'shared';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return 'canceled';
+      }
+      // Some mobile browsers reject combining `files` and `text`; retry with `files` only
+      try {
+        await nav.share({ files: [file] });
+        return 'shared';
+      } catch (err2) {
+        if (err2 instanceof DOMException && err2.name === 'AbortError') {
+          return 'canceled';
+        }
+        return 'unsupported';
+      }
+    }
   };
 
   const triggerDownload = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = data.kind === 'ayah' ? 'salat-ayah-card.png' : 'salat-hadith-card.png';
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -229,12 +369,12 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     triggerHaptic('tap');
     uiSounds.playSoftTap();
     try {
-      const blob = await renderShareCardToPngBlob(data);
-      if (!blob) {
+      const assets = await getAssetsOrRender();
+      if (!assets) {
         showTempFeedback('تعذر إنشاء الصورة');
         return;
       }
-      triggerDownload(blob);
+      triggerDownload(assets.blob);
       triggerHaptic('success');
       showTempFeedback('تم حفظ البطاقة كصورة ✓');
     } catch {
@@ -244,52 +384,178 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     }
   };
 
-  const handleShareCard = async () => {
+  const handleCopyImage = async () => {
     if (busy) return;
     setBusy(true);
     triggerHaptic('tap');
     uiSounds.playSoftTap();
     try {
-      const blob = await renderShareCardToPngBlob(data);
-      const nav = navigator as Navigator & {
-        canShare?: (shareData: ShareData) => boolean;
-      };
+      const assets = await getAssetsOrRender();
+      if (!assets) {
+        showTempFeedback('تعذر إنشاء الصورة');
+        return;
+      }
+      const copied = await copyImageBlobToClipboard(assets.blob);
+      if (copied) {
+        triggerHaptic('success');
+        showTempFeedback('تم نسخ الصورة — الصقها في واتساب أو أي محادثة ✓');
+      } else {
+        showTempFeedback('نسخ الصور غير مدعوم هنا — استخدم «مشاركة الصورة» أو «حفظ صورة»');
+      }
+    } catch {
+      showTempFeedback('تعذر نسخ الصورة في هذا المتصفح');
+    } finally {
+      setBusy(false);
+    }
+  };
 
-      if (blob && typeof File !== 'undefined' && typeof nav.share === 'function') {
-        const file = new File(
-          [blob],
-          data.kind === 'ayah' ? 'salat-ayah.png' : 'salat-hadith.png',
-          { type: 'image/png' }
+  const handleShareImage = async () => {
+    if (busy) return;
+    triggerHaptic('tap');
+    uiSounds.playSoftTap();
+
+    // Fast synchronous path when pre-rendered assets are ready (preserves user gesture)
+    const cached = assetsRef.current;
+    const nativeBridge = getNativeShareBridge();
+
+    if (cached && nativeBridge?.shareImageBase64) {
+      const sharedNatively = nativeBridge.shareImageBase64(
+        cached.base64Png,
+        fileName,
+        `${data.titleAr} — عبر تطبيق صلاتك`,
+        ''
+      );
+      if (sharedNatively) {
+        triggerHaptic('success');
+        showTempFeedback('اختر التطبيق لمشاركة الصورة ✓');
+        return;
+      }
+    }
+
+    setBusy(true);
+    try {
+      const assets = cached ?? (await getAssetsOrRender());
+      if (!assets) {
+        showTempFeedback('تعذر تجهيز الصورة للمشاركة');
+        return;
+      }
+
+      if (nativeBridge?.shareImageBase64) {
+        const sharedNatively = nativeBridge.shareImageBase64(
+          assets.base64Png,
+          fileName,
+          `${data.titleAr} — عبر تطبيق صلاتك`,
+          ''
         );
-        if (!nav.canShare || nav.canShare({ files: [file] })) {
-          await nav.share({
-            title: data.titleAr,
-            text: `${data.titleAr} — تطبيق صلاتك`,
-            files: [file],
-          });
-          showTempFeedback('تمت المشاركة ✓');
+        if (sharedNatively) {
+          triggerHaptic('success');
+          showTempFeedback('اختر التطبيق لمشاركة الصورة ✓');
           return;
         }
       }
 
-      if (typeof nav.share === 'function') {
-        await nav.share({
-          title: data.titleAr,
-          text: formattedCopyText,
-        });
-        showTempFeedback('تمت المشاركة ✓');
+      const fileShareResult = await tryWebShareFile(assets.blob);
+      if (fileShareResult === 'shared') {
+        triggerHaptic('success');
+        showTempFeedback('تمت مشاركة الصورة ✓');
+        return;
+      }
+      if (fileShareResult === 'canceled') {
         return;
       }
 
-      if (blob) {
-        triggerDownload(blob);
-        showTempFeedback('تم تنزيل الصورة للمشاركة ✓');
+      // Desktop / iframe browser without OS file share: copy real PNG image to clipboard instead of downloading
+      const copiedImage = await copyImageBlobToClipboard(assets.blob);
+      if (copiedImage) {
+        triggerHaptic('success');
+        showTempFeedback('تم نسخ الصورة للحافظة — الصقها في واتساب أو أي محادثة ✓');
+        return;
       }
-    } catch {
-      // User canceled share sheet or share unavailable; offer seamless image save
+
+      showTempFeedback('متصفحك لا يدعم إرسال الصور مباشرة — اضغط «واتساب» أو «حفظ صورة»');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (busy) return;
+    triggerHaptic('tap');
+    uiSounds.playSoftTap();
+
+    const cached = assetsRef.current;
+    const nativeBridge = getNativeShareBridge();
+
+    // 1. Android APK: open WhatsApp directly with the actual PNG image attached
+    if (cached && nativeBridge?.shareImageBase64) {
+      const ok = nativeBridge.shareImageBase64(
+        cached.base64Png,
+        fileName,
+        `${data.titleAr} — عبر تطبيق صلاتك`,
+        'whatsapp'
+      );
+      if (ok) {
+        triggerHaptic('success');
+        showTempFeedback('جارٍ فتح واتساب مع الصورة ✓');
+        return;
+      }
+    }
+
+    // 2. If native bridge needed render wait
+    if (nativeBridge?.shareImageBase64) {
+      setBusy(true);
+      try {
+        const assets = await getAssetsOrRender();
+        if (assets) {
+          const ok = nativeBridge.shareImageBase64(
+            assets.base64Png,
+            fileName,
+            `${data.titleAr} — عبر تطبيق صلاتك`,
+            'whatsapp'
+          );
+          if (ok) {
+            triggerHaptic('success');
+            showTempFeedback('جارٍ فتح واتساب مع الصورة ✓');
+            return;
+          }
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    // 3. Mobile Web with Web Share files support: opens OS share sheet with PNG image ready for WhatsApp
+    const nav = navigator as Navigator & {
+      canShare?: (shareData: ShareData) => boolean;
+    };
+    if (cached && typeof nav.share === 'function' && typeof File !== 'undefined') {
+      const file = new File([cached.blob], fileName, { type: 'image/png' });
+      if (!nav.canShare || nav.canShare({ files: [file] })) {
+        setBusy(true);
+        try {
+          const result = await tryWebShareFile(cached.blob);
+          if (result === 'shared') {
+            triggerHaptic('success');
+            showTempFeedback('تمت المشاركة عبر واتساب ✓');
+            return;
+          }
+          if (result === 'canceled') {
+            return;
+          }
+        } finally {
+          setBusy(false);
+        }
+      }
+    }
+
+    // 4. Desktop browser fallback: copy PNG image synchronously to clipboard + open WhatsApp link cleanly
+    if (cached && canWriteImageToClipboard()) {
+      void copyImageBlobToClipboard(cached.blob);
+      showTempFeedback('تم نسخ الصورة — افتح المحادثة في واتساب والصقها (Ctrl+V) ✓');
+    } else {
+      showTempFeedback('جارٍ فتح واتساب…');
+    }
+    whatsappLinkRef.current?.click();
   };
 
   const handleCopyText = async () => {
@@ -333,7 +599,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
               بطاقة مشاركة أنيقة
             </h2>
             <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
-              احفظها كصورة أو شاركها مباشرة بإطار مذهّب
+              شارك البطاقة كصورة مباشرة في واتساب أو أي تطبيق
             </span>
           </div>
 
@@ -408,34 +674,68 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           </div>
         )}
 
-        {/* Action Buttons */}
+        {/* Hidden anchor for desktop WhatsApp fallback (avoids window.open) */}
+        <a
+          ref={whatsappLinkRef}
+          href={whatsappTextUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+        />
+
+        {/* Primary Share Actions: Share Image Everywhere + Direct WhatsApp */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleShareImage()}
+            className="flex items-center justify-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-3 min-h-[48px] text-xs font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-60 shadow-sm"
+          >
+            <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>مشاركة الصورة</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleShareWhatsApp()}
+            className="flex items-center justify-center gap-2 rounded-xl bg-[#1F9D55] text-white px-3 py-3 min-h-[48px] text-xs font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-60 shadow-sm"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>واتساب</span>
+          </button>
+        </div>
+
+        {/* Secondary Utility Actions */}
         <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
             disabled={busy}
-            onClick={() => void handleShareCard()}
-            className="flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2.5 min-h-[46px] text-xs font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+            onClick={() => void handleCopyImage()}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
           >
-            <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>مشاركة</span>
+            <ImageIcon className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+            <span>نسخ الصورة</span>
           </button>
 
           <button
             type="button"
             disabled={busy}
             onClick={() => void handleSaveImage()}
-            className="flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-3 py-2.5 min-h-[46px] text-xs font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
           >
-            <Download className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
             <span>حفظ صورة</span>
           </button>
 
           <button
             type="button"
             onClick={() => void handleCopyText()}
-            className="flex flex-col sm:flex-row items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-3 py-2.5 min-h-[46px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98]"
           >
-            <Copy className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+            <Copy className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
             <span>نسخ النص</span>
           </button>
         </div>

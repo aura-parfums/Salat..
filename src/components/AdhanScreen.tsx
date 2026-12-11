@@ -155,7 +155,7 @@ export const AdhanScreen: React.FC<AdhanScreenProps> = ({
           <button
             type="button"
             onClick={handleScreenTapToResumeIfBlocked}
-            className="inline-flex items-center gap-2 rounded-full bg-[#191C23]/90 border border-[#2A2E37] px-4 py-2.5 min-h-[44px] text-xs font-medium text-[#FFD9A3] backdrop-blur-sm transition-colors hover:bg-[#272A31]"
+            className="inline-flex items-center gap-2 rounded-full bg-[#191C23] border border-[#2A2E37] px-4 py-2.5 min-h-[44px] text-xs font-medium text-[#FFD9A3] transition-colors hover:bg-[#272A31]"
           >
             <Volume2 className="w-4 h-4" aria-hidden="true" />
             <span>اضغط لتشغيل صوت الأذان</span>

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   Bell,
@@ -35,15 +34,15 @@ import { PWAAndAlertsCard } from './PWAInstallBanner';
 import { ShareCardModal } from './ShareCardModal';
 
 const CELESTIAL_STARS = [
-  { cx: 36, cy: 34, r: 1.3, cls: 'animate-star-twinkle' },
-  { cx: 88, cy: 22, r: 1.0, cls: 'animate-star-twinkle [animation-delay:0.9s]' },
-  { cx: 142, cy: 40, r: 1.4, cls: 'animate-star-twinkle [animation-delay:1.8s]' },
-  { cx: 204, cy: 19, r: 1.1, cls: 'animate-star-twinkle [animation-delay:0.4s]' },
-  { cx: 266, cy: 36, r: 1.5, cls: 'animate-star-twinkle [animation-delay:2.2s]' },
-  { cx: 318, cy: 24, r: 1.0, cls: 'animate-star-twinkle [animation-delay:1.3s]' },
-  { cx: 62, cy: 76, r: 1.1, cls: 'animate-star-twinkle [animation-delay:2.6s]' },
-  { cx: 294, cy: 72, r: 1.2, cls: 'animate-star-twinkle [animation-delay:0.7s]' },
-  { cx: 340, cy: 58, r: 0.9, cls: 'animate-star-twinkle [animation-delay:3.1s]' },
+  { cx: 36, cy: 34, r: 1.3 },
+  { cx: 88, cy: 22, r: 1.0 },
+  { cx: 142, cy: 40, r: 1.4 },
+  { cx: 204, cy: 19, r: 1.1 },
+  { cx: 266, cy: 36, r: 1.5 },
+  { cx: 318, cy: 24, r: 1.0 },
+  { cx: 62, cy: 76, r: 1.1 },
+  { cx: 294, cy: 72, r: 1.2 },
+  { cx: 340, cy: 58, r: 0.9 },
 ];
 
 function getCelestialSkyClasses(period: CelestialPeriod): {
@@ -150,7 +149,7 @@ const LiveCountdown: React.FC<{ targetTimeMs: number; fallback: string }> = Reac
     }, [targetTimeMs]);
 
     return (
-      <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
+      <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
         {text || fallback}
       </h1>
     );
@@ -304,21 +303,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] transition-opacity duration-500 animate-celestial-kenburns"
+                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05]"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
               )}
               <div
-                className={`absolute inset-0 bg-gradient-to-b ${celestialSky.tint} transition-colors duration-1000`}
+                className={`absolute inset-0 bg-gradient-to-b ${celestialSky.tint}`}
               />
-              <div className={`absolute inset-0 pointer-events-none animate-soft-breathe ${celestialSky.aura}`} />
+              <div className={`absolute inset-0 pointer-events-none ${celestialSky.aura}`} />
 
               {celestialSky.showStars && (
                 <svg
                   viewBox="0 0 360 150"
                   preserveAspectRatio="xMidYMin slice"
-                  className="absolute inset-x-0 top-0 w-full h-36 pointer-events-none"
+                  className="absolute inset-x-0 top-0 w-full h-36 pointer-events-none opacity-80"
                   aria-hidden="true"
                 >
                   {CELESTIAL_STARS.map((star, idx) => (
@@ -328,7 +327,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                       cy={star.cy}
                       r={star.r}
                       fill="#FFE5B8"
-                      className={star.cls}
                     />
                   ))}
                 </svg>
@@ -371,30 +369,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
               {/* Next Prayer Countdown */}
               <div className="flex flex-col items-center text-center gap-1.5 pt-2 pb-2 w-full">
-                <motion.div
+                <div
                   key={schedule.nextPrayer.id}
-                  initial={{ opacity: 0.75, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex flex-col items-center gap-1.5"
+                  className="flex flex-col items-center gap-1.5 animate-tab-enter"
                 >
-                  <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+                  <span className="font-title text-lg font-semibold text-[#F5F6FA] [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]">
                     {schedule.nextPrayer.nameAr}
                   </span>
                   <LiveCountdown
                     targetTimeMs={schedule.nextPrayer.time.getTime()}
                     fallback={schedule.countdownFormatted}
                   />
-                </motion.div>
+                </div>
                 <span
                   onClick={handleSecretTap}
-                  className="text-xs font-medium text-[#D6D8E0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] select-none"
+                  className="text-xs font-medium text-[#D6D8E0] [text-shadow:0_1px_6px_rgba(0,0,0,0.8)] select-none"
                 >
                   الوقت المتبقي للأذان
                 </span>
 
                 {/* Unboxed quiet metadata line + Interactive Inline Qibla Trigger */}
-                <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-[#D6D8E0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-[#D6D8E0] [text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">
                   <span>{schedule.hijriDateAr}</span>
                   <span aria-hidden="true">·</span>
                   <span>{schedule.gregorianDateAr}</span>
@@ -415,7 +410,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         ? qibla.isAligned
                           ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-100'
                           : 'bg-[#F4B858]/25 border-[#F4B858]/70 text-[#FFD9A3]'
-                        : 'bg-[#10131A]/55 border-white/20 text-[#F5F6FA] hover:border-[#F4B858]/70'
+                        : 'bg-[#10131A]/70 border-white/20 text-[#F5F6FA] hover:border-[#F4B858]/70'
                     }`}
                   >
                     <Compass className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
@@ -424,22 +419,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 </div>
 
                 {/* Live Inline Ultra-Accurate Qibla Compass directly inside the Countdown card */}
-                <AnimatePresence>
-                  {(qibla.active || qibla.permissionError) && (
-                    <motion.div
-                      key="qibla-inline-panel"
-                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      role="region"
-                      aria-label="بوصلة القبلة المباشرة"
-                      className={`mt-3 w-full max-w-xs rounded-2xl bg-[#10131A]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center gap-3 text-start transition-colors ${
-                        qibla.isAligned
-                          ? 'border-emerald-400/70 shadow-[0_0_20px_rgba(16,185,129,0.22)]'
-                          : 'border-[#F4B858]/40'
-                      }`}
-                    >
+                {(qibla.active || qibla.permissionError) && (
+                  <div
+                    role="region"
+                    aria-label="بوصلة القبلة المباشرة"
+                    className={`mt-3 w-full max-w-xs rounded-2xl bg-[#10131A]/[0.96] border px-3.5 py-2.5 flex items-center gap-3 text-start transition-colors animate-tab-enter ${
+                      qibla.isAligned
+                        ? 'border-emerald-400/70 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
+                        : 'border-[#F4B858]/40'
+                    }`}
+                  >
                       <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
                         <circle
                           cx="24"
@@ -512,9 +501,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                       >
                         <X className="w-4 h-4" aria-hidden="true" />
                       </button>
-                    </motion.div>
+                    </div>
                   )}
-                </AnimatePresence>
               </div>
             </div>
           </section>
@@ -557,44 +545,38 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             aria-label="مواقيت الصلاة اليومية"
             className="lg:rounded-3xl lg:bg-[#F2F3FD] dark:lg:bg-[#191C23] lg:border lg:border-[#D4C4B1] dark:lg:border-[#2A2E37] lg:p-6"
           >
-            <AnimatePresence>
-              {showRepeatPrompt && activeRepeatPrayer && (
-                <motion.div
-                  key={activeRepeatPrayer.key}
-                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="mb-3 rounded-2xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-4 py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Bell className="w-4 h-4 text-[#805600] dark:text-[#FFD9A3] shrink-0" aria-hidden="true" />
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
-                        حان وقت صلاة {activeRepeatPrayer.prayerNameAr}
-                      </span>
-                      <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
-                        {activeRepeatPrayer.time24h} · يستمر التذكير حتى تأكيد الصلاة
-                      </span>
-                    </div>
+            {showRepeatPrompt && activeRepeatPrayer && (
+              <div
+                key={activeRepeatPrayer.key}
+                className="mb-3 rounded-2xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-4 py-3 flex items-center justify-between gap-3 animate-tab-enter"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Bell className="w-4 h-4 text-[#805600] dark:text-[#FFD9A3] shrink-0" aria-hidden="true" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                      حان وقت صلاة {activeRepeatPrayer.prayerNameAr}
+                    </span>
+                    <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                      {activeRepeatPrayer.time24h} · يستمر التذكير حتى تأكيد الصلاة
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('success');
-                      onConfirmRepeatPrayer(
-                        activeRepeatPrayer.prayerId,
-                        activeRepeatPrayer.dateKey
-                      );
-                    }}
-                    className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[44px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
-                  >
-                    <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                    <span>صلّيت</span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('success');
+                    onConfirmRepeatPrayer(
+                      activeRepeatPrayer.prayerId,
+                      activeRepeatPrayer.dateKey
+                    );
+                  }}
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[44px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
+                >
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                  <span>صلّيت</span>
+                </button>
+              </div>
+            )}
 
             {/* Refined Daily Progress Header */}
             <div className="flex items-center justify-between mb-2 lg:mb-4 px-1 lg:px-0 lg:pb-3 lg:border-b lg:border-[#D4C4B1]/60 dark:lg:border-[#2A2E37]">
@@ -687,11 +669,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 return (
                   <li
                     key={prayer.id}
-                    style={{ '--stagger-index': idx } as React.CSSProperties}
-                    className={`animate-stagger-rise ${isNext ? 'my-1.5 border-none' : ''}`}
+                    className={isNext ? 'my-1.5 border-none' : ''}
                   >
                     <div
-                      className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color,transform] duration-200 ${
+                      className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color] duration-150 ${
                         isNext
                           ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.16)]'
                           : hasRipple

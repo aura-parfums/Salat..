@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Check, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import {
   ADHKAR_CATEGORIES,
@@ -396,20 +395,12 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   manualTabDateRef.current = todayDateKey;
                   setActiveTab(cat.id);
                 }}
-                className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-colors ${
+                className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-[background-color,color] duration-150 ${
                   isTabActive
-                    ? 'text-[#281800]'
+                    ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                     : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
                 }`}
               >
-                {isTabActive && (
-                  <motion.span
-                    layoutId="adhkar-section-pill"
-                    transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-xl bg-[#F4B858] shadow-sm"
-                  />
-                )}
                 <span className="relative z-10">{catLabel}</span>
               </button>
             );
@@ -422,35 +413,19 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               manualTabDateRef.current = todayDateKey;
               setActiveTab('tasbih');
             }}
-            className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-colors ${
+            className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-[background-color,color] duration-150 ${
               activeTab === 'tasbih'
-                ? 'text-[#281800]'
+                ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                 : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
             }`}
           >
-            {activeTab === 'tasbih' && (
-              <motion.span
-                layoutId="adhkar-section-pill"
-                transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-xl bg-[#F4B858] shadow-sm"
-              />
-            )}
             <span className="relative z-10">المسبحة</span>
           </button>
         </nav>
 
         {/* 3. Main View: Category Dhikr Feed OR Serene Tasbih Sanctuary */}
-        <AnimatePresence mode="wait">
-          {activeCategory ? (
-            <motion.div
-              key={activeCategory.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col gap-5"
-            >
+        {activeCategory ? (
+          <div key={activeCategory.id} className="flex flex-col gap-5 animate-tab-enter">
             {/* Category Bar with Summary & Inline Reset */}
             <div className="flex items-center justify-between gap-3 px-1">
               <div className="flex flex-col gap-0.5">
@@ -549,7 +524,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
 
             {/* Serene 2-Column Dhikr Grid with Smooth Bottom Progress Bars */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {activeCategory.items.map((item, idx) => {
+              {activeCategory.items.map((item) => {
                 const count = progress.counts[item.id] ?? 0;
                 const isDone = count >= item.targetCount;
                 const remaining = Math.max(0, item.targetCount - count);
@@ -560,8 +535,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                     key={item.id}
                     type="button"
                     onClick={() => handleIncrementDhikr(item.id, item.targetCount, item.titleAr)}
-                    style={{ '--stagger-index': Math.min(idx, 8) } as React.CSSProperties}
-                    className={`animate-stagger-rise contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-[transform,background-color,border-color,opacity] duration-200 active:scale-[0.985] hover:-translate-y-0.5 ${
+                    className={`cv-dhikr-item contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
                       isDone
                         ? 'bg-[#F2F3FD]/60 dark:bg-[#161920] border-emerald-500/35 opacity-75'
                         : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60'
@@ -614,16 +588,12 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                 );
               })}
             </div>
-            </motion.div>
+            </div>
           ) : (
             /* Streamlined Tasbih Sanctuary */
-            <motion.div
+            <div
               key="tasbih-sanctuary"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-7 flex flex-col items-center gap-5"
+              className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-7 flex flex-col items-center gap-5 animate-tab-enter"
             >
               <div className="w-full flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
@@ -634,20 +604,12 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                       uiSounds.playSoftTap();
                       setTasbihMode('fatima');
                     }}
-                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors tabular-nums ${
+                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-[background-color,color] duration-150 tabular-nums ${
                       tasbihMode === 'fatima'
-                        ? 'text-[#281800]'
+                        ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                         : 'text-[#504537] dark:text-[#A9ABB4]'
                     }`}
                   >
-                    {tasbihMode === 'fatima' && (
-                      <motion.span
-                        layoutId="tasbih-mode-pill"
-                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-lg bg-[#F4B858] shadow-sm"
-                      />
-                    )}
                     <span className="relative z-10">تسبيح ٣٣/٣٣/٣٤</span>
                   </button>
                   <button
@@ -657,20 +619,12 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                       uiSounds.playSoftTap();
                       setTasbihMode('free');
                     }}
-                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
+                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-[background-color,color] duration-150 ${
                       tasbihMode === 'free'
-                        ? 'text-[#281800]'
+                        ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                         : 'text-[#504537] dark:text-[#A9ABB4]'
                     }`}
                   >
-                    {tasbihMode === 'free' && (
-                      <motion.span
-                        layoutId="tasbih-mode-pill"
-                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-lg bg-[#F4B858] shadow-sm"
-                      />
-                    )}
                     <span className="relative z-10">تسبيح مفتوح</span>
                   </button>
                 </div>
@@ -841,15 +795,9 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                         ? currentFatimaPhase.phraseAr
                         : FREE_TASBIH_PHRASES[freePhraseIndex]}
                     </span>
-                    <motion.span
-                      key={`${tasbihMode}-${currentCount}`}
-                      initial={{ scale: 1.15, opacity: 0.85 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: 'spring', stiffness: 520, damping: 26 }}
-                      className="inline-block min-w-[3.5ch] text-center font-display text-[44px] font-bold tabular-nums leading-none"
-                    >
+                    <span className="inline-block min-w-[3.5ch] text-center font-display text-[44px] font-bold tabular-nums leading-none">
                       {currentCount}
-                    </motion.span>
+                    </span>
                     <span className="text-[11px] font-semibold opacity-80 tabular-nums whitespace-nowrap">
                       {tasbihMode === 'fatima'
                         ? `من ${currentFatimaPhase.target} · الإجمالي ${fatimaTotalProgress}/100`
@@ -869,9 +817,8 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                 </span>
               </div>
             )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
       </div>
     );
   }

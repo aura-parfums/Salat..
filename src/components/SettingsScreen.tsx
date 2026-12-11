@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
   BellRing,
@@ -239,10 +238,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
       </header>
 
       {/* 0. Prayer Reminder Mode: Strict Lock (Default) vs Repeat Reminder */}
-      <section
-        className="flex flex-col gap-2.5 animate-stagger-rise"
-        style={{ '--stagger-index': 0 } as React.CSSProperties}
-      >
+      <section className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <BellRing className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
           <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -318,67 +314,47 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
             })}
           </div>
 
-          <AnimatePresence initial={false}>
-            {settings.reminderMode === 'repeat_reminder' && (
-              <motion.div
-                key="repeat-reminder-interval"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]">
-                      تكرار التذكير كل:
-                    </span>
-                    <span className="text-xs text-[#805600] dark:text-[#F4B858] tabular-nums">
-                      {settings.repeatReminderMinutes} {settings.repeatReminderMinutes <= 10 ? 'دقائق' : 'دقيقة'}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
-                    {([5, 10, 15, 20, 30] as RepeatReminderMinutes[]).map((mins) => {
-                      const active = settings.repeatReminderMinutes === mins;
-                      return (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            onUpdateSettings({ ...settings, repeatReminderMinutes: mins });
-                          }}
-                          className={`relative py-2 px-1 rounded-lg text-xs font-semibold transition-colors tabular-nums ${
-                            active
-                              ? 'text-[#281800]'
-                              : 'text-[#504537] dark:text-[#A9ABB4]'
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="settings-repeat-mins-pill"
-                              transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-lg bg-[#F4B858]"
-                            />
-                          )}
-                          <span className="relative z-10">{mins} د</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+          {settings.reminderMode === 'repeat_reminder' && (
+            <div className="overflow-hidden animate-tab-enter">
+              <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+                    تكرار التذكير كل:
+                  </span>
+                  <span className="text-xs text-[#805600] dark:text-[#F4B858] tabular-nums">
+                    {settings.repeatReminderMinutes} {settings.repeatReminderMinutes <= 10 ? 'دقائق' : 'دقيقة'}
+                  </span>
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                  {([5, 10, 15, 20, 30] as RepeatReminderMinutes[]).map((mins) => {
+                    const active = settings.repeatReminderMinutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          onUpdateSettings({ ...settings, repeatReminderMinutes: mins });
+                        }}
+                        className={`relative py-2 px-1 rounded-lg text-xs font-semibold transition-[background-color,color] duration-150 tabular-nums ${
+                          active
+                            ? 'bg-[#F4B858] text-[#281800] shadow-sm'
+                            : 'text-[#504537] dark:text-[#A9ABB4]'
+                        }`}
+                      >
+                        <span className="relative z-10">{mins} د</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       {/* 1. Muezzin Voice Selector + Custom Device Upload */}
-      <section
-        className="flex flex-col gap-2.5 animate-stagger-rise"
-        style={{ '--stagger-index': 1 } as React.CSSProperties}
-      >
+      <section className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <Volume2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
           <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -554,10 +530,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
       </section>
 
       {/* 2. Progressive Volume Fade-In ("تدرّج الصوت") */}
-      <section
-        className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3 animate-stagger-rise"
-        style={{ '--stagger-index': 2 } as React.CSSProperties}
-      >
+      <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
             تدرّج صوت الأذان (صوت تصاعدي هادئ)
@@ -582,20 +555,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
                 key={opt.id}
                 type="button"
                 onClick={() => onUpdateSettings({ ...settings, fadeInMode: opt.id })}
-                className={`relative py-2 px-2 rounded-lg text-xs font-semibold transition-colors ${
+                className={`relative py-2 px-2 rounded-lg text-xs font-semibold transition-[background-color,color] duration-150 ${
                   active
-                    ? 'text-[#281800]'
+                    ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                     : 'text-[#504537] dark:text-[#A9ABB4]'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="settings-fadein-pill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-lg bg-[#F4B858]"
-                  />
-                )}
                 <span className="relative z-10">{opt.label}</span>
               </button>
             );
@@ -604,10 +569,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
       </section>
 
       {/* 3. Pre-Adhan, Last Third of Night & Friday Reminders */}
-      <section
-        className="flex flex-col gap-2.5 animate-stagger-rise"
-        style={{ '--stagger-index': 3 } as React.CSSProperties}
-      >
+      <section className="flex flex-col gap-2.5">
         <div className="flex items-center gap-2">
           <Bell className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
           <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -637,20 +599,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
                     onClick={() =>
                       onUpdateSettings({ ...settings, preAdhanMinutes: opt.val })
                     }
-                    className={`relative py-2 px-2 rounded-lg text-xs font-semibold transition-colors tabular-nums ${
+                    className={`relative py-2 px-2 rounded-lg text-xs font-semibold transition-[background-color,color] duration-150 tabular-nums ${
                       active
-                        ? 'text-[#281800]'
+                        ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                         : 'text-[#504537] dark:text-[#A9ABB4]'
                     }`}
                   >
-                    {active && (
-                      <motion.span
-                        layoutId="settings-preadhan-pill"
-                        transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-lg bg-[#F4B858]"
-                      />
-                    )}
                     <span className="relative z-10">{opt.label}</span>
                   </button>
                 );
@@ -687,7 +641,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
               }`}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out ${
                   settings.lastThirdNightEnabled ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
@@ -718,7 +672,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
               }`}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out ${
                   settings.fridayRemindersEnabled ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
@@ -749,7 +703,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
               }`}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out ${
                   settings.sunnahFastingEnabled ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
@@ -759,10 +713,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
       </section>
 
       {/* 4. Auto DND During Prayer */}
-      <section
-        className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3 animate-stagger-rise"
-        style={{ '--stagger-index': 4 } as React.CSSProperties}
-      >
+      <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <VolumeX className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
@@ -786,66 +737,54 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
             }`}
           >
             <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out ${
                 settings.autoDndEnabled ? '-translate-x-5' : 'translate-x-0'
               }`}
             />
           </button>
         </div>
 
-        <AnimatePresence initial={false}>
-          {settings.autoDndEnabled && (
-            <motion.div
-              key="auto-dnd-duration"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="overflow-hidden"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]">
-                <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">مدة الصمت:</span>
-                <div className="flex items-center gap-1.5">
-                  {([15, 20] as AutoDndMinutes[]).map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() =>
-                        onUpdateSettings({ ...settings, autoDndMinutes: mins })
-                      }
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
-                        settings.autoDndMinutes === mins
-                          ? 'bg-[#F4B858] text-[#281800]'
-                          : 'bg-[#ECEDF8] dark:bg-[#10131A] text-[#504537] dark:text-[#A9ABB4]'
-                      }`}
-                    >
-                      {mins} دقيقة
-                    </button>
-                  ))}
-                  {isAndroidNative && !hasNativeDndAccess && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        (window as AndroidBridgeWindow).SalatNative?.openDndSettings?.();
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] text-xs font-semibold"
-                    >
-                      منح صلاحية الصمت
-                    </button>
-                  )}
-                </div>
+        {settings.autoDndEnabled && (
+          <div className="overflow-hidden animate-tab-enter">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]">
+              <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">مدة الصمت:</span>
+              <div className="flex items-center gap-1.5">
+                {([15, 20] as AutoDndMinutes[]).map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ ...settings, autoDndMinutes: mins })
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
+                      settings.autoDndMinutes === mins
+                        ? 'bg-[#F4B858] text-[#281800]'
+                        : 'bg-[#ECEDF8] dark:bg-[#10131A] text-[#504537] dark:text-[#A9ABB4]'
+                    }`}
+                  >
+                    {mins} دقيقة
+                  </button>
+                ))}
+                {isAndroidNative && !hasNativeDndAccess && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (window as AndroidBridgeWindow).SalatNative?.openDndSettings?.();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] text-xs font-semibold"
+                  >
+                    منح صلاحية الصمت
+                  </button>
+                )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 5. Android Background Overlay & Lock Screen Permissions (Collapsible when granted) */}
       {isAndroidNative && (
-        <section
-          className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] overflow-hidden animate-stagger-rise"
-          style={{ '--stagger-index': 5 } as React.CSSProperties}
-        >
+        <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] overflow-hidden">
           <button
             type="button"
             onClick={() => setPermissionsManualOpen(!isPermissionsOpen)}
@@ -885,100 +824,88 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
             </div>
           </button>
 
-          <AnimatePresence initial={false}>
-            {isPermissionsOpen && (
-              <motion.div
-                key="native-permissions-panel"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="px-4 pb-4 pt-1 flex flex-col gap-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]">
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-                    <span className="text-xs font-semibold">إذن الظهور فوق التطبيقات</span>
-                    {hasNativeOverlayAccess ? (
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        مفعّل ✓
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                      >
-                        تفعيل الآن
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-                    <span className="text-xs font-semibold">المنبهات الدقيقة للأذان</span>
-                    {hasExactAlarmAccess ? (
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        مفعّل ✓
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                      >
-                        تفعيل الآن
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-                    <span className="text-xs font-semibold">استثناء تحسين البطارية</span>
-                    {hasBatteryExemption ? (
-                      <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        مفعّل ✓
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                      >
-                        تفعيل الآن
-                      </button>
-                    )}
-                  </div>
-
-                  {!hasNativeFullScreenAccess && (
-                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-                      <span className="text-xs font-semibold">إذن الظهور على شاشة القفل</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.();
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                      >
-                        تفعيل الآن
-                      </button>
-                    </div>
+          {isPermissionsOpen && (
+            <div className="overflow-hidden animate-tab-enter">
+              <div className="px-4 pb-4 pt-1 flex flex-col gap-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                  <span className="text-xs font-semibold">إذن الظهور فوق التطبيقات</span>
+                  {hasNativeOverlayAccess ? (
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      مفعّل ✓
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                    >
+                      تفعيل الآن
+                    </button>
                   )}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                  <span className="text-xs font-semibold">المنبهات الدقيقة للأذان</span>
+                  {hasExactAlarmAccess ? (
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      مفعّل ✓
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                    >
+                      تفعيل الآن
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                  <span className="text-xs font-semibold">استثناء تحسين البطارية</span>
+                  {hasBatteryExemption ? (
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      مفعّل ✓
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                    >
+                      تفعيل الآن
+                    </button>
+                  )}
+                </div>
+
+                {!hasNativeFullScreenAccess && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                    <span className="text-xs font-semibold">إذن الظهور على شاشة القفل</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                    >
+                      تفعيل الآن
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
       {/* 6. City & Appearance Shortcut */}
-      <section
-        className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37] overflow-hidden animate-stagger-rise"
-        style={{ '--stagger-index': 6 } as React.CSSProperties}
-      >
+      <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37] overflow-hidden">
         <button
           type="button"
           onClick={onOpenCityPicker}
@@ -1042,7 +969,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
             }`}
           >
             <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out ${
                 settings.uiSoundsEnabled ? '-translate-x-5' : 'translate-x-0'
               }`}
             />

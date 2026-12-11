@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
   BookOpen,
@@ -140,17 +139,11 @@ const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings
             <span
               key={id}
               className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold whitespace-nowrap ${
-                isActive ? 'text-[#281800]' : 'text-[#A9ABB4]'
+                isActive
+                  ? 'bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-sm'
+                  : 'text-[#A9ABB4]'
               }`}
             >
-              {isActive && (
-                <motion.span
-                  layoutId="gallery-phone-nav-pill"
-                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] shadow-sm"
-                />
-              )}
               <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="relative z-10">{label}</span>
             </span>
@@ -200,18 +193,18 @@ export const RealAppHomePreview: React.FC<{
       <section className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl pb-6 mb-3 shrink-0">
         <div className="absolute inset-0">
           {!heroImgFailed ? (
-            <img
-              src={heroImage.src}
-              alt={heroImage.alt}
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] animate-celestial-kenburns"
-            />
+              <img
+                src={heroImage.src}
+                alt={heroImage.alt}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06]"
+              />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-[#0C1526]/60 via-[#1B2235]/30 to-[#10131A]/92" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.16),transparent_68%)] animate-soft-breathe" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.14),transparent_68%)]" />
           <svg
             viewBox="0 0 360 140"
             preserveAspectRatio="xMidYMin slice"
@@ -225,7 +218,7 @@ export const RealAppHomePreview: React.FC<{
                 cy={star.cy}
                 r={star.r}
                 fill="#FFE5B8"
-                className="animate-star-twinkle"
+                opacity="0.78"
               />
             ))}
           </svg>
@@ -244,10 +237,10 @@ export const RealAppHomePreview: React.FC<{
           </div>
 
           <div className="flex flex-col items-center text-center gap-1 pt-1">
-            <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow">
+            <span className="font-title text-lg font-semibold text-[#F5F6FA] [text-shadow:0_1px_6px_rgba(0,0,0,0.65)]">
               {schedule.nextPrayer.nameAr}
             </span>
-            <span className="font-display text-[42px] leading-[48px] font-bold text-[#F5F6FA] tabular-nums drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
+            <span className="font-display text-[42px] leading-[48px] font-bold text-[#F5F6FA] tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.85)]">
               {countdown}
             </span>
             <span className="text-xs font-medium text-[#D6D8E0]">الوقت المتبقي للأذان</span>
@@ -494,7 +487,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   alt="صورة مسجد وقت المغرب"
                   referrerPolicy="no-referrer"
                   onError={() => setLockMosqueFailed(true)}
-                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05] animate-celestial-kenburns"
+                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05]"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
@@ -706,9 +699,9 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
               <div className="relative w-full h-[276px] flex items-center justify-center">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute w-52 h-52 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.16)_0%,transparent_72%)] animate-soft-breathe"
+                  className="pointer-events-none absolute w-52 h-52 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.14)_0%,transparent_72%)]"
                 />
-                <svg viewBox="0 0 268 268" className="absolute w-[260px] h-[260px] animate-seal-spin-slow" aria-hidden="true">
+                <svg viewBox="0 0 268 268" className="absolute w-[260px] h-[260px]" aria-hidden="true">
                   <circle cx="134" cy="134" r="112" fill="none" stroke="#C69749" strokeOpacity="0.35" strokeWidth="1.6" />
                   <polygon points="134,8 129,15 139,15" fill="#F4B858" />
                   {Array.from({ length: 33 }, (_, idx) => {
@@ -809,9 +802,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                 }`}
               >
                 {isSelected && (
-                  <motion.span
-                    layoutId="gallery-desktop-selector-accent"
-                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  <span
                     aria-hidden="true"
                     className="absolute top-3 bottom-3 right-0 w-1 rounded-l-full bg-[#F4B858]"
                   />
@@ -833,20 +824,11 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                     <p className="font-body text-xs sm:text-[13px] leading-[1.7] text-[#504537] dark:text-[#A9ABB4]">
                       {item.subtitleAr}
                     </p>
-                    <AnimatePresence initial={false}>
-                      {isSelected && (
-                        <motion.p
-                          key={`highlight-${item.id}`}
-                          initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                          animate={{ opacity: 1, height: 'auto', marginTop: 10 }}
-                          exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                          className="overflow-hidden text-[11px] font-medium text-[#805600] dark:text-[#FFD9A3]"
-                        >
-                          {item.highlightAr}
-                        </motion.p>
-                      )}
-                    </AnimatePresence>
+                    {isSelected && (
+                      <p className="mt-2.5 text-[11px] font-medium text-[#805600] dark:text-[#FFD9A3] animate-tab-enter">
+                        {item.highlightAr}
+                      </p>
+                    )}
                   </div>
                 </div>
               </button>
@@ -858,7 +840,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
         <div className="lg:col-span-6 flex flex-col items-center gap-5 relative">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-8 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.14)_0%,transparent_70%)] blur-2xl animate-soft-breathe"
+            className="pointer-events-none absolute inset-8 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.12)_0%,transparent_70%)]"
           />
           <div className="relative mx-auto rounded-[44px] bg-[#0B0E15] p-2.5 border-[3px] border-[#2A2E37] shadow-[0_24px_60px_rgba(8,12,24,0.38)]">
             <div aria-hidden="true" className="mx-auto mb-2 w-20 h-1.5 rounded-full bg-[#242936]" />
@@ -866,26 +848,21 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
               className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[#10131A]"
               style={{ width: 285, height: 574 }}
             >
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeScreen.id}
-                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -10, scale: 0.985 }}
-                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: 390,
-                    height: 786,
-                    transform: 'scale(0.730769)',
-                    transformOrigin: 'top left',
-                  }}
-                >
-                  {renderExactMobileScreen(activeScreen.id)}
-                </motion.div>
-              </AnimatePresence>
+              <div
+                key={activeScreen.id}
+                className="animate-tab-enter"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: 390,
+                  height: 786,
+                  transform: 'scale(0.730769)',
+                  transformOrigin: 'top left',
+                }}
+              >
+                {renderExactMobileScreen(activeScreen.id)}
+              </div>
             </div>
           </div>
 
@@ -897,20 +874,12 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveId(item.id)}
-                  className={`relative py-2 px-1.5 rounded-xl border text-[11px] font-title font-semibold transition-colors text-center truncate ${
+                  className={`relative py-2 px-1.5 rounded-xl border text-[11px] font-title font-semibold transition-[background-color,color,border-color] duration-150 text-center truncate ${
                     active
-                      ? 'text-[#EFF0FA] dark:text-[#281800] border-transparent'
+                      ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800] border-transparent shadow-sm'
                       : 'bg-[#F2F3FD] dark:bg-[#191C23] text-[#504537] dark:text-[#A9ABB4] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="gallery-bottom-pill"
-                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-xl bg-[#2D3038] dark:bg-[#F4B858]"
-                    />
-                  )}
                   <span className="relative z-10">{item.shortLabelAr}</span>
                 </button>
               );

@@ -53,7 +53,7 @@
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
+    text-rendering: optimizeSpeed;
   }
 
   button,
@@ -70,7 +70,18 @@
 }
 
 .contain-card {
-  contain: layout style;
+  contain: layout style paint;
+}
+
+/* Skip layout & paint for offscreen list cards during fast scroll */
+.cv-list-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 78px;
+}
+
+.cv-dhikr-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
 }
 
 @keyframes minaret-ripple {
@@ -92,7 +103,6 @@
 
 .animate-minaret-ripple {
   animation: minaret-ripple 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
 }
 
 .animate-minaret-ripple-delay-1 {
@@ -125,7 +135,7 @@
 @keyframes reward-card-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.97);
+    transform: translate3d(0, 8px, 0) scale(0.975);
   }
   100% {
     opacity: 1;
@@ -134,14 +144,13 @@
 }
 
 .animate-reward-enter {
-  animation: reward-card-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+  animation: reward-card-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes tab-enter {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    opacity: 0.01;
+    transform: translate3d(0, 5px, 0);
   }
   100% {
     opacity: 1;
@@ -150,14 +159,13 @@
 }
 
 .animate-tab-enter {
-  animation: tab-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  will-change: transform, opacity;
+  animation: tab-enter 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes sheet-enter {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.98);
+    transform: translate3d(0, 12px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -166,8 +174,7 @@
 }
 
 .animate-sheet-enter {
-  animation: sheet-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+  animation: sheet-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes backdrop-enter {
@@ -180,7 +187,7 @@
 }
 
 .animate-backdrop-enter {
-  animation: backdrop-enter 140ms ease-out both;
+  animation: backdrop-enter 120ms ease-out both;
 }
 
 .no-scrollbar {
@@ -204,8 +211,7 @@
 }
 
 .animate-golden-ripple {
-  animation: golden-ripple 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+  animation: golden-ripple 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes lock-shake {
@@ -224,44 +230,42 @@
 }
 
 .animate-lock-shake {
-  animation: lock-shake 220ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: lock-shake 200ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 @keyframes mushaf-page-next {
   0% {
-    opacity: 0;
-    transform: translate3d(-14px, 0, 0) scale(0.992);
+    opacity: 0.01;
+    transform: translate3d(-10px, 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes mushaf-page-prev {
   0% {
-    opacity: 0;
-    transform: translate3d(14px, 0, 0) scale(0.992);
+    opacity: 0.01;
+    transform: translate3d(10px, 0, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-page-next {
-  animation: mushaf-page-next 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+  animation: mushaf-page-next 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-page-prev {
-  animation: mushaf-page-prev 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity;
+  animation: mushaf-page-prev 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes star-twinkle {
   0%, 100% {
-    opacity: 0.28;
+    opacity: 0.35;
   }
   50% {
     opacity: 0.85;
@@ -288,7 +292,6 @@
 
 .animate-splash-sweep {
   animation: splash-loading-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  will-change: transform, opacity;
 }
 
 @keyframes splash-fill-bar {
@@ -306,13 +309,12 @@
 .animate-splash-fill {
   transform-origin: left center;
   animation: splash-fill-bar 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform;
 }
 
 @keyframes honor-hud-glide {
   0% {
     opacity: 0;
-    transform: translate3d(0, -18px, 0) scale(0.92);
+    transform: translate3d(0, -14px, 0) scale(0.94);
   }
   14% {
     opacity: 1;
@@ -324,13 +326,12 @@
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(0.96);
+    transform: translate3d(0, -8px, 0) scale(0.97);
   }
 }
 
 .animate-honor-hud {
-  animation: honor-hud-glide 2.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
+  animation: honor-hud-glide 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes sanctuary-float {
@@ -338,29 +339,25 @@
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -7px, 0);
+    transform: translate3d(0, -5px, 0);
   }
 }
 
 .animate-sanctuary-float {
   animation: sanctuary-float 6.5s ease-in-out infinite;
-  will-change: transform;
 }
 
 @keyframes soft-breathe {
   0%, 100% {
-    opacity: 0.7;
-    transform: scale(0.97);
+    opacity: 0.72;
   }
   50% {
-    opacity: 1;
-    transform: scale(1.04);
+    opacity: 0.96;
   }
 }
 
 .animate-soft-breathe {
   animation: soft-breathe 5.5s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 @keyframes celestial-kenburns {
@@ -368,22 +365,21 @@
     transform: scale(1) translate3d(0, 0, 0);
   }
   100% {
-    transform: scale(1.06) translate3d(0, -1.5%, 0);
+    transform: scale(1.04) translate3d(0, -1%, 0);
   }
 }
 
 .animate-celestial-kenburns {
   animation: celestial-kenburns 24s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
 @keyframes check-pop {
   0% {
-    transform: scale(0.65);
-    opacity: 0.3;
+    transform: scale(0.7);
+    opacity: 0.4;
   }
-  60% {
-    transform: scale(1.16);
+  65% {
+    transform: scale(1.12);
     opacity: 1;
   }
   100% {
@@ -393,13 +389,13 @@
 }
 
 .animate-check-pop {
-  animation: check-pop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: check-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes stagger-rise {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    opacity: 0.01;
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -408,9 +404,8 @@
 }
 
 .animate-stagger-rise {
-  animation: stagger-rise 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--stagger-index, 0) * 42ms);
-  will-change: transform, opacity;
+  animation: stagger-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger-index, 0) * 18ms);
 }
 
 .btn-gold-sheen {
@@ -426,16 +421,18 @@
   background: linear-gradient(
     110deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.3) 50%,
     transparent 100%
   );
   transform: translate3d(-160%, 0, 0);
   pointer-events: none;
 }
 
-.btn-gold-sheen:hover::after {
-  transform: translate3d(280%, 0, 0);
-  transition: transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+@media (hover: hover) {
+  .btn-gold-sheen:hover::after {
+    transform: translate3d(280%, 0, 0);
+    transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
 }
 
 @keyframes seal-spin-slow {
@@ -449,39 +446,36 @@
 
 .animate-seal-spin-slow {
   animation: seal-spin-slow 42s linear infinite;
-  will-change: transform;
 }
 
 @keyframes aurora-drift {
   0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
     opacity: 0.65;
   }
   50% {
-    transform: translate3d(-18px, 12px, 0) scale(1.08);
-    opacity: 0.95;
+    transform: translate3d(-12px, 8px, 0);
+    opacity: 0.9;
   }
 }
 
 .animate-aurora-drift {
   animation: aurora-drift 14s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 @keyframes card-reveal {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.985);
+    opacity: 0.01;
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-card-reveal {
-  animation: card-reveal 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: card-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes shimmer-sweep {
@@ -506,7 +500,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 250, 232, 0.42) 50%,
+    rgba(255, 250, 232, 0.36) 50%,
     transparent 100%
   );
   animation: shimmer-sweep 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;

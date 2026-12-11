@@ -135,7 +135,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 animate-backdrop-enter"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/72 p-0 sm:p-4 animate-backdrop-enter"
       role="dialog"
       aria-modal="true"
       aria-label="اختيار المدينة"

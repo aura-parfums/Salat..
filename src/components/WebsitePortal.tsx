@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'motion/react';
 import {
   ArrowLeft,
   BellRing,
@@ -156,7 +155,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
       {/* Strictly 3-Zone Top Header: Wordmark — Single-Line Nav — 1 Primary CTA */}
-      <header className="sticky top-0 z-40 border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/95 dark:bg-[#10131A]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.98] dark:bg-[#10131A]/[0.98]">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
           <button
@@ -206,9 +205,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 >
                   <span>{item.label}</span>
                   {active && (
-                    <motion.span
-                      layoutId="website-desktop-nav-underline"
-                      transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                    <span
                       aria-hidden="true"
                       className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
                     />
@@ -240,17 +237,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
           <section className="relative overflow-hidden border-b border-[#D4C4B1]/50 dark:border-[#2A2E37]/80">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-32 right-1/4 w-[460px] h-[460px] rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.11)_0%,transparent_70%)] blur-3xl animate-aurora-drift"
+              className="pointer-events-none absolute -top-32 right-1/4 w-[460px] h-[460px] rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.11)_0%,transparent_70%)]"
             />
             <div className="relative max-w-6xl mx-auto px-5 sm:px-6 py-12 sm:py-16 lg:py-20">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
                 {/* Editorial Value Proposition */}
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-                  className="lg:col-span-7 flex flex-col items-start text-start"
-                >
+                <div className="lg:col-span-7 flex flex-col items-start text-start animate-tab-enter">
                   <span className="text-xs sm:text-sm font-semibold text-[#805600] dark:text-[#F4B858] mb-3">
                     تطبيق صلاتك للأندرويد · الإصدار {apkMeta.version}
                   </span>
@@ -287,20 +279,15 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   <p className="mt-6 text-xs sm:text-[13px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
                     يعمل على {apkMeta.minAndroid} · حجم خفيف ({apkMeta.sizeLabel}) · بدون إنترنت · مجاني بدون إعلانات أو تتبع
                   </p>
-                </motion.div>
+                </div>
 
                 {/* Exact Live Scaled Mobile App Preview Frame */}
-                <motion.div
-                  initial={{ opacity: 0, y: 20, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.56, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-                  className="lg:col-span-5 flex justify-center lg:justify-end relative"
-                >
+                <div className="lg:col-span-5 flex justify-center lg:justify-end relative">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.2)_0%,transparent_70%)] blur-2xl animate-soft-breathe"
+                    className="pointer-events-none absolute inset-6 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.16)_0%,transparent_70%)]"
                   />
-                  <div className="relative animate-sanctuary-float rounded-[44px] bg-[#0B0E15] p-2.5 border-[3px] border-[#2A2E37] shadow-[0_28px_64px_rgba(10,14,26,0.34)]">
+                  <div className="relative rounded-[44px] bg-[#0B0E15] p-2.5 border-[3px] border-[#2A2E37] shadow-[0_28px_64px_rgba(10,14,26,0.34)]">
                     <div aria-hidden="true" className="mx-auto mb-2 w-20 h-1.5 rounded-full bg-[#242936]" />
                     <div
                       className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[#10131A]"
@@ -326,7 +313,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               </div>
             </div>
           </section>
@@ -364,16 +351,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                {schedule.prayers.map((prayer, idx) => {
+                {schedule.prayers.map((prayer) => {
                   const isNext = prayer.id === schedule.nextPrayer.id;
                   return (
-                    <motion.div
+                    <div
                       key={prayer.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 'some' }}
-                      transition={{ duration: 0.3, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] }}
-                      className={`rounded-2xl px-4 py-3 border transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 ${
+                      className={`rounded-2xl px-4 py-3 border transition-[border-color,background-color] duration-150 ${
                         isNext
                           ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border-[#F4B858] shadow-[0_8px_20px_rgba(244,184,88,0.16)]'
                           : 'bg-[#F9F9FF] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
@@ -385,7 +368,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       <div className="mt-1 font-display text-base font-bold tabular-nums">
                         {prayer.formatted12h}
                       </div>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -397,13 +380,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             aria-label="فكرة تطبيق صلاتك ببساطة"
             className="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20"
           >
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 'some' }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="max-w-2xl mb-10"
-            >
+            <div className="max-w-2xl mb-10">
               <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] block mb-2">
                 فكرة التطبيق ببساطة
               </span>
@@ -413,7 +390,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               <p className="mt-2.5 text-sm sm:text-base text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
                 بدلاً من إشعار عابر قد تنساه وسط انشغال الهاتف، يرافقك التطبيق من لحظة الاستعداد وحتى إتمام الصلاة والأذكار.
               </p>
-            </motion.div>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {[
@@ -432,14 +409,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   title: 'مصحف وأذكار ومسبحة في مكان واحد',
                   body: 'بعد الصلاة تفتح الأذكار والقرآن الكريم مباشرة؛ استمع لتلاوة السور في الخلفية من شاشة القفل وسبّح بالمسبحة الكهرمانية دون إنترنت أو إعلانات.',
                 },
-              ].map((step, idx) => (
-                <motion.div
+              ].map((step) => (
+                <div
                   key={step.num}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 'some' }}
-                  transition={{ duration: 0.4, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
-                  className="rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD]/65 dark:bg-[#191C23] p-6 flex flex-col gap-3 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#F4B858]/55"
+                  className="rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD]/65 dark:bg-[#191C23] p-6 flex flex-col gap-3 transition-[border-color] duration-150 hover:border-[#F4B858]/55"
                 >
                   <span className="font-display text-2xl font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
                     {step.num}
@@ -450,7 +423,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   <p className="font-body text-sm leading-[1.8] text-[#504537] dark:text-[#A9ABB4]">
                     {step.body}
                   </p>
-                </motion.div>
+                </div>
               ))}
             </div>
           </section>
@@ -479,15 +452,9 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Wide Card 1 */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-5 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#F4B858]/55"
-              >
+              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-5 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
-                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110">
+                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
                     <Headphones className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div>
@@ -502,18 +469,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 <p className="text-xs font-medium text-[#805600] dark:text-[#FFD9A3] border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] pt-3.5">
                   القرّاء المتاحون: ياسر الدوسري · مشاري العفاسي · محمود خليل الحصري · المنشاوي · عبد الباسط · ماهر المعيقلي
                 </p>
-              </motion.div>
+              </div>
 
               {/* Card 2 */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.4, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-                className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#F4B858]/55"
-              >
+              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
-                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110">
+                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
                     <BellRing className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div>
@@ -525,18 +486,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
 
               {/* Card 3 */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.4, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-                className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#F4B858]/55"
-              >
+              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
-                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110">
+                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
                     <Smartphone className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div>
@@ -548,18 +503,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
 
               {/* Wide Card 4 */}
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 'some' }}
-                transition={{ duration: 0.4, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
-                className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[transform,border-color] duration-200 hover:-translate-y-1 hover:border-[#F4B858]/55"
-              >
+              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
-                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110">
+                  <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-5 h-5" aria-hidden="true" />
                   </span>
                   <div>
@@ -571,7 +520,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     </p>
                   </div>
                 </div>
-              </motion.div>
+              </div>
             </div>
           </section>
 
@@ -580,13 +529,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             aria-label="الخدمات المتاحة مباشرة عبر الموقع"
             className="max-w-6xl mx-auto px-5 sm:px-6 py-12"
           >
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 'some' }}
-              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-3xl border border-[#D4C4B1]/80 dark:border-[#2A2E37] bg-[#F2F3FD]/60 dark:bg-[#141822] p-6 sm:p-8"
-            >
+            <div className="rounded-3xl border border-[#D4C4B1]/80 dark:border-[#2A2E37] bg-[#F2F3FD]/60 dark:bg-[#141822] p-6 sm:p-8">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -656,7 +599,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   </div>
                 </button>
               </div>
-            </motion.div>
+            </div>
           </section>
 
           {/* DEDICATED APK DOWNLOAD SECTION */}
@@ -665,16 +608,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             aria-label="تحميل تطبيق صلاتك للأندرويد"
             className="max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20"
           >
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 'some' }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="relative overflow-hidden rounded-3xl bg-[#10131A] text-[#F5F6FA] border border-[#F4B858]/35 p-7 sm:p-10 lg:p-12 shadow-[0_24px_60px_rgba(8,12,24,0.28)]"
-            >
+            <div className="relative overflow-hidden rounded-3xl bg-[#10131A] text-[#F5F6FA] border border-[#F4B858]/35 p-7 sm:p-10 lg:p-12 shadow-[0_24px_60px_rgba(8,12,24,0.28)]">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.12)_0%,transparent_70%)] animate-soft-breathe"
+                className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.12)_0%,transparent_70%)]"
               />
               <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
                 <div className="lg:col-span-7 flex flex-col items-start">
@@ -735,28 +672,19 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     <span>خطوات التثبيت على الأندرويد</span>
                   </h3>
                   <ol className="flex flex-col gap-3.5 text-xs sm:text-sm text-[#D6D8E0]">
-                    <li
-                      className="flex items-start gap-3 animate-stagger-rise"
-                      style={{ '--stagger-index': 1 } as React.CSSProperties}
-                    >
+                    <li className="flex items-start gap-3">
                       <span className="w-6 h-6 rounded-full bg-[#F4B858]/20 text-[#FFD9A3] font-display font-bold text-xs inline-flex items-center justify-center shrink-0">
                         ١
                       </span>
                       <span>اضغط على زر «تحميل تطبيق صلاتك» لحفظ ملف التثبيت على هاتفك.</span>
                     </li>
-                    <li
-                      className="flex items-start gap-3 animate-stagger-rise"
-                      style={{ '--stagger-index': 2 } as React.CSSProperties}
-                    >
+                    <li className="flex items-start gap-3">
                       <span className="w-6 h-6 rounded-full bg-[#F4B858]/20 text-[#FFD9A3] font-display font-bold text-xs inline-flex items-center justify-center shrink-0">
                         ٢
                       </span>
                       <span>افتح الملف ووافق على خيار «التثبيت من هذا المصدر» إذا طلبه النظام.</span>
                     </li>
-                    <li
-                      className="flex items-start gap-3 animate-stagger-rise"
-                      style={{ '--stagger-index': 3 } as React.CSSProperties}
-                    >
+                    <li className="flex items-start gap-3">
                       <span className="w-6 h-6 rounded-full bg-[#F4B858]/20 text-[#FFD9A3] font-display font-bold text-xs inline-flex items-center justify-center shrink-0">
                         ٣
                       </span>
@@ -765,7 +693,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   </ol>
                 </div>
               </div>
-            </motion.div>
+            </div>
           </section>
         </div>
 
@@ -866,7 +794,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
       {/* Mobile Compact Bottom Bar for Quick Web Navigation */}
       <nav
         aria-label="تنقل الموقع للهواتف"
-        className="md:hidden fixed bottom-3 inset-x-4 z-40 rounded-2xl bg-[#191C23]/95 dark:bg-[#141822]/95 border border-[#2A2E37] backdrop-blur-md px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_12px_32px_rgba(0,0,0,0.3)]"
+        className="md:hidden fixed bottom-3 inset-x-4 z-40 rounded-2xl bg-[#161A23]/[0.98] border border-[#2A2E37] px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_12px_32px_rgba(0,0,0,0.3)]"
       >
         {(
           [
@@ -883,18 +811,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               key={item.id}
               type="button"
               onClick={() => navigateTo(item.id)}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-title transition-colors ${
-                active ? 'text-[#281800] font-bold' : 'text-[#A9ABB4]'
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-title transition-[background-color,color] duration-150 ${
+                active ? 'bg-[#F4B858] text-[#281800] font-bold shadow-sm' : 'text-[#A9ABB4]'
               }`}
             >
-              {active && (
-                <motion.span
-                  layoutId="website-mobile-nav-pill"
-                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                  aria-hidden="true"
-                  className="absolute inset-0 rounded-xl bg-[#F4B858]"
-                />
-              )}
               <Icon className="relative z-10 w-4 h-4 mb-0.5" aria-hidden="true" />
               <span className="relative z-10">{item.label}</span>
             </button>
@@ -910,7 +830,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="تحميل تطبيق صلاتك للأندرويد"
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-5 animate-backdrop-enter"
+            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/72 p-3 sm:p-5 animate-backdrop-enter"
             onClick={() => setDownloadModalOpen(false)}
           >
             <div

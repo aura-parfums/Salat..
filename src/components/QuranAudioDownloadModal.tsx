@@ -249,7 +249,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4 animate-backdrop-enter"
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/72 p-0 sm:p-4 animate-backdrop-enter"
       role="dialog"
       aria-modal="true"
       aria-label="تحميل القرآن الكريم صوتياً"

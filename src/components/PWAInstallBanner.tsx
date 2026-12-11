@@ -95,7 +95,7 @@ export const OfflineIndicator: React.FC = React.memo(() => {
   return (
     <div
       role="status"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 rounded-full bg-[#2D3038]/95 dark:bg-[#191C23]/95 border border-[#F4B858]/40 px-3.5 py-1.5 text-xs font-medium text-[#FFD9A3] shadow-lg backdrop-blur-md whitespace-nowrap"
+      className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 rounded-full bg-[#191C23]/[0.98] border border-[#F4B858]/40 px-3.5 py-1.5 text-xs font-medium text-[#FFD9A3] shadow-lg whitespace-nowrap"
     >
       <WifiOff className="w-3.5 h-3.5 text-[#F4B858] shrink-0" aria-hidden="true" />
       <span>وضع بدون إنترنت · البيانات المحفوظة مفعّلة</span>
@@ -219,7 +219,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
             role="dialog"
             aria-modal="true"
             aria-label="تثبيت التطبيق على آيفون"
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/72 p-4 animate-backdrop-enter"
             onClick={() => setShowIOSGuide(false)}
           >
             <div

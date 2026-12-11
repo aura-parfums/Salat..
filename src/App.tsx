@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import { CITIES, CityLocation, DEFAULT_CITY } from './data/cities';
 import { getDailyHadithIndex, HADITHS } from './data/hadiths';
 import { calculateDailySchedule, PrayerEntry, PrayerId } from './utils/prayerService';
@@ -999,16 +998,34 @@ export default function App() {
     setHadithModalOpen(false);
   }, []);
 
+  const activeTabRef = useRef<AppTab>('home');
+  activeTabRef.current = activeTab;
+
   const handleSelectTab = useCallback((tab: AppTab) => {
     setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
-    setActiveTab((prev) => {
-      if (prev !== tab) {
-        uiSounds.playSoftTap();
-        window.scrollTo({ top: 0, behavior: 'auto' });
-      }
-      return tab;
-    });
+    if (activeTabRef.current !== tab) {
+      uiSounds.playSoftTap();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    setActiveTab(tab);
   }, []);
+
+  const handleOpenQuranTab = useCallback(() => {
+    handleSelectTab('quran');
+  }, [handleSelectTab]);
+
+  const handleOpenDevPreview = useCallback(() => {
+    setDevPreviewOpen(true);
+  }, []);
+
+  const handleToggleUiSoundsSetting = useCallback(() => {
+    const nextEnabled = !settings.uiSoundsEnabled;
+    handleUpdateSettings({ ...settings, uiSoundsEnabled: nextEnabled });
+    if (nextEnabled) {
+      uiSounds.setEnabled(true);
+      uiSounds.playTasbihTick();
+    }
+  }, [settings, handleUpdateSettings]);
 
   const todayCompleted = completedByDate[schedule.localDateKey] ?? {};
   const streakStats = useMemo(
@@ -1088,6 +1105,39 @@ export default function App() {
       uiSounds.playSoftTap();
     }
   };
+
+  const homeStateRef = useRef({
+    schedule,
+    todayCompleted,
+    streakStats,
+    markPrayerCompleted,
+  });
+  homeStateRef.current = {
+    schedule,
+    todayCompleted,
+    streakStats,
+    markPrayerCompleted,
+  };
+
+  const handleOpenFullDayReward = useCallback(() => {
+    const { streakStats: stats } = homeStateRef.current;
+    setActiveReward({
+      type: 'full-day',
+      completedCount: 5,
+      streakDays: stats.streakDays,
+      totalFullDays: stats.totalFullDays,
+    });
+  }, []);
+
+  const handleTogglePrayerFromHome = useCallback((prayerId: PrayerId) => {
+    const { schedule: sched, todayCompleted: doneMap, markPrayerCompleted: mark } = homeStateRef.current;
+    if (doneMap[prayerId]) return;
+    const p = sched.prayers.find((item) => item.id === prayerId);
+    if (p?.isObligatory && p.time.getTime() > Date.now()) {
+      return;
+    }
+    mark(sched.localDateKey, prayerId, true, p?.nameAr, false);
+  }, []);
 
   const handleConfirmCurrentLock = (lockItem: PendingPrayerLock) => {
     const remaining = pendingLocks.filter((item) => item.key !== lockItem.key);
@@ -1239,9 +1289,7 @@ export default function App() {
             >
               <span>الرئيسية</span>
               {activeTab === 'home' && (
-                <motion.span
-                  layoutId="app-desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                <span
                   aria-hidden="true"
                   className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
                 />
@@ -1258,9 +1306,7 @@ export default function App() {
             >
               <span>الأذكار</span>
               {activeTab === 'adhkar' && (
-                <motion.span
-                  layoutId="app-desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                <span
                   aria-hidden="true"
                   className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
                 />
@@ -1277,9 +1323,7 @@ export default function App() {
             >
               <span>القرآن</span>
               {activeTab === 'quran' && (
-                <motion.span
-                  layoutId="app-desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                <span
                   aria-hidden="true"
                   className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
                 />
@@ -1310,9 +1354,7 @@ export default function App() {
             >
               <span>الإعدادات</span>
               {activeTab === 'settings' && (
-                <motion.span
-                  layoutId="app-desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                <span
                   aria-hidden="true"
                   className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
                 />
@@ -1350,23 +1392,9 @@ export default function App() {
             onToggleTheme={handleToggleTheme}
             onOpenCityPicker={handleOpenCityPicker}
             onOpenHadith={handleOpenHadith}
-            onOpenFullDayReward={() =>
-              setActiveReward({
-                type: 'full-day',
-                completedCount: 5,
-                streakDays: streakStats.streakDays,
-                totalFullDays: streakStats.totalFullDays,
-              })
-            }
-            onTogglePrayerCompleted={(prayerId) => {
-              if (todayCompleted[prayerId]) return;
-              const p = schedule.prayers.find((item) => item.id === prayerId);
-              if (p?.isObligatory && p.time.getTime() > Date.now()) {
-                return;
-              }
-              markPrayerCompleted(schedule.localDateKey, prayerId, true, p?.nameAr, false);
-            }}
-            onSecretTrigger={() => setDevPreviewOpen(true)}
+            onOpenFullDayReward={handleOpenFullDayReward}
+            onTogglePrayerCompleted={handleTogglePrayerFromHome}
+            onSecretTrigger={handleOpenDevPreview}
           />
         </div>
 
@@ -1376,14 +1404,7 @@ export default function App() {
               todayDateKey={schedule.localDateKey}
               celestialPeriod={schedule.celestialPeriod}
               uiSoundsEnabled={settings.uiSoundsEnabled}
-              onToggleUiSounds={() => {
-                const nextEnabled = !settings.uiSoundsEnabled;
-                handleUpdateSettings({ ...settings, uiSoundsEnabled: nextEnabled });
-                if (nextEnabled) {
-                  uiSounds.setEnabled(true);
-                  uiSounds.playTasbihTick();
-                }
-              }}
+              onToggleUiSounds={handleToggleUiSoundsSetting}
             />
           </div>
         )}
@@ -1412,7 +1433,7 @@ export default function App() {
       {/* Persistent Background Quran Mini-Player when browsing other tabs */}
       <QuranMiniPlayerBar
         visible={activeTab !== 'quran'}
-        onOpenQuran={() => handleSelectTab('quran')}
+        onOpenQuran={handleOpenQuranTab}
         bottomOffsetClass="bottom-24 md:bottom-5"
       />
 

@@ -94,7 +94,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "8b5aaf84f87155a054c51dca85e2b335"
+    "revision": "ac7ef27d339333de2e70857e61ef50a1"
   }, {
     "url": "icon.svg",
     "revision": "a30a270403750b64e1422bac8936c1c5"
@@ -112,25 +112,25 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "736b006df8d369595dc3810284aacc0a"
   }, {
     "url": "src/assets/images/mosque_sunset_hero_1796942301475.jpg",
-    "revision": "9058f1f0dd407309bd36556f5cb42e8a"
+    "revision": "b66bc106c8bc70c6e669a17f3a3d4a71"
   }, {
     "url": "src/assets/images/mosque_isha_night_1796943976480.jpg",
-    "revision": "eedfc8f9ddc2ecb1ddf0061f9d25c301"
+    "revision": "032dcf05282444a861dceb349acf1f17"
   }, {
     "url": "src/assets/images/mosque_fajr_dawn_1796943976518.jpg",
-    "revision": "d22435901e583723e281604d472751ad"
+    "revision": "ee5d8a9be00d1b2621b0ffe9898d0918"
   }, {
     "url": "src/assets/images/mosque_dhuhr_noon_1796943976038.jpg",
-    "revision": "9df0f342aa2a86da22899c9652b13378"
+    "revision": "e074630a659f8425d19e9085264290f7"
   }, {
     "url": "src/assets/images/mosque_asr_afternoon_1796943976038.jpg",
-    "revision": "0232672b8575ed7d2b085ee5c5ef7c32"
+    "revision": "b1642567e1904049bc994a599ff3ae1a"
   }, {
     "url": "src/assets/images/minaret_sound_waves_1796942301045.jpg",
-    "revision": "cf2e3a25c6e12e2fee54997393f48d0d"
+    "revision": "6dfd3d1a828d28190bb51a7e8f7c293c"
   }, {
     "url": "src/assets/images/minaret_clean_1796944876471.jpg",
-    "revision": "e003d5e578bcd78f8e3fb246b5153db2"
+    "revision": "e79036978fdff486d3f2d57fcce1c0e2"
   }, {
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
@@ -138,10 +138,10 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/salat_luxury_crest_icon_1797008961857-CEM9TQYF.jpg",
     "revision": null
   }, {
-    "url": "assets/index-D3Tq-Elt.css",
+    "url": "assets/index-C2hB2ReX.css",
     "revision": null
   }, {
-    "url": "assets/index-Ci6ra8jr.js",
+    "url": "assets/index-BYYvuEqa.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Azan_71f50da5.mp3",

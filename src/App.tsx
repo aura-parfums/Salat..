@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES, CityLocation, DEFAULT_CITY } from './data/cities';
-import { HADITHS } from './data/hadiths';
+import { getDailyHadithIndex, HADITHS } from './data/hadiths';
 import { calculateDailySchedule, PrayerEntry, PrayerId } from './utils/prayerService';
 import { adhanAudio } from './utils/adhanAudio';
 import { quranAudio } from './utils/quranAudio';
@@ -12,11 +12,6 @@ import { CitySelectorModal } from './components/CitySelectorModal';
 import { HadithModal } from './components/HadithModal';
 import { DevPreviewModal } from './components/DevPreviewModal';
 import { PrayerRewardModal, RewardState } from './components/PrayerRewardModal';
-import {
-  computeHonorStatus,
-  emitHonorHud,
-  HonorHudOverlay,
-} from './components/HonorEmblems';
 import { AppTab, BottomNav } from './components/BottomNav';
 import { QuranScreen } from './components/QuranScreen';
 import { SplashScreen } from './components/SplashScreen';
@@ -234,7 +229,9 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('test') === '1';
   });
-  const [hadithIndex, setHadithIndex] = useState(0);
+  const [hadithIndex, setHadithIndex] = useState<number>(() =>
+    getDailyHadithIndex(calculateDailySchedule(loadSavedCity(), new Date(), null).localDateKey)
+  );
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
   const [devQuranReward, setDevQuranReward] = useState<QuranRewardState | null>(null);
   const [devForceLockPreview, setDevForceLockPreview] = useState(false);
@@ -380,7 +377,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Fetch official Habous prayer timings from api-salah.vercel.app proxy
+  const schedule = useMemo(
+    () => calculateDailySchedule(city, now, apiTimings),
+    [city, now, apiTimings]
+  );
+  scheduleDateKeyRef.current = schedule.localDateKey;
+
+  // Fetch official Habous prayer timings from api-salah.vercel.app proxy (renews cleanly on city or day change)
   useEffect(() => {
     if (city.apiCityId === undefined) {
       setApiTimings(null);
@@ -401,7 +404,21 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [city.apiCityId]);
+  }, [city.apiCityId, schedule.localDateKey]);
+
+  // Daily automatic renewal when local calendar date flips (Hadith, stale repeat alerts, in-memory trigger cache)
+  const prevDateKeyRef = useRef<string>(schedule.localDateKey);
+  useEffect(() => {
+    if (prevDateKeyRef.current !== schedule.localDateKey) {
+      prevDateKeyRef.current = schedule.localDateKey;
+      setHadithIndex(getDailyHadithIndex(schedule.localDateKey));
+      setActiveRepeatPrayer((prev) =>
+        prev && prev.dateKey !== schedule.localDateKey ? null : prev
+      );
+      triggeredKeysRef.current.clear();
+      triggeredAlertsRef.current.clear();
+    }
+  }, [schedule.localDateKey]);
 
   // Sync dark class on <html>
   useEffect(() => {
@@ -439,11 +456,32 @@ export default function App() {
     }
   }, [activeRepeatPrayer]);
 
-  // Smooth heartbeat clock (20s) + visibility refresh (countdown ticks independently inside LiveCountdown)
+  // Smooth heartbeat clock (20s) + exact midnight wakeup + visibility refresh
   useEffect(() => {
     const id = window.setInterval(() => {
       setNow(new Date());
     }, 20_000);
+
+    // Compute ms until local midnight so daily renewal fires promptly even if app stays open
+    let midnightTimerId: number | null = null;
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZone: city.timeZone,
+      }).formatToParts(new Date());
+      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+      const ss = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
+      const secsLeftToday = Math.max(2, 86400 - (hh * 3600 + mm * 60 + ss) + 1);
+      midnightTimerId = window.setTimeout(() => {
+        setNow(new Date());
+      }, secsLeftToday * 1000);
+    } catch {
+      // Fallback ignored; 20s heartbeat still refreshes midnight cleanly
+    }
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
@@ -454,9 +492,10 @@ export default function App() {
 
     return () => {
       window.clearInterval(id);
+      if (midnightTimerId !== null) window.clearTimeout(midnightTimerId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [city.timeZone, schedule.localDateKey]);
 
   // Silently unlock background audio on the user's first interaction
   useEffect(() => {
@@ -473,12 +512,6 @@ export default function App() {
       window.removeEventListener('keydown', handleFirstGesture);
     };
   }, [audioUnlocked]);
-
-  const schedule = useMemo(
-    () => calculateDailySchedule(city, now, apiTimings),
-    [city, now, apiTimings]
-  );
-  scheduleDateKeyRef.current = schedule.localDateKey;
 
   // Exact millisecond trigger at the upcoming prayer time so Adhan/Alert fires promptly even with 20s heartbeat
   useEffect(() => {
@@ -992,55 +1025,20 @@ export default function App() {
       setActiveRepeatPrayer(null);
     }
 
-    const prevStats = computeStreakStats(completedByDate, schedule.localDateKey);
-    const prevHonor = computeHonorStatus(
-      completedByDate,
-      schedule.localDateKey,
-      prevStats.streakDays
-    );
     const nextStats = computeStreakStats(updatedLogs, schedule.localDateKey);
-    const nextHonor = computeHonorStatus(
-      updatedLogs,
-      schedule.localDateKey,
-      nextStats.streakDays
-    );
 
     const resolvedPrayerName =
       prayerNameAr ?? schedule.prayers.find((item) => item.id === prayerId)?.nameAr;
 
     if (nextVal) {
-      const unlockedNewRank = nextHonor.currentRank.rank > prevHonor.currentRank.rank;
       const nextCount = dateKey === schedule.localDateKey ? countDayCompleted(updatedDayMap) : 0;
 
-      if (unlockedNewRank) {
+      if (dateKey === schedule.localDateKey && nextCount === 5 && prevCount < 5) {
         triggerHaptic('celebrate');
-        uiSounds.playHonorRankUpSound();
-        emitHonorHud({
-          tone: 'rank-up',
-          rank: nextHonor.currentRank.rank,
-          titleAr: `وسام جديد · ${nextHonor.currentRank.titleAr}`,
-          subtitleAr: resolvedPrayerName
-            ? `ارتقيت بعد صلاة ${resolvedPrayerName}`
-            : 'ارتقيت في ميزان الثبات',
-          meterPercent: nextHonor.honorMeterPercent,
-        });
+        uiSounds.playSuccessChime();
       } else {
-        if (dateKey === schedule.localDateKey && nextCount === 5 && prevCount < 5) {
-          triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
-        } else {
-          triggerHaptic('success');
-          uiSounds.playHonorGainSound();
-        }
-        emitHonorHud({
-          tone: 'honor',
-          rank: nextHonor.currentRank.rank,
-          titleAr: resolvedPrayerName
-            ? `ارتفع الثبات · ${resolvedPrayerName}`
-            : 'ارتفع ميزان الثبات',
-          subtitleAr: `${nextHonor.currentRank.titleAr} · ${nextHonor.totalPrayers} صلاة`,
-          meterPercent: nextHonor.honorMeterPercent,
-        });
+        triggerHaptic('success');
+        uiSounds.playHonorGainSound();
       }
 
       if (dateKey === schedule.localDateKey) {
@@ -1066,16 +1064,7 @@ export default function App() {
       }
     } else if (prevDayMap[prayerId]) {
       triggerHaptic('tap');
-      uiSounds.playHonorDropSound();
-      emitHonorHud({
-        tone: 'shadow',
-        rank: 0,
-        titleAr: resolvedPrayerName
-          ? `تراجع · إلغاء ${resolvedPrayerName}`
-          : 'تراجع في السجل',
-        subtitleAr: 'تم إلغاء تسجيل الصلاة من سجل اليوم',
-        meterPercent: Math.max(8, nextHonor.honorMeterPercent - 6),
-      });
+      uiSounds.playSoftTap();
     }
   };
 
@@ -1144,7 +1133,7 @@ export default function App() {
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <OfflineIndicator />
       {/* Desktop Top Bar (3-zone contract: Brand — Nav Links — Primary Action) */}
-      <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/90 dark:bg-[#10131A]/90 backdrop-blur-md sticky top-0 z-30">
+      <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.97] dark:bg-[#10131A]/[0.97] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -1254,8 +1243,12 @@ export default function App() {
               })
             }
             onTogglePrayerCompleted={(prayerId) => {
+              if (todayCompleted[prayerId]) return;
               const p = schedule.prayers.find((item) => item.id === prayerId);
-              markPrayerCompleted(schedule.localDateKey, prayerId, undefined, p?.nameAr, false);
+              if (p?.isObligatory && p.time.getTime() > Date.now()) {
+                return;
+              }
+              markPrayerCompleted(schedule.localDateKey, prayerId, true, p?.nameAr, false);
             }}
             onSecretTrigger={() => setDevPreviewOpen(true)}
           />
@@ -1427,81 +1420,6 @@ export default function App() {
             });
           })();
         }}
-        onTestHonorGain={() => {
-          const nextUnchecked = schedule.prayers.find(
-            (p) => p.isObligatory && !todayCompleted[p.id]
-          );
-          if (nextUnchecked) {
-            markPrayerCompleted(
-              schedule.localDateKey,
-              nextUnchecked.id,
-              true,
-              nextUnchecked.nameAr,
-              false
-            );
-          } else {
-            const currentHonor = computeHonorStatus(
-              completedByDate,
-              schedule.localDateKey,
-              streakStats.streakDays
-            );
-            triggerHaptic('success');
-            uiSounds.playHonorGainSound();
-            emitHonorHud({
-              tone: 'honor',
-              rank: currentHonor.currentRank.rank,
-              titleAr: 'ارتفع الثبات · تجربة الميزان',
-              subtitleAr: `${currentHonor.currentRank.titleAr} · ${currentHonor.totalPrayers} صلاة`,
-              meterPercent: currentHonor.honorMeterPercent,
-            });
-          }
-        }}
-        onTestHonorShadow={() => {
-          const anyCompleted = [...schedule.prayers]
-            .reverse()
-            .find((p) => p.isObligatory && todayCompleted[p.id]);
-          if (anyCompleted) {
-            markPrayerCompleted(
-              schedule.localDateKey,
-              anyCompleted.id,
-              false,
-              anyCompleted.nameAr,
-              false
-            );
-          } else {
-            triggerHaptic('tap');
-            uiSounds.playHonorDropSound();
-            emitHonorHud({
-              tone: 'shadow',
-              rank: 0,
-              titleAr: 'تراجع في الثبات · تجربة',
-              subtitleAr: 'تنبيه وسام الغفلة عند التفويت',
-              meterPercent: 12,
-            });
-          }
-        }}
-        onTestHonorRankUp={() => {
-          triggerHaptic('celebrate');
-          uiSounds.playHonorRankUpSound();
-          emitHonorHud({
-            tone: 'rank-up',
-            rank: 3,
-            titleAr: 'وسام جديد · الحافظ على وقتها',
-            subtitleAr: 'تجربة الترقية في ميزان الثبات',
-            meterPercent: 68,
-          });
-        }}
-        onTestHonorCrown={() => {
-          triggerHaptic('celebrate');
-          uiSounds.playHonorRankUpSound();
-          emitHonorHud({
-            tone: 'rank-up',
-            rank: 5,
-            titleAr: 'التتويج · إمام المحراب (المرتبة 5)',
-            subtitleAr: 'بلغت قمة الثبات والشرف على الصلاة',
-            meterPercent: 100,
-          });
-        }}
         onCompleteAllTodayPrayers={() => {
           setCompletedByDate((prev) => {
             const updatedDay: Record<string, boolean> = {
@@ -1533,13 +1451,6 @@ export default function App() {
           });
           triggerHaptic('celebrate');
           uiSounds.playSuccessChime();
-          emitHonorHud({
-            tone: 'rank-up',
-            rank: 4,
-            titleAr: 'أتممت صلوات اليوم كاملة 5/5',
-            subtitleAr: 'بارك الله لك في ثباتك واستقامتك',
-            meterPercent: 86,
-          });
         }}
         onResetTodayCompleted={() => {
           setActiveRepeatPrayer(null);
@@ -1585,9 +1496,6 @@ export default function App() {
         }}
         onClose={() => setDevPreviewOpen(false)}
       />
-
-      {/* Live Floating Honor HUD Pop-up */}
-      <HonorHudOverlay />
     </div>
   );
 }

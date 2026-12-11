@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Share2,
   SlidersHorizontal,
   Volume2,
   X,
@@ -49,8 +50,8 @@ import { QuranRewardModal } from './QuranRewardModal';
 import { QuranAudioDownloadModal } from './QuranAudioDownloadModal';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
-import { emitHonorHud } from './HonorEmblems';
 import { clearQuranMediaSession, setQuranMediaSession } from '../utils/notificationService';
+import { ShareCardModal, ShareCardPayload } from './ShareCardModal';
 
 const STORAGE_PROGRESS_KEY = 'prayer_app_quran_progress_v2';
 const STORAGE_RECITER_KEY = 'prayer_app_quran_reciter_v1';
@@ -230,6 +231,7 @@ export const QuranScreen: React.FC = React.memo(() => {
   const [pageTurnDir, setPageTurnDir] = useState<'next' | 'prev' | 'fade'>('fade');
 
   const [selectedAyah, setSelectedAyah] = useState<QuranAyah | null>(null);
+  const [shareAyahPayload, setShareAyahPayload] = useState<ShareCardPayload | null>(null);
   const [playingGlobalAyah, setPlayingGlobalAyah] = useState<number | null>(null);
   const [audioPaused, setAudioPaused] = useState(false);
   const [audioLoading, setAudioLoading] = useState(false);
@@ -324,12 +326,6 @@ export const QuranScreen: React.FC = React.memo(() => {
     saveAchievements(updated);
     triggerHaptic('celebrate');
     uiSounds.playSuccessChime();
-    emitHonorHud({
-      tone: 'honor',
-      rank: 3,
-      titleAr: `نور التلاوة · ${surahName}`,
-      subtitleAr: `${updated.completedSurahs.length} من 114 سورة مكتملة`,
-    });
 
     if (completedAll114) {
       setQuranReward(
@@ -1240,6 +1236,31 @@ export const QuranScreen: React.FC = React.memo(() => {
                           : 'احفظ مكاني هنا'}
                       </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        uiSounds.playSoftTap();
+                        const cleanText = formatAyahText(
+                          selectedAyah.text,
+                          selectedAyah.surah?.number ?? 1,
+                          selectedAyah.numberInSurah
+                        );
+                        const surahName = selectedAyah.surah?.name ?? 'القرآن الكريم';
+                        setShareAyahPayload({
+                          kind: 'ayah',
+                          titleAr: `${surahName} · الآية ${selectedAyah.numberInSurah}`,
+                          mainText: cleanText,
+                          attributionAr: `المصحف الشريف · صفحة ${activePage ?? progress.pageNumber}`,
+                        });
+                      }}
+                      aria-label="مشاركة الآية كبطاقة"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] px-3 py-2 min-h-[38px] text-xs font-bold hover:border-[#F4B858] transition-colors"
+                    >
+                      <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>مشاركة</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -1314,24 +1335,90 @@ export const QuranScreen: React.FC = React.memo(() => {
                   return (
                     <React.Fragment key={ayah.number}>
                       {startsSurahHere && ayah.surah && (
-                        <div
-                          className={`my-6 first:mt-0 rounded-2xl border px-4 py-4 text-center flex flex-col items-center gap-1.5 select-none ${
-                            isParchment
-                              ? 'bg-[#EAE0C4] dark:bg-[#221D16] border-[#C9B389]/80 dark:border-[#3D3326]'
-                              : 'bg-[#F2ECE0] dark:bg-[#1B202B] border-[#D4C4B1]/75 dark:border-[#2E3440]'
-                          }`}
-                        >
-                          <h2
-                            className={`text-2xl sm:text-[28px] leading-snug font-bold ${
+                        <div className="my-6 first:mt-0 flex flex-col items-center gap-3 select-none">
+                          {/* Classic Ornamental Mushaf Surah Cartouche Banner */}
+                          <div
+                            className={`relative w-full rounded-2xl border-2 px-3 py-3 sm:px-5 sm:py-3.5 overflow-hidden ${
                               isParchment
-                                ? 'text-[#2A1F14] dark:text-[#EDE2CE]'
-                                : 'text-[#191C23] dark:text-[#F5F6FA]'
+                                ? 'bg-gradient-to-b from-[#EDE0BE] to-[#E2CFA3] dark:from-[#262017] dark:to-[#1C1710] border-[#B89242]/80 dark:border-[#8C6A2B]'
+                                : 'bg-gradient-to-b from-[#F5EFE3] to-[#EBE1CE] dark:from-[#1D2330] dark:to-[#151A24] border-[#C9A45B]/75 dark:border-[#6B5427]'
                             }`}
                           >
-                            {ayah.surah.name}
-                          </h2>
+                            {/* Inner Ornamental Hairline Frame */}
+                            <div
+                              className={`relative rounded-xl border px-3 py-2.5 sm:px-5 flex items-center justify-between gap-2 ${
+                                isParchment
+                                  ? 'border-[#A67D2E]/45 dark:border-[#F4B858]/25'
+                                  : 'border-[#B88B36]/40 dark:border-[#F4B858]/25'
+                              }`}
+                            >
+                              {/* Right Ornamental Scalloped Finial */}
+                              <svg
+                                viewBox="0 0 36 44"
+                                className="w-7 h-9 sm:w-8 sm:h-10 shrink-0 text-[#9A6E18] dark:text-[#F4B858]"
+                                fill="none"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M32 4 C22 4 17 12 10 22 C17 32 22 40 32 40"
+                                  stroke="currentColor"
+                                  strokeWidth="1.7"
+                                  strokeLinejoin="round"
+                                />
+                                <path
+                                  d="M28 11 C21 12 18 17 14 22 C18 27 21 32 28 33"
+                                  stroke="currentColor"
+                                  strokeWidth="1.2"
+                                  strokeOpacity="0.65"
+                                />
+                                <circle cx="24" cy="22" r="2.6" fill="currentColor" fillOpacity="0.85" />
+                                <circle cx="7" cy="22" r="1.6" fill="currentColor" fillOpacity="0.65" />
+                              </svg>
+
+                              {/* Centered Surah Name + Metadata */}
+                              <div className="flex-1 min-w-0 flex flex-col items-center text-center gap-0.5">
+                                <h2
+                                  className={`text-2xl sm:text-[28px] leading-snug font-bold truncate max-w-full ${
+                                    isParchment
+                                      ? 'text-[#24190E] dark:text-[#F2E7D1]'
+                                      : 'text-[#181B22] dark:text-[#F8F6F0]'
+                                  }`}
+                                >
+                                  {ayah.surah.name}
+                                </h2>
+                                <span className="font-body text-[11px] font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
+                                  {ayah.surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} ·{' '}
+                                  {formatQuranPluralAyahs(ayah.surah.numberOfAyahs)}
+                                </span>
+                              </div>
+
+                              {/* Left Ornamental Scalloped Finial (Mirrored) */}
+                              <svg
+                                viewBox="0 0 36 44"
+                                className="w-7 h-9 sm:w-8 sm:h-10 shrink-0 scale-x-[-1] text-[#9A6E18] dark:text-[#F4B858]"
+                                fill="none"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="M32 4 C22 4 17 12 10 22 C17 32 22 40 32 40"
+                                  stroke="currentColor"
+                                  strokeWidth="1.7"
+                                  strokeLinejoin="round"
+                                />
+                                <path
+                                  d="M28 11 C21 12 18 17 14 22 C18 27 21 32 28 33"
+                                  stroke="currentColor"
+                                  strokeWidth="1.2"
+                                  strokeOpacity="0.65"
+                                />
+                                <circle cx="24" cy="22" r="2.6" fill="currentColor" fillOpacity="0.85" />
+                                <circle cx="7" cy="22" r="1.6" fill="currentColor" fillOpacity="0.65" />
+                              </svg>
+                            </div>
+                          </div>
+
                           {showBasmalah && (
-                            <p className="text-xl sm:text-2xl leading-relaxed text-[#805600] dark:text-[#FFD9A3]">
+                            <p className="text-xl sm:text-2xl leading-relaxed text-[#805600] dark:text-[#FFD9A3] text-center">
                               بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
                             </p>
                           )}
@@ -1914,6 +2001,12 @@ export const QuranScreen: React.FC = React.memo(() => {
         surahs={surahs}
         activeReciterId={reciterId}
         onSelectReciter={handleReciterChange}
+      />
+
+      <ShareCardModal
+        isOpen={Boolean(shareAyahPayload)}
+        data={shareAyahPayload}
+        onClose={() => setShareAyahPayload(null)}
       />
     </>
   );

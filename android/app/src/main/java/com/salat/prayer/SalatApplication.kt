@@ -8,11 +8,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Build
 
 class SalatApplication : Application() {
@@ -28,26 +31,46 @@ class SalatApplication : Application() {
 
         const val NOTIFICATION_GOLD_COLOR = 0xFFF4B858.toInt()
         const val NOTIFICATION_NAVY_COLOR = 0xFF091626.toInt()
+        const val NOTIFICATION_MIDNIGHT_COLOR = 0xFF0E1A2E.toInt()
 
-        fun decodeRoundedLargeIcon(context: Context, cornerRadiusRatio: Float = 0.24f): Bitmap? {
+        fun decodeRoundedLargeIcon(context: Context, cornerRadiusRatio: Float = 0.26f): Bitmap? {
             return try {
                 val src = BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
                     ?: return null
-                val size = minOf(src.width, src.height).coerceAtLeast(64)
+                val size = minOf(src.width, src.height).coerceIn(96, 192)
                 val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(out)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
                 val rect = Rect(0, 0, size, size)
                 val rectF = RectF(rect)
                 val radius = size * cornerRadiusRatio
 
-                canvas.drawARGB(0, 0, 0, 0)
-                paint.color = NOTIFICATION_NAVY_COLOR
-                canvas.drawRoundRect(rectF, radius, radius, paint)
+                // Clip rounded logo inside
+                val clipBitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val clipCanvas = Canvas(clipBitmap)
+                val clipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = NOTIFICATION_NAVY_COLOR }
+                clipCanvas.drawRoundRect(rectF, radius, radius, clipPaint)
+                clipPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                clipCanvas.drawBitmap(src, null, rect, clipPaint)
 
-                paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-                canvas.drawBitmap(src, null, rect, paint)
-                if (src !== out) src.recycle()
+                canvas.drawBitmap(clipBitmap, 0f, 0f, null)
+                clipBitmap.recycle()
+
+                // Crisp gold hairline ring
+                val strokeWidth = (size * 0.025f).coerceAtLeast(2f)
+                val inset = strokeWidth / 2f
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    this.strokeWidth = strokeWidth
+                    color = Color.argb(195, 244, 184, 88)
+                }
+                canvas.drawRoundRect(
+                    RectF(inset, inset, size - inset, size - inset),
+                    radius - inset,
+                    radius - inset,
+                    borderPaint
+                )
+
+                src.recycle()
                 out
             } catch (_: Exception) {
                 try {
@@ -55,6 +78,53 @@ class SalatApplication : Application() {
                 } catch (_: Exception) {
                     null
                 }
+            }
+        }
+
+        fun decodeQuranArtworkBitmap(context: Context): Bitmap? {
+            return try {
+                val size = 256
+                val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(out)
+
+                // Deep sapphire midnight backdrop gradient
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f, 0f, size.toFloat(), size.toFloat(),
+                        intArrayOf(0xFF132540.toInt(), 0xFF0A1525.toInt(), 0xFF060D18.toInt()),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
+
+                // Soft inner geometric arch frame in subtle gold
+                val outerFramePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.5f
+                    color = Color.argb(120, 244, 184, 88)
+                }
+                canvas.drawRoundRect(RectF(14f, 14f, size - 14f, size - 14f), 26f, 26f, outerFramePaint)
+
+                val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                    color = Color.argb(65, 255, 227, 179)
+                }
+                canvas.drawCircle(size / 2f, size / 2f, size * 0.34f, innerRingPaint)
+
+                // Center medallion from app crest
+                decodeRoundedLargeIcon(context, 0.28f)?.let { emblem ->
+                    val emblemSize = (size * 0.56f).toInt()
+                    val left = (size - emblemSize) / 2
+                    val top = (size - emblemSize) / 2
+                    val dest = Rect(left, top, left + emblemSize, top + emblemSize)
+                    canvas.drawBitmap(emblem, null, dest, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    emblem.recycle()
+                }
+                out
+            } catch (_: Exception) {
+                decodeRoundedLargeIcon(context)
             }
         }
     }

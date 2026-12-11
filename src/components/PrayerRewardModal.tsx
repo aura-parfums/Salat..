@@ -1,8 +1,70 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { Check } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 import { PrayerId } from '../utils/prayerService';
-import { HonorEmblemIcon } from './HonorEmblems';
+
+const PrayerRewardCrest: React.FC<{ isFullDay: boolean; streakDays: number }> = ({
+  isFullDay,
+  streakDays,
+}) => {
+  const sizeClass = isFullDay ? 'w-24 h-24' : 'w-16 h-16';
+  const showCrown = isFullDay && streakDays >= 7;
+
+  return (
+    <div className={`relative ${sizeClass} flex items-center justify-center`}>
+      <svg viewBox="0 0 64 64" className="w-full h-full" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="rw-rim" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFF7CC" />
+            <stop offset="52%" stopColor="#F4B858" />
+            <stop offset="100%" stopColor="#B87412" />
+          </linearGradient>
+          <linearGradient id="rw-face" x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#3B2609" />
+            <stop offset="100%" stopColor="#171004" />
+          </linearGradient>
+          <linearGradient id="rw-gold" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#F4B858" />
+          </linearGradient>
+        </defs>
+
+        <circle cx="32" cy="32" r="27" fill="url(#rw-face)" stroke="url(#rw-rim)" strokeWidth="3" />
+        <circle cx="32" cy="32" r="22" stroke="#FFF4C2" strokeOpacity="0.32" strokeWidth="1.2" />
+
+        {showCrown ? (
+          <g>
+            <path
+              d="M18 27 L24.5 32 L32 19.5 L39.5 32 L46 27 L42.5 41 H21.5 Z"
+              fill="url(#rw-gold)"
+              stroke="#FFF7CC"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+            <rect x="22" y="43.5" width="20" height="3.2" rx="1.6" fill="url(#rw-gold)" />
+          </g>
+        ) : (
+          <g>
+            <path
+              d="M35.5 17.5 A14.5 14.5 0 1 0 47.5 39 A11.5 11.5 0 0 1 35.5 17.5 Z"
+              fill="url(#rw-gold)"
+            />
+            <polygon
+              points="42.5,22 43.8,25.2 47.2,25.5 44.6,27.7 45.4,31 42.5,29.2 39.6,31 40.4,27.7 37.8,25.5 41.2,25.2"
+              fill="url(#rw-gold)"
+            />
+          </g>
+        )}
+      </svg>
+      {isFullDay && (
+        <Sparkles
+          className="absolute -top-1 -end-1 w-5 h-5 text-[#F4B858]"
+          aria-hidden="true"
+        />
+      )}
+    </div>
+  );
+};
 
 export interface RewardState {
   type: 'single' | 'full-day';
@@ -122,29 +184,9 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
           className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.22),transparent_72%)]"
         />
 
-        {/* Sculpted Honor Crest Emblem */}
+        {/* Classic Reward Crest */}
         <div className="relative z-10 flex items-center justify-center pt-1">
-          {isFullDay ? (
-            <HonorEmblemIcon
-              rank={
-                reward.streakDays >= 30
-                  ? 5
-                  : reward.streakDays >= 14
-                  ? 4
-                  : reward.streakDays >= 7
-                  ? 3
-                  : 2
-              }
-              sizeClass="w-24 h-24"
-            />
-          ) : (
-            <div className="relative w-20 h-20 flex items-center justify-center">
-              <HonorEmblemIcon
-                rank={reward.streakDays >= 7 ? 3 : reward.streakDays >= 3 ? 2 : 1}
-                sizeClass="w-16 h-16"
-              />
-            </div>
-          )}
+          <PrayerRewardCrest isFullDay={isFullDay} streakDays={reward.streakDays} />
         </div>
 
         {/* Titles & Spiritual Blessing */}

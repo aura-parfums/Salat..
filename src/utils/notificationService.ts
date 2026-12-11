@@ -38,11 +38,12 @@ export async function showAdhanNotification(payload: AdhanNotificationPayload): 
   }
 
   const title = `حان الآن موعد صلاة ${payload.prayerNameAr}`;
-  const body = `${payload.cityNameAr} · ${payload.time24h}\nحيّ على الصلاة، حيّ على الفلاح`;
+  const body = `حيّ على الصلاة، حيّ على الفلاح · ${payload.cityNameAr} (${payload.time24h})`;
 
   const options: NotificationOptions & {
     renotify?: boolean;
     vibrate?: number[];
+    timestamp?: number;
     actions?: Array<{ action: string; title: string }>;
   } = {
     body,
@@ -52,13 +53,14 @@ export async function showAdhanNotification(payload: AdhanNotificationPayload): 
     renotify: true,
     requireInteraction: true,
     silent: false,
+    timestamp: Date.now(),
     vibrate: [400, 150, 400, 150, 600],
     dir: 'rtl',
     lang: 'ar',
     data: payload,
     actions: [
-      { action: 'confirm', title: 'صلّيت ✓' },
-      { action: 'open', title: 'فتح التطبيق' },
+      { action: 'confirm', title: 'صلّيت بحمد الله ✓' },
+      { action: 'open', title: 'فتح صلاتك' },
     ],
   };
 
@@ -108,6 +110,7 @@ export async function showReminderNotification(params: {
   const options: NotificationOptions & {
     renotify?: boolean;
     vibrate?: number[];
+    timestamp?: number;
     actions?: Array<{ action: string; title: string }>;
   } = {
     body: params.body,
@@ -115,6 +118,7 @@ export async function showReminderNotification(params: {
     badge: '/notif-badge.svg',
     tag: params.tag,
     renotify: params.renotify ?? false,
+    timestamp: Date.now(),
     vibrate: [220, 120, 220],
     dir: 'rtl',
     lang: 'ar',
@@ -236,7 +240,7 @@ export function setQuranMediaSession(
     navigator.mediaSession.metadata = new MediaMetadata({
       title: titleText,
       artist: meta.reciterName,
-      album: 'المصحف الشريف · صلاتك',
+      album: `صفحة ${meta.pageNumber} · المصحف الشريف`,
       artwork: [
         { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
         { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },

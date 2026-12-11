@@ -46,6 +46,7 @@
             android:layout_width="96dp"
             android:layout_height="2dp"
             android:layout_marginTop="20dp"
+            android:layoutDirection="ltr"
             android:background="#1FFFFFFF">
 
             <View

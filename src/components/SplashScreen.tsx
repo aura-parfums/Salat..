@@ -112,8 +112,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
         </div>
 
         {/* Ultra-slim minimalist progress hairline */}
-        <div className="relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/12">
-          <div className="absolute inset-0 bg-gradient-to-l from-[#FFE3B3] to-[#F4B858] animate-splash-fill" />
+        <div dir="ltr" className="relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/12">
+          <div className="absolute inset-0 bg-gradient-to-r from-[#F4B858] to-[#FFE3B3] animate-splash-fill" />
         </div>
       </div>
     </div>

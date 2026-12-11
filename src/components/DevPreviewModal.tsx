@@ -1,16 +1,12 @@
 import React from 'react';
 import {
-  Award,
   Bell,
   BellRing,
   BookOpen,
   CheckCheck,
-  Crown,
   Layers,
   RotateCcw,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   Volume2,
   X,
 } from 'lucide-react';
@@ -24,10 +20,6 @@ interface DevPreviewModalProps {
   onTriggerOverlapFlow: () => void;
   onTriggerRepeatReminderTest: () => void;
   onTriggerTestNotification: () => void;
-  onTestHonorGain: () => void;
-  onTestHonorShadow: () => void;
-  onTestHonorRankUp: () => void;
-  onTestHonorCrown: () => void;
   onCompleteAllTodayPrayers: () => void;
   onResetTodayCompleted: () => void;
   onPreviewSurahReward: () => void;
@@ -44,10 +36,6 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
   onTriggerOverlapFlow,
   onTriggerRepeatReminderTest,
   onTriggerTestNotification,
-  onTestHonorGain,
-  onTestHonorShadow,
-  onTestHonorRankUp,
-  onTestHonorCrown,
   onCompleteAllTodayPrayers,
   onResetTodayCompleted,
   onPreviewSurahReward,
@@ -91,60 +79,12 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
         </div>
 
         <div className="overflow-y-auto flex flex-col gap-5 pe-0.5">
-          {/* 1. Honor Meter & HUD Testers */}
+          {/* 1. Repeat Reminder & Rewards & Splash */}
           <section className="flex flex-col gap-2">
             <h3 className="text-xs font-bold text-[#F4B858]">
-              1. تجربة عداد الشرف والأوسمة (HUD والميزان)
+              1. تجربة التذكير المتكرر والمكافآت والشاشات
             </h3>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTestHonorGain();
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2.5 min-h-[44px] text-xs font-bold hover:opacity-90"
-              >
-                <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>+1 صلاة ورفع العداد</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTestHonorShadow();
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#2A1B47] border border-[#8E56FF]/60 text-[#E5D3FF] px-3 py-2.5 min-h-[44px] text-xs font-bold hover:opacity-90"
-              >
-                <TrendingDown className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>تنبيه التراجع البنفسجي</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTestHonorRankUp();
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#F4B858]/40 text-[#FFD9A3] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]"
-              >
-                <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>ترقية وسام جديد</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onTestHonorCrown();
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#FFD46B]/60 text-[#FFF0C2] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]"
-              >
-                <Crown className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
-                <span>معاينة التتويج (مرتبة 5)</span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => {
@@ -168,15 +108,6 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
                 <RotateCcw className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>تصفير سجل اليوم (0/5)</span>
               </button>
-            </div>
-          </section>
-
-          {/* 2. Repeat Reminder & Rewards & Splash */}
-          <section className="flex flex-col gap-2">
-            <h3 className="text-xs font-bold text-[#F4B858]">
-              2. تجربة التذكير المتكرر والمكافآت والشاشات
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -238,10 +169,10 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
             </button>
           </section>
 
-          {/* 3. Adhan Screen & Strict Lock Preview */}
+          {/* 2. Adhan Screen & Strict Lock Preview */}
           <section className="flex flex-col gap-2">
             <h3 className="text-xs font-bold text-[#F4B858]">
-              3. تجربة شاشة الأذان وقفل التركيز
+              2. تجربة شاشة الأذان وقفل التركيز
             </h3>
             <div className="flex flex-col divide-y divide-[#2A2E37] rounded-2xl bg-[#10131A] border border-[#2A2E37] overflow-hidden">
               {obligatory.map((prayer) => (

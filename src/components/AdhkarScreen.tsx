@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import {
   ADHKAR_CATEGORIES,
@@ -9,7 +9,6 @@ import {
 import { CelestialPeriod } from '../utils/prayerService';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
-import { emitHonorHud } from './HonorEmblems';
 
 export type AdhkarScreenTab = AdhkarCategoryId | 'tasbih';
 
@@ -22,10 +21,85 @@ interface AdhkarScreenProps {
 
 const STORAGE_ADHKAR_PROGRESS_KEY = 'prayer_app_adhkar_progress_v1';
 
+interface DailyWirdItem {
+  id: string;
+  titleAr: string;
+  textAr: string;
+  virtueAr: string;
+  targetCount: number;
+}
+
+const DAILY_RENEWING_AWARD_ITEMS: DailyWirdItem[] = [
+  {
+    id: 'wird-subhanallah',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ',
+    virtueAr: 'كلمتان خفيفتان على اللسان ثقيلتان في الميزان',
+    targetCount: 10,
+  },
+  {
+    id: 'wird-istighfar',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ الَّذِي لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ وَأَتُوبُ إِلَيْهِ',
+    virtueAr: 'من أسباب تفريج الهموم وسعة الرزق ومغفرة الذنوب',
+    targetCount: 3,
+  },
+  {
+    id: 'wird-tahlil',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ',
+    virtueAr: 'كانت له عدل عشر رقاب وكُتبت له مئة حسنة',
+    targetCount: 10,
+  },
+  {
+    id: 'wird-salawat',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ',
+    virtueAr: 'من صلى عليّ صلاة صلى الله عليه بها عشراً',
+    targetCount: 10,
+  },
+  {
+    id: 'wird-hawqalah',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ الْعَلِيِّ الْعَظِيمِ',
+    virtueAr: 'كنز من كنوز الجنة وعون في الشدائد',
+    targetCount: 7,
+  },
+  {
+    id: 'wird-dhikr-allah',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ وَشُكْرِكَ وَحُسْنِ عِبَادَتِكَ',
+    virtueAr: 'دعاء جامع لخير الدنيا والآخرة والتوفيق في الطاعة',
+    targetCount: 3,
+  },
+  {
+    id: 'wird-yunus',
+    titleAr: 'وِرد اليوم المتجدد',
+    textAr: 'لَا إِلَٰهَ إِلَّا أَنْتَ سُبْحَانَكَ إِنِّي كُنْتُ مِنَ الظَّالِمِينَ',
+    virtueAr: 'دعاء ذي النون؛ ما دعا به مسلم في شيء إلا استُجيب له',
+    targetCount: 3,
+  },
+];
+
+function getDailyWirdForDate(dateKey: string): DailyWirdItem {
+  let hash = 0;
+  for (let i = 0; i < dateKey.length; i++) {
+    hash = (hash * 31 + dateKey.charCodeAt(i)) | 0;
+  }
+  return DAILY_RENEWING_AWARD_ITEMS[Math.abs(hash) % DAILY_RENEWING_AWARD_ITEMS.length];
+}
+
+function getSuggestedTabForPeriod(period: CelestialPeriod): AdhkarScreenTab {
+  if (period === 'dawn') return 'morning';
+  if (period === 'afternoon' || period === 'sunset') return 'evening';
+  return 'after_prayer';
+}
+
 interface StoredAdhkarProgress {
   dateKey: string;
   counts: Record<string, number>;
   tasbihFreeCount: number;
+  fatimaCyclesToday: number;
 }
 
 function loadAdhkarProgress(todayDateKey: string): StoredAdhkarProgress {
@@ -39,13 +113,15 @@ function loadAdhkarProgress(todayDateKey: string): StoredAdhkarProgress {
           counts: parsed.counts,
           tasbihFreeCount:
             typeof parsed.tasbihFreeCount === 'number' ? parsed.tasbihFreeCount : 0,
+          fatimaCyclesToday:
+            typeof parsed.fatimaCyclesToday === 'number' ? parsed.fatimaCyclesToday : 0,
         };
       }
     }
   } catch {
     // Ignore parse errors
   }
-  return { dateKey: todayDateKey, counts: {}, tasbihFreeCount: 0 };
+  return { dateKey: todayDateKey, counts: {}, tasbihFreeCount: 0, fatimaCyclesToday: 0 };
 }
 
 function saveAdhkarProgress(state: StoredAdhkarProgress): void {
@@ -58,14 +134,10 @@ function saveAdhkarProgress(state: StoredAdhkarProgress): void {
 
 export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
   ({ todayDateKey, celestialPeriod, uiSoundsEnabled = true, onToggleUiSounds }) => {
-    const suggestedDefault: AdhkarScreenTab =
-      celestialPeriod === 'dawn'
-        ? 'morning'
-        : celestialPeriod === 'afternoon' || celestialPeriod === 'sunset'
-        ? 'evening'
-        : 'after_prayer';
-
+    const suggestedDefault = getSuggestedTabForPeriod(celestialPeriod);
     const [activeTab, setActiveTab] = useState<AdhkarScreenTab>(suggestedDefault);
+    const manualTabDateRef = useRef<string | null>(null);
+
     const [progress, setProgress] = useState<StoredAdhkarProgress>(() =>
       loadAdhkarProgress(todayDateKey)
     );
@@ -73,32 +145,40 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
     const [tasbihMode, setTasbihMode] = useState<'fatima' | 'free'>('fatima');
     const [fatimaIndex, setFatimaIndex] = useState(0);
     const [fatimaPhaseCount, setFatimaPhaseCount] = useState(0);
-    const [fatimaCompletedCycles, setFatimaCompletedCycles] = useState(0);
     const [freePhraseIndex, setFreePhraseIndex] = useState(0);
     const [rippleTick, setRippleTick] = useState(0);
     const lastTapRef = useRef<number>(0);
 
+    // Daily automatic renewal at midnight
     useEffect(() => {
       setProgress(loadAdhkarProgress(todayDateKey));
-    }, [todayDateKey]);
+      setFatimaIndex(0);
+      setFatimaPhaseCount(0);
+      if (manualTabDateRef.current !== todayDateKey) {
+        setActiveTab(getSuggestedTabForPeriod(celestialPeriod));
+      }
+    }, [todayDateKey, celestialPeriod]);
+
+    const dailyWird = useMemo(() => getDailyWirdForDate(todayDateKey), [todayDateKey]);
+    const dailyWirdCount = progress.counts[dailyWird.id] ?? 0;
+    const isDailyWirdDone = dailyWirdCount >= dailyWird.targetCount;
 
     const activeCategory =
       activeTab !== 'tasbih'
         ? ADHKAR_CATEGORIES.find((c) => c.id === activeTab) ?? ADHKAR_CATEGORIES[0]
         : null;
 
-    const totalDailyDhikrItems = ADHKAR_CATEGORIES.reduce(
-      (sum, cat) => sum + cat.items.length,
-      0
-    );
-    const completedDailyDhikrItems = ADHKAR_CATEGORIES.reduce(
-      (sum, cat) =>
-        sum +
-        cat.items.filter((i) => (progress.counts[i.id] ?? 0) >= i.targetCount).length,
-      0
-    );
+    const totalDailyDhikrItems =
+      ADHKAR_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0) + 1;
+    const completedDailyDhikrItems =
+      ADHKAR_CATEGORIES.reduce(
+        (sum, cat) =>
+          sum +
+          cat.items.filter((i) => (progress.counts[i.id] ?? 0) >= i.targetCount).length,
+        0
+      ) + (isDailyWirdDone ? 1 : 0);
 
-    const handleIncrementDhikr = (itemId: string, targetCount: number) => {
+    const handleIncrementDhikr = (itemId: string, targetCount: number, labelAr?: string) => {
       const current = progress.counts[itemId] ?? 0;
       if (current >= targetCount) return;
       const nextVal = current + 1;
@@ -113,12 +193,6 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
       if (nextVal >= targetCount) {
         triggerHaptic('success');
         uiSounds.playTasbihCycleChime();
-        emitHonorHud({
-          tone: 'honor',
-          rank: 4,
-          titleAr: 'ثبات بالذكر',
-          subtitleAr: 'أتممت ورد الذكر بنجاح',
-        });
       } else {
         triggerHaptic('tap');
         uiSounds.playTasbihTick();
@@ -146,7 +220,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
 
     const handleTasbihTap = () => {
       const nowMs = Date.now();
-      if (nowMs - lastTapRef.current < 45) return;
+      if (nowMs - lastTapRef.current < 40) return;
       lastTapRef.current = nowMs;
       setRippleTick((t) => t + 1);
 
@@ -163,13 +237,13 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           } else {
             triggerHaptic('celebrate');
             uiSounds.playSuccessChime();
-            emitHonorHud({
-              tone: 'honor',
-              rank: 4,
-              titleAr: 'أتممت تسبيحة الزهراء',
-              subtitleAr: '33 تسبيحاً · 33 تحميداً · 34 تكبيراً',
-            });
-            setFatimaCompletedCycles((c) => c + 1);
+            const nextState: StoredAdhkarProgress = {
+              ...progress,
+              dateKey: todayDateKey,
+              fatimaCyclesToday: progress.fatimaCyclesToday + 1,
+            };
+            setProgress(nextState);
+            saveAdhkarProgress(nextState);
             setFatimaIndex(0);
             setFatimaPhaseCount(0);
           }
@@ -180,22 +254,6 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         }
       } else {
         const nextVal = progress.tasbihFreeCount + 1;
-        if (nextVal % 100 === 0) {
-          triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
-          emitHonorHud({
-            tone: 'honor',
-            rank: 4,
-            titleAr: `${nextVal} تسبيحة`,
-            subtitleAr: 'ذكر دائم يزكّي القلب',
-          });
-        } else if (nextVal % 33 === 0) {
-          triggerHaptic('success');
-          uiSounds.playTasbihCycleChime();
-        } else {
-          triggerHaptic('tap');
-          uiSounds.playTasbihTick();
-        }
         const nextState: StoredAdhkarProgress = {
           ...progress,
           dateKey: todayDateKey,
@@ -203,11 +261,23 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         };
         setProgress(nextState);
         saveAdhkarProgress(nextState);
+
+        if (nextVal % 100 === 0) {
+          triggerHaptic('celebrate');
+          uiSounds.playSuccessChime();
+        } else if (nextVal % 33 === 0) {
+          triggerHaptic('success');
+          uiSounds.playTasbihCycleChime();
+        } else {
+          triggerHaptic('tap');
+          uiSounds.playTasbihTick();
+        }
       }
     };
 
     const handleResetTasbih = () => {
       triggerHaptic('tap');
+      uiSounds.playSoftTap();
       if (tasbihMode === 'fatima') {
         setFatimaIndex(0);
         setFatimaPhaseCount(0);
@@ -255,7 +325,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
 
           <div className="flex items-center justify-between sm:justify-end gap-3">
             <span className="text-xs font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
-              إجمالي اليوم: {completedDailyDhikrItems} / {totalDailyDhikrItems} ذكر
+              ورد اليوم: {completedDailyDhikrItems} / {totalDailyDhikrItems}
             </span>
 
             {onToggleUiSounds && (
@@ -281,6 +351,49 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           </div>
         </header>
 
+        {/* Daily Renewing Featured Dhikr Banner (changes daily at midnight) */}
+        <button
+          type="button"
+          onClick={() =>
+            handleIncrementDhikr(dailyWird.id, dailyWird.targetCount, dailyWird.titleAr)
+          }
+          className={`contain-card w-full text-start rounded-2xl border p-4 flex flex-col gap-2 transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] ${
+            isDailyWirdDone
+              ? 'bg-[#F4B858]/10 border-[#F4B858]/55 opacity-85'
+              : 'bg-gradient-to-l from-[#FFF9EB] to-[#F2F3FD] dark:from-[#211B10] dark:to-[#191C23] border-[#F4B858]/60 hover:border-[#F4B858]'
+          }`}
+        >
+          <div className="w-full flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858]">
+              {dailyWird.titleAr}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${
+                isDailyWirdDone
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-[#805600] dark:text-[#FFD9A3]'
+              }`}
+            >
+              {isDailyWirdDone ? (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                  <span>مكتمل</span>
+                </>
+              ) : (
+                <span>
+                  {Math.max(0, dailyWird.targetCount - dailyWirdCount)} / {dailyWird.targetCount}
+                </span>
+              )}
+            </span>
+          </div>
+          <p className="font-[var(--font-quran)] text-[19px] leading-[34px] text-[#191C23] dark:text-[#F5F6FA]">
+            {dailyWird.textAr}
+          </p>
+          <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">
+            {dailyWird.virtueAr} · يتجدد تلقائياً كل يوم
+          </span>
+        </button>
+
         {/* 4-Section Switcher */}
         <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37]">
           {ADHKAR_CATEGORIES.map((cat) => (
@@ -290,6 +403,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               onClick={() => {
                 triggerHaptic('tap');
                 uiSounds.playSoftTap();
+                manualTabDateRef.current = todayDateKey;
                 setActiveTab(cat.id);
               }}
               className={`min-h-[44px] py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors truncate ${
@@ -306,6 +420,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
             onClick={() => {
               triggerHaptic('tap');
               uiSounds.playSoftTap();
+              manualTabDateRef.current = todayDateKey;
               setActiveTab('tasbih');
             }}
             className={`min-h-[44px] py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors truncate ${
@@ -331,8 +446,8 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => handleIncrementDhikr(item.id, item.targetCount)}
-                    className={`w-full text-start rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
+                    onClick={() => handleIncrementDhikr(item.id, item.targetCount, item.titleAr)}
+                    className={`contain-card w-full text-start rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
                       isDone
                         ? 'bg-[#F4B858]/10 border-[#F4B858]/45 opacity-80'
                         : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
@@ -387,13 +502,14 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
             )}
           </div>
         ) : (
-          <div className="w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-6 flex flex-col items-center gap-5">
+          <div className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-6 flex flex-col items-center gap-5">
             <div className="w-full flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
                 <button
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap');
+                    uiSounds.playSoftTap();
                     setTasbihMode('fatima');
                   }}
                   className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition-colors tabular-nums ${
@@ -408,6 +524,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap');
+                    uiSounds.playSoftTap();
                     setTasbihMode('free');
                   }}
                   className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
@@ -441,6 +558,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                       type="button"
                       onClick={() => {
                         triggerHaptic('tap');
+                        uiSounds.playSoftTap();
                         setFatimaIndex(idx);
                         setFatimaPhaseCount(0);
                       }}
@@ -474,6 +592,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                     type="button"
                     onClick={() => {
                       triggerHaptic('tap');
+                      uiSounds.playSoftTap();
                       setFreePhraseIndex(idx);
                     }}
                     className={`shrink-0 rounded-xl border px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -488,44 +607,130 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               </div>
             )}
 
-            <div className="py-4 flex flex-col items-center gap-4">
-              <button
-                type="button"
-                onClick={handleTasbihTap}
-                className="relative w-52 h-52 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-[0_14px_34px_rgba(244,184,88,0.34)] flex flex-col items-center justify-center gap-1.5 transition-transform duration-100 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FFD9A3]"
-              >
-                {rippleTick > 0 && (
-                  <span
-                    key={rippleTick}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F4B858] animate-golden-ripple"
-                  />
-                )}
-                <span className="font-title text-base font-bold px-4 text-center">
-                  {tasbihMode === 'fatima'
-                    ? currentFatimaPhase.phraseAr
-                    : FREE_TASBIH_PHRASES[freePhraseIndex]}
-                </span>
-                <span className="font-display text-5xl font-bold tabular-nums leading-none">
-                  {tasbihMode === 'fatima' ? fatimaPhaseCount : progress.tasbihFreeCount}
-                </span>
-                <span className="text-xs font-semibold opacity-80 tabular-nums">
-                  {tasbihMode === 'fatima'
-                    ? `من ${currentFatimaPhase.target} · الإجمالي ${fatimaTotalProgress}/100`
-                    : 'اضغط للتسبيح'}
-                </span>
-              </button>
+            {/* Locked fixed-height stage with rotating real amber tasbih beads around the counter */}
+            {(() => {
+              const totalSlots =
+                tasbihMode === 'fatima' ? currentFatimaPhase.target : 33;
+              const currentCount =
+                tasbihMode === 'fatima' ? fatimaPhaseCount : progress.tasbihFreeCount;
+              const activeBeadMod = currentCount % totalSlots;
+              const rotationDeg = -(currentCount * (360 / totalSlots));
 
-              {tasbihMode === 'fatima' && fatimaCompletedCycles > 0 && (
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] tabular-nums">
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    أتممت {fatimaCompletedCycles}{' '}
-                    {fatimaCompletedCycles === 1 ? 'دورة تسبيح كاملة' : 'دورات تسبيح كاملة'}
-                  </span>
+              return (
+                <div className="relative w-full h-[276px] overflow-hidden flex flex-col items-center justify-center shrink-0 select-none">
+                  {/* Rotating Amber Tasbih Beads Cord */}
+                  <svg
+                    viewBox="0 0 268 268"
+                    className="pointer-events-none absolute w-[264px] h-[264px]"
+                    aria-hidden="true"
+                  >
+                    {/* Woven Tasbih Cord */}
+                    <circle
+                      cx="134"
+                      cy="134"
+                      r="112"
+                      fill="none"
+                      stroke="#C69749"
+                      strokeOpacity="0.35"
+                      strokeWidth="1.6"
+                    />
+
+                    {/* Stationary Top Gold Clasp Indicator (12 o'clock) */}
+                    <polygon points="134,8 129,15 139,15" fill="#F4B858" />
+
+                    {/* Rotating Bead Ring */}
+                    <g
+                      style={{
+                        transform: `rotate(${rotationDeg}deg)`,
+                        transformOrigin: '134px 134px',
+                        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                    >
+                      {Array.from({ length: totalSlots }, (_, idx) => {
+                        const angleRad = ((idx * (360 / totalSlots) - 90) * Math.PI) / 180;
+                        const bx = 134 + Math.cos(angleRad) * 112;
+                        const by = 134 + Math.sin(angleRad) * 112;
+                        const isImamah = idx === 0;
+                        const isPassed = idx > 0 && idx <= activeBeadMod;
+                        const isCurrent = idx === activeBeadMod;
+
+                        return (
+                          <g key={idx}>
+                            <circle
+                              cx={bx}
+                              cy={by}
+                              r={isImamah ? 7 : isCurrent ? 6.2 : 5}
+                              fill={
+                                isImamah
+                                  ? '#D98A1C'
+                                  : isPassed || isCurrent
+                                  ? '#F4B858'
+                                  : '#8B6B43'
+                              }
+                              fillOpacity={isImamah || isPassed || isCurrent ? 1 : 0.42}
+                              stroke={
+                                isCurrent
+                                  ? '#FFF5D1'
+                                  : isImamah
+                                  ? '#FFE0A3'
+                                  : 'rgba(40, 24, 0, 0.25)'
+                              }
+                              strokeWidth={isCurrent ? 1.6 : 0.8}
+                            />
+                            {(isPassed || isCurrent || isImamah) && (
+                              <circle
+                                cx={bx - 1.4}
+                                cy={by - 1.4}
+                                r={isImamah ? 1.8 : 1.3}
+                                fill="#FFF9E6"
+                                fillOpacity="0.7"
+                              />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </g>
+                  </svg>
+
+                  <button
+                    type="button"
+                    onClick={handleTasbihTap}
+                    className="relative z-10 w-44 h-44 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-[0_10px_24px_rgba(244,184,88,0.28)] flex flex-col items-center justify-center gap-1 transition-transform duration-100 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FFD9A3] transform-gpu"
+                  >
+                    {rippleTick > 0 && (
+                      <span
+                        key={rippleTick}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F4B858] animate-golden-ripple"
+                      />
+                    )}
+                    <span className="font-title text-sm font-bold px-3 text-center line-clamp-1 max-w-full">
+                      {tasbihMode === 'fatima'
+                        ? currentFatimaPhase.phraseAr
+                        : FREE_TASBIH_PHRASES[freePhraseIndex]}
+                    </span>
+                    <span className="inline-block min-w-[3.5ch] text-center font-display text-[44px] font-bold tabular-nums leading-none">
+                      {currentCount}
+                    </span>
+                    <span className="text-[11px] font-semibold opacity-80 tabular-nums whitespace-nowrap">
+                      {tasbihMode === 'fatima'
+                        ? `من ${currentFatimaPhase.target} · الإجمالي ${fatimaTotalProgress}/100`
+                        : 'اضغط للتسبيح'}
+                    </span>
+                  </button>
                 </div>
-              )}
-            </div>
+              );
+            })()}
+
+            {tasbihMode === 'fatima' && progress.fatimaCyclesToday > 0 && (
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] tabular-nums">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  أتممت اليوم {progress.fatimaCyclesToday}{' '}
+                  {progress.fatimaCyclesToday === 1 ? 'دورة تسبيح كاملة' : 'دورات تسبيح كاملة'}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </div>

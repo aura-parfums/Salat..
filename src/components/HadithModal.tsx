@@ -1,6 +1,7 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronLeft, ChevronRight, Share2, X } from 'lucide-react';
 import { HadithItem } from '../data/hadiths';
+import { ShareCardModal } from './ShareCardModal';
 
 interface HadithModalProps {
   isOpen: boolean;
@@ -21,6 +22,8 @@ export const HadithModal: React.FC<HadithModalProps> = ({
   onNext,
   onClose,
 }) => {
+  const [shareOpen, setShareOpen] = useState(false);
+
   if (!isOpen) return null;
 
   return (
@@ -47,14 +50,26 @@ export const HadithModal: React.FC<HadithModalProps> = ({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق"
-            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label="مشاركة الحديث كبطاقة"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858]/16 border border-[#F4B858]/40 px-3 py-2 min-h-[40px] text-xs font-bold text-[#805600] dark:text-[#FFD9A3] hover:opacity-85 transition-opacity"
+            >
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>مشاركة</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق"
+              className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto py-1">
@@ -87,6 +102,17 @@ export const HadithModal: React.FC<HadithModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ShareCardModal
+        isOpen={shareOpen}
+        data={{
+          kind: 'hadith',
+          titleAr: 'حديث اليوم',
+          mainText: hadith.fullText,
+          attributionAr: `${hadith.narrator} · ${hadith.source}`,
+        }}
+        onClose={() => setShareOpen(false)}
+      />
     </div>
   );
 };

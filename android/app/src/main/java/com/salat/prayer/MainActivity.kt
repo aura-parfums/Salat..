@@ -160,7 +160,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             loadingFill?.apply {
                 scaleX = 0.08f
                 post {
-                    pivotX = width.toFloat()
+                    pivotX = 0f
                     animate()
                         .scaleX(1f)
                         .setDuration(1650L)

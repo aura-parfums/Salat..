@@ -3,10 +3,9 @@ const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';
 class UiSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private reverbInput: GainNode | null = null;
-  private clickNoiseBuffer: AudioBuffer | null = null;
+  private roomSend: GainNode | null = null;
   private cachedEnabled: boolean | null = null;
-  private beadPhase = 0;
+  private beadStep = 0;
 
   public isEnabled(): boolean {
     if (this.cachedEnabled !== null) return this.cachedEnabled;
@@ -41,47 +40,50 @@ class UiSoundEngine {
         const ctx = new AudioCtx();
         this.ctx = ctx;
 
-        // Warm master chain: Compressor -> Master Gain -> Destination
+        // Clean warm master limiter + subtle low-shelf warmth
         const compressor = ctx.createDynamicsCompressor();
-        compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-        compressor.knee.setValueAtTime(18, ctx.currentTime);
-        compressor.ratio.setValueAtTime(3.2, ctx.currentTime);
+        compressor.threshold.setValueAtTime(-15, ctx.currentTime);
+        compressor.knee.setValueAtTime(16, ctx.currentTime);
+        compressor.ratio.setValueAtTime(3.0, ctx.currentTime);
         compressor.attack.setValueAtTime(0.004, ctx.currentTime);
-        compressor.release.setValueAtTime(0.18, ctx.currentTime);
+        compressor.release.setValueAtTime(0.16, ctx.currentTime);
 
         const master = ctx.createGain();
-        master.gain.setValueAtTime(0.9, ctx.currentTime);
+        master.gain.setValueAtTime(0.88, ctx.currentTime);
         master.connect(compressor);
         compressor.connect(ctx.destination);
         this.masterGain = master;
 
-        // Lush short sanctuary room impulse response (~0.52s)
-        const reverbLen = Math.floor(ctx.sampleRate * 0.52);
-        const ir = ctx.createBuffer(2, reverbLen, ctx.sampleRate);
-        for (let ch = 0; ch < 2; ch++) {
-          const data = ir.getChannelData(ch);
-          let lp = 0;
-          for (let i = 0; i < reverbLen; i++) {
-            const env = Math.pow(1 - i / reverbLen, 2.75);
-            const white = Math.random() * 2 - 1;
-            // Gentle one-pole lowpass so the room tail feels velvety, never metallic hiss
-            lp = lp * 0.62 + white * 0.38;
-            data[i] = lp * env;
-          }
-        }
+        // Lightweight dual-tap acoustic room delay (zero heavy Convolver CPU overhead on weak devices)
+        const roomSend = ctx.createGain();
+        roomSend.gain.setValueAtTime(1.0, ctx.currentTime);
 
-        const convolver = ctx.createConvolver();
-        convolver.buffer = ir;
+        const delayA = ctx.createDelay(0.25);
+        delayA.delayTime.setValueAtTime(0.042, ctx.currentTime);
+        const delayB = ctx.createDelay(0.25);
+        delayB.delayTime.setValueAtTime(0.079, ctx.currentTime);
 
-        const reverbWet = ctx.createGain();
-        reverbWet.gain.setValueAtTime(0.22, ctx.currentTime);
+        const roomTone = ctx.createBiquadFilter();
+        roomTone.type = 'lowpass';
+        roomTone.frequency.setValueAtTime(1750, ctx.currentTime);
+        roomTone.Q.setValueAtTime(0.6, ctx.currentTime);
 
-        const reverbSend = ctx.createGain();
-        reverbSend.gain.setValueAtTime(1.0, ctx.currentTime);
-        reverbSend.connect(convolver);
-        convolver.connect(reverbWet);
-        reverbWet.connect(master);
-        this.reverbInput = reverbSend;
+        const feedback = ctx.createGain();
+        feedback.gain.setValueAtTime(0.24, ctx.currentTime);
+
+        const wetGain = ctx.createGain();
+        wetGain.gain.setValueAtTime(0.26, ctx.currentTime);
+
+        roomSend.connect(delayA);
+        delayA.connect(roomTone);
+        roomTone.connect(delayB);
+        delayB.connect(feedback);
+        feedback.connect(delayA);
+        roomTone.connect(wetGain);
+        delayB.connect(wetGain);
+        wetGain.connect(master);
+
+        this.roomSend = roomSend;
       } catch {
         return null;
       }
@@ -95,190 +97,273 @@ class UiSoundEngine {
     return this.ctx;
   }
 
-  private getClickNoiseBuffer(ctx: AudioContext): AudioBuffer {
-    if (this.clickNoiseBuffer && this.clickNoiseBuffer.sampleRate === ctx.sampleRate) {
-      return this.clickNoiseBuffer;
-    }
-    const len = Math.max(64, Math.floor(ctx.sampleRate * 0.01));
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
-    }
-    this.clickNoiseBuffer = buf;
-    return buf;
-  }
-
-  private playWarmVoice(
+  private playHarmonicVoice(
     ctx: AudioContext,
     startOffset: number,
     freqStart: number,
     freqEnd: number,
     durationSec: number,
     peakGain: number,
-    type: OscillatorType = 'sine',
-    reverbSendAmount = 0.28,
-    filterCutoffHz = 3800
+    options?: {
+      type?: OscillatorType;
+      attackSec?: number;
+      cutoffStart?: number;
+      cutoffEnd?: number;
+      roomAmount?: number;
+      detuneCents?: number;
+    }
   ): void {
     const dest = this.masterGain ?? ctx.destination;
     const t0 = ctx.currentTime + startOffset;
+    const attack = options?.attackSec ?? 0.008;
 
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    osc.type = type;
+    osc.type = options?.type ?? 'sine';
     osc.frequency.setValueAtTime(freqStart, t0);
+    if (options?.detuneCents) {
+      osc.detune.setValueAtTime(options.detuneCents, t0);
+    }
     if (freqEnd !== freqStart) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(35, freqEnd), t0 + durationSec);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t0 + durationSec * 0.72);
     }
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(filterCutoffHz, t0);
-    filter.Q.setValueAtTime(0.7, t0);
+    const cStart = options?.cutoffStart ?? 3400;
+    const cEnd = options?.cutoffEnd ?? Math.max(420, cStart * 0.35);
+    filter.frequency.setValueAtTime(cStart, t0);
+    filter.frequency.exponentialRampToValueAtTime(cEnd, t0 + durationSec);
+    filter.Q.setValueAtTime(0.65, t0);
 
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.007);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durationSec);
 
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(dest);
 
-    if (this.reverbInput && reverbSendAmount > 0) {
-      const wetTap = ctx.createGain();
-      wetTap.gain.setValueAtTime(reverbSendAmount, t0);
-      gain.connect(wetTap);
-      wetTap.connect(this.reverbInput);
+    const roomAmt = options?.roomAmount ?? 0.25;
+    if (this.roomSend && roomAmt > 0) {
+      const wet = ctx.createGain();
+      wet.gain.setValueAtTime(roomAmt, t0);
+      gain.connect(wet);
+      wet.connect(this.roomSend);
     }
 
     osc.start(t0);
-    osc.stop(t0 + durationSec + 0.04);
+    osc.stop(t0 + durationSec + 0.03);
   }
 
-  /** Tactile olivewood / amber tasbih bead click with subtle natural pitch drift */
+  private playStruckNote(
+    ctx: AudioContext,
+    startOffset: number,
+    freq: number,
+    durationSec: number,
+    peakGain: number,
+    roomAmount = 0.38
+  ): void {
+    // Rich warm oud / celesta blend: warm fundamental + gentle 2nd harmonic + micro chorus
+    this.playHarmonicVoice(ctx, startOffset, freq, freq, durationSec, peakGain, {
+      type: 'sine',
+      attackSec: 0.009,
+      cutoffStart: freq * 5,
+      cutoffEnd: freq * 1.4,
+      roomAmount,
+    });
+    this.playHarmonicVoice(ctx, startOffset, freq * 2, freq * 2, durationSec * 0.56, peakGain * 0.24, {
+      type: 'triangle',
+      attackSec: 0.006,
+      cutoffStart: freq * 6,
+      cutoffEnd: freq * 1.8,
+      roomAmount: roomAmount * 0.7,
+      detuneCents: 3,
+    });
+  }
+
+  /** Tactile carved olivewood tasbih bead touch (natural hollow wood warmth, zero harsh noise) */
   public playTasbihTick(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      this.beadPhase = (this.beadPhase + 1) % 7;
-      const microRatio = 0.97 + (this.beadPhase % 4) * 0.018;
+      // Subtle pentatonic wooden grain variation across 9 beads
+      const ratios = [1.0, 1.022, 0.985, 1.038, 0.992, 1.015, 0.976, 1.03, 1.005];
+      const r = ratios[this.beadStep % ratios.length];
+      this.beadStep++;
 
-      // Primary hollow wooden body knock
-      this.playWarmVoice(ctx, 0, 395 * microRatio, 185 * microRatio, 0.036, 0.14, 'triangle', 0.12, 1600);
-      // Secondary amber resonance partial
-      this.playWarmVoice(ctx, 0, 910 * microRatio, 540 * microRatio, 0.022, 0.055, 'sine', 0.08, 2400);
-
-      // Subtle dry contact transient (no harsh static)
-      const dest = this.masterGain ?? ctx.destination;
-      const t0 = ctx.currentTime;
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.getClickNoiseBuffer(ctx);
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(2150 * microRatio, t0);
-      filter.Q.setValueAtTime(3.2, t0);
-
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.055, t0);
-      nGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.011);
-
-      noise.connect(filter);
-      filter.connect(nGain);
-      nGain.connect(dest);
-      noise.start(t0);
+      // Warm hollow olivewood cavity knock
+      this.playHarmonicVoice(ctx, 0, 320 * r, 165 * r, 0.042, 0.145, {
+        type: 'sine',
+        attackSec: 0.0025,
+        cutoffStart: 1350,
+        cutoffEnd: 520,
+        roomAmount: 0.14,
+      });
+      // Soft amber-wood bead overtone click
+      this.playHarmonicVoice(ctx, 0, 740 * r, 410 * r, 0.022, 0.055, {
+        type: 'triangle',
+        attackSec: 0.0018,
+        cutoffStart: 1900,
+        cutoffEnd: 700,
+        roomAmount: 0.08,
+      });
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Handcrafted Damascus brass singing bowl chime for 33/34 cycles & dhikr target */
+  /** Warm Damascus singing bowl & oud harmonic chime for 33/34 Tasbih milestones */
   public playTasbihCycleChime(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      // Singing bowl harmonic stack (fundamental + octave + 2.756x bell overtone)
-      this.playWarmVoice(ctx, 0, 528, 528, 0.72, 0.09, 'sine', 0.52, 3200);
-      this.playWarmVoice(ctx, 0, 1056, 1056, 0.48, 0.032, 'sine', 0.45, 3200);
-      this.playWarmVoice(ctx, 0.085, 792, 792, 0.88, 0.082, 'sine', 0.58, 3400);
-      this.playWarmVoice(ctx, 0.085, 2182, 2182, 0.34, 0.012, 'triangle', 0.35, 3600);
+      // Warm Rast/Nahawand fifth bloom (D4 + A4 + D5)
+      this.playStruckNote(ctx, 0, 293.66, 0.78, 0.08, 0.44);
+      this.playStruckNote(ctx, 0.065, 440.0, 0.85, 0.085, 0.5);
+      this.playStruckNote(ctx, 0.135, 587.33, 0.96, 0.078, 0.56);
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Tactile Rockstar-inspired Honor Gain cue: warm velvet pulse + rising golden celesta */
+  /** Serene acoustic progression when gaining Honor / completing a prayer */
   public playHonorGainSound(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      // Low sculpted velvet thump
-      this.playWarmVoice(ctx, 0, 118, 56, 0.095, 0.14, 'sine', 0.12, 420);
-      // Ascending warm golden celesta triad (D4 -> F#4 -> A4 -> D5)
-      this.playWarmVoice(ctx, 0.018, 293.66, 293.66, 0.36, 0.065, 'triangle', 0.45, 2400);
-      this.playWarmVoice(ctx, 0.072, 369.99, 369.99, 0.42, 0.068, 'sine', 0.5, 2800);
-      this.playWarmVoice(ctx, 0.128, 440.0, 440.0, 0.52, 0.072, 'sine', 0.55, 3200);
-      this.playWarmVoice(ctx, 0.185, 587.33, 587.33, 0.72, 0.08, 'sine', 0.65, 3600);
+      // Subtle low hand-drum cushion
+      this.playHarmonicVoice(ctx, 0, 128, 62, 0.085, 0.11, {
+        type: 'sine',
+        attackSec: 0.004,
+        cutoffStart: 360,
+        cutoffEnd: 160,
+        roomAmount: 0.12,
+      });
+      // Flowing warm oud-harp triad: D4 -> F#4 -> A4 -> D5
+      this.playStruckNote(ctx, 0.015, 293.66, 0.45, 0.07, 0.36);
+      this.playStruckNote(ctx, 0.072, 369.99, 0.52, 0.072, 0.42);
+      this.playStruckNote(ctx, 0.132, 440.0, 0.58, 0.076, 0.48);
+      this.playStruckNote(ctx, 0.195, 587.33, 0.74, 0.08, 0.54);
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Majestic rank-up flourish when unlocking a new Honor Medallion tier */
+  /** Celebratory harmonic chord when unlocking a new Honor Rank or Badge */
   public playHonorRankUpSound(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      this.playWarmVoice(ctx, 0, 110, 52, 0.12, 0.16, 'sine', 0.18, 380);
-      this.playWarmVoice(ctx, 0.02, 261.63, 261.63, 0.48, 0.06, 'triangle', 0.48, 2400);
-      this.playWarmVoice(ctx, 0.08, 329.63, 329.63, 0.52, 0.065, 'sine', 0.52, 2800);
-      this.playWarmVoice(ctx, 0.14, 392.0, 392.0, 0.58, 0.07, 'sine', 0.58, 3200);
-      this.playWarmVoice(ctx, 0.21, 523.25, 523.25, 0.78, 0.082, 'sine', 0.65, 3600);
-      this.playWarmVoice(ctx, 0.21, 1046.5, 1046.5, 0.46, 0.022, 'sine', 0.6, 3600);
+      this.playHarmonicVoice(ctx, 0, 110, 56, 0.12, 0.13, {
+        type: 'sine',
+        attackSec: 0.005,
+        cutoffStart: 340,
+        cutoffEnd: 140,
+        roomAmount: 0.18,
+      });
+      this.playStruckNote(ctx, 0.02, 261.63, 0.56, 0.068, 0.42);
+      this.playStruckNote(ctx, 0.08, 329.63, 0.62, 0.072, 0.46);
+      this.playStruckNote(ctx, 0.145, 392.0, 0.68, 0.078, 0.5);
+      this.playStruckNote(ctx, 0.215, 523.25, 0.92, 0.086, 0.6);
+      this.playHarmonicVoice(ctx, 0.22, 783.99, 783.99, 0.65, 0.026, {
+        type: 'sine',
+        attackSec: 0.02,
+        cutoffStart: 2200,
+        cutoffEnd: 900,
+        roomAmount: 0.55,
+      });
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Calm shadowed violet descent cue when unchecking a prayer */
+  /** Gentle mellow cello-like descent when unchecking a prayer */
   public playHonorDropSound(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      this.playWarmVoice(ctx, 0, 349.23, 329.63, 0.24, 0.065, 'triangle', 0.35, 900);
-      this.playWarmVoice(ctx, 0.095, 246.94, 220.0, 0.38, 0.07, 'sine', 0.42, 760);
+      this.playHarmonicVoice(ctx, 0, 293.66, 277.18, 0.26, 0.068, {
+        type: 'sine',
+        attackSec: 0.012,
+        cutoffStart: 880,
+        cutoffEnd: 420,
+        roomAmount: 0.3,
+      });
+      this.playHarmonicVoice(ctx, 0.095, 220.0, 196.0, 0.38, 0.072, {
+        type: 'sine',
+        attackSec: 0.014,
+        cutoffStart: 680,
+        cutoffEnd: 320,
+        roomAmount: 0.34,
+      });
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Serene velvet chime when checking off a prayer */
+  /** Soft damped wooden lock tap when tapping a future prayer whose time has not yet arrived */
+  public playLockedTap(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      this.playHarmonicVoice(ctx, 0, 165, 112, 0.055, 0.11, {
+        type: 'sine',
+        attackSec: 0.002,
+        cutoffStart: 540,
+        cutoffEnd: 240,
+        roomAmount: 0.08,
+      });
+      this.playHarmonicVoice(ctx, 0.045, 138, 96, 0.06, 0.08, {
+        type: 'sine',
+        attackSec: 0.002,
+        cutoffStart: 460,
+        cutoffEnd: 200,
+        roomAmount: 0.08,
+      });
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
   public playPrayerCheckSound(): void {
     this.playHonorGainSound();
   }
 
-  /** Whisper-clean organic wooden UI tap */
+  /** Feather-soft marimba wooden UI navigation tap */
   public playSoftTap(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      this.playWarmVoice(ctx, 0, 310, 150, 0.018, 0.05, 'triangle', 0.08, 1200);
+      this.playHarmonicVoice(ctx, 0, 420, 290, 0.024, 0.045, {
+        type: 'sine',
+        attackSec: 0.002,
+        cutoffStart: 1200,
+        cutoffEnd: 600,
+        roomAmount: 0.08,
+      });
     } catch {
       // Ignore audio errors
     }
   }
 
-  /** Uplifting warm harp arpeggio for completing all 5 prayers, Surah, or download */
+  /** Warm luminous harp chord upon completing all 5 prayers, Surah, or Khatmah */
   public playSuccessChime(): void {
     const ctx = this.getContext();
     if (!ctx) return;
     try {
-      this.playWarmVoice(ctx, 0, 293.66, 293.66, 0.46, 0.06, 'triangle', 0.45, 2400);
-      this.playWarmVoice(ctx, 0.06, 440.0, 440.0, 0.5, 0.065, 'sine', 0.5, 2800);
-      this.playWarmVoice(ctx, 0.12, 554.37, 554.37, 0.56, 0.07, 'sine', 0.55, 3200);
-      this.playWarmVoice(ctx, 0.18, 659.25, 659.25, 0.64, 0.072, 'sine', 0.6, 3600);
-      this.playWarmVoice(ctx, 0.25, 880.0, 880.0, 0.85, 0.065, 'sine', 0.68, 3800);
+      const notes = [293.66, 440.0, 554.37, 659.25, 880.0];
+      notes.forEach((freq, i) => {
+        this.playStruckNote(
+          ctx,
+          i * 0.062,
+          freq,
+          0.54 + i * 0.09,
+          i === notes.length - 1 ? 0.072 : 0.064,
+          0.42 + i * 0.05
+        );
+      });
     } catch {
       // Ignore audio errors
     }

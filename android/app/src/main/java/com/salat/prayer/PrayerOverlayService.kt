@@ -174,16 +174,33 @@ class PrayerOverlayService : Service() {
         )
 
         val largeIcon = SalatApplication.decodeRoundedLargeIcon(this)
-        val bodyText = "حيّ على الصلاة، حيّ على الفلاح ($currentCityNameAr · $currentTime24h) — اضغط لفتح شاشة الأذان والتأكيد."
+        val titleText = if (isInReminderMode) {
+            "تذكير: صلاة $currentPrayerNameAr"
+        } else {
+            "حان الآن موعد صلاة $currentPrayerNameAr"
+        }
+        val bodyText = if (isInReminderMode) {
+            "تذكير بأداء صلاة $currentPrayerNameAr في وقتها ($currentCityNameAr · $currentTime24h)\nاضغط لتأكيد إتمام الصلاة."
+        } else {
+            "حيّ على الصلاة، حيّ على الفلاح · $currentCityNameAr ($currentTime24h)\nاضغط لفتح شاشة الأذان والتأكيد."
+        }
 
         return NotificationCompat.Builder(this, SalatApplication.CHANNEL_ADHAN)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
             .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
             .setSubText("مواقيت الصلاة · $currentCityNameAr")
-            .setContentTitle("حان الآن موعد صلاة $currentPrayerNameAr")
+            .setContentTitle(titleText)
             .setContentText(bodyText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(titleText)
+                    .setSummaryText(if (isInReminderMode) "صلاتك · تذكير الصلاة" else "صلاتك · الأذان الفوري")
+                    .bigText(bodyText)
+            )
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -489,6 +506,11 @@ class PrayerOverlayService : Service() {
     private fun switchToReminderMode() {
         isInReminderMode = true
         sendBroadcast(Intent(ACTION_SWITCH_TO_REMINDER).setPackage(packageName))
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.notify(NOTIFICATION_ID, buildAlarmNotification(playAudioLocallyOnTap = false))
+        } catch (_: Exception) {
+        }
         mainHandler.post {
             overlayWrapper?.let { wrapper ->
                 wrapper.findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE

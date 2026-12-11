@@ -103,7 +103,7 @@ class QuranPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-        cachedArtwork = SalatApplication.decodeRoundedLargeIcon(this)
+        cachedArtwork = SalatApplication.decodeQuranArtworkBitmap(this)
 
         mediaSession = MediaSession(this, "SalatQuranSession").apply {
             setCallback(object : MediaSession.Callback() {
@@ -263,26 +263,36 @@ class QuranPlaybackService : Service() {
         val togglePending = serviceActionPendingIntent(ACTION_NOTIF_TOGGLE, 7512)
         val nextPending = serviceActionPendingIntent(ACTION_NOTIF_NEXT, 7513)
         val stopPending = serviceActionPendingIntent(ACTION_NOTIF_STOP, 7514)
+        val dismissPending = serviceActionPendingIntent(ACTION_NOTIF_STOP, 7515)
 
         val toggleIconRes = if (currentIsPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
         val toggleLabel = if (currentIsPlaying) "إيقاف مؤقت" else "استئناف"
+        val statusTag = if (currentIsPlaying) "يُتلى الآن" else "متوقف مؤقتاً"
+        val infoLine = if (currentSubtitle.isNotBlank()) {
+            "$currentReciter · $currentSubtitle"
+        } else {
+            currentReciter
+        }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, SalatApplication.CHANNEL_QURAN_PLAYBACK)
+                .setColorized(true)
         } else {
             Notification.Builder(this)
         }
 
         builder
             .setSmallIcon(R.drawable.ic_stat_salat)
-            .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
-            .setSubText(currentSubtitle)
+            .setColor(SalatApplication.NOTIFICATION_MIDNIGHT_COLOR)
+            .setSubText("المصحف الشريف · $statusTag")
             .setContentTitle(currentSurah)
-            .setContentText(currentReciter)
+            .setContentText(infoLine)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(currentIsPlaying)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentIntent(contentPendingIntent)
+            .setDeleteIntent(dismissPending)
             .addAction(
                 Notification.Action.Builder(
                     Icon.createWithResource(this, R.drawable.ic_notif_prev),

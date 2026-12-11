@@ -5,9 +5,13 @@ import {
   Check,
   ChevronLeft,
   Compass,
+  Lock,
   MapPin,
   Moon,
+  Share2,
   Sun,
+  Sunrise,
+  Sunset,
   X,
 } from 'lucide-react';
 import { CityLocation } from '../data/cities';
@@ -27,7 +31,7 @@ import { getSunnahFastingStatus } from '../utils/sunnahFasting';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import { PWAAndAlertsCard } from './PWAInstallBanner';
-import { HonorMeterStrip } from './HonorEmblems';
+import { ShareCardModal } from './ShareCardModal';
 
 const CELESTIAL_STARS = [
   { cx: 36, cy: 34, r: 1.3, cls: 'animate-star-twinkle' },
@@ -78,6 +82,26 @@ function getCelestialSkyClasses(period: CelestialPeriod): {
         aura: 'bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.13),transparent_68%)]',
         showStars: true,
       };
+  }
+}
+
+function getPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean): React.ReactNode {
+  const cls = `w-3.5 h-3.5 shrink-0 ${
+    isNext ? 'text-[#F4B858]' : 'text-[#805600]/65 dark:text-[#A9ABB4]/70'
+  }`;
+  switch (prayerId) {
+    case 'fajr':
+      return <Moon className={cls} aria-hidden="true" />;
+    case 'sunrise':
+      return <Sunrise className={cls} aria-hidden="true" />;
+    case 'dhuhr':
+    case 'asr':
+      return <Sun className={cls} aria-hidden="true" />;
+    case 'maghrib':
+      return <Sunset className={cls} aria-hidden="true" />;
+    case 'isha':
+    default:
+      return <Moon className={cls} aria-hidden="true" />;
   }
 }
 
@@ -155,13 +179,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [ripplePrayerId, setRipplePrayerId] = useState<PrayerId | null>(null);
+  const [lockedShakeId, setLockedShakeId] = useState<PrayerId | null>(null);
+  const [rowFeedback, setRowFeedback] = useState<{ kind: 'locked' | 'done'; text: string } | null>(null);
   const rippleTimerRef = useRef<number | null>(null);
+  const lockTimerRef = useRef<number | null>(null);
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (rippleTimerRef.current) window.clearTimeout(rippleTimerRef.current);
+      if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
       if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
     };
   }, []);
@@ -213,14 +241,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
       Boolean(completedPrayers[activeRepeatPrayer.prayerId])
     );
 
-  const handlePrayerCheckClick = (prayerId: PrayerId, currentlyDone: boolean) => {
-    if (!currentlyDone) {
-      if (rippleTimerRef.current) window.clearTimeout(rippleTimerRef.current);
-      setRipplePrayerId(prayerId);
-      rippleTimerRef.current = window.setTimeout(() => {
-        setRipplePrayerId(null);
-      }, 500);
+  const handlePrayerCheckClick = (
+    prayerId: PrayerId,
+    prayerNameAr: string,
+    formatted12h: string,
+    currentlyDone: boolean,
+    isFutureLocked: boolean
+  ) => {
+    if (currentlyDone) {
+      triggerHaptic('tap');
+      uiSounds.playSoftTap();
+      if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
+      setRowFeedback({
+        kind: 'done',
+        text: `تم تسجيل صلاة ${prayerNameAr} بحمد الله · لا يمكن إلغاء صلاة مكتملة`,
+      });
+      lockTimerRef.current = window.setTimeout(() => {
+        setRowFeedback(null);
+      }, 2400);
+      return;
     }
+
+    if (isFutureLocked) {
+      triggerHaptic('tap');
+      uiSounds.playLockedTap();
+      if (lockTimerRef.current) window.clearTimeout(lockTimerRef.current);
+      setLockedShakeId(prayerId);
+      setRowFeedback({
+        kind: 'locked',
+        text: `لم يحن وقت صلاة ${prayerNameAr} بعد · موعدها ${formatted12h}`,
+      });
+      lockTimerRef.current = window.setTimeout(() => {
+        setLockedShakeId(null);
+        setRowFeedback(null);
+      }, 2600);
+      return;
+    }
+
+    if (rippleTimerRef.current) window.clearTimeout(rippleTimerRef.current);
+    setRipplePrayerId(prayerId);
+    rippleTimerRef.current = window.setTimeout(() => {
+      setRipplePrayerId(null);
+    }, 450);
     onTogglePrayerCompleted(prayerId);
   };
 
@@ -279,9 +341,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap');
+                    uiSounds.playSoftTap();
                     onOpenCityPicker();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/65 backdrop-blur-sm border border-white/10 text-[#F5F6FA] px-3.5 py-2 min-h-[44px] text-xs font-medium transition-[transform,background-color,border-color] duration-150 active:scale-[0.95] hover:bg-[#10131A]/80 hover:border-[#F4B858]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] px-3.5 py-2 min-h-[44px] text-xs font-medium transition-[transform,background-color,border-color] duration-150 active:scale-[0.95] hover:bg-[#10131A]/90 hover:border-[#F4B858]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
                 >
                   <MapPin className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">{city.nameAr}</span>
@@ -291,10 +354,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   type="button"
                   onClick={() => {
                     triggerHaptic('tap');
+                    uiSounds.playSoftTap();
                     onToggleTheme();
                   }}
                   aria-label={theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'}
-                  className="inline-flex items-center justify-center rounded-full bg-[#10131A]/65 backdrop-blur-sm border border-white/10 text-[#F5F6FA] min-w-[44px] min-h-[44px] transition-[transform,background-color,border-color] duration-150 active:scale-[0.95] hover:bg-[#10131A]/80 hover:border-[#F4B858]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
+                  className="inline-flex items-center justify-center rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] min-w-[44px] min-h-[44px] transition-[transform,background-color,border-color] duration-150 active:scale-[0.95] hover:bg-[#10131A]/90 hover:border-[#F4B858]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
                 >
                   {theme === 'dark' ? (
                     <Sun className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
@@ -563,45 +627,81 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               </div>
             </div>
 
-            <ul className="flex flex-col divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/60">
+            {rowFeedback && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-2.5 rounded-xl bg-[#F2F3FD] dark:bg-[#141720] border border-[#D4C4B1] dark:border-[#2E3440] px-3.5 py-2 flex items-center gap-2 text-xs text-[#504537] dark:text-[#CBD0DC] animate-tab-enter"
+              >
+                {rowFeedback.kind === 'done' ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+                )}
+                <span className="tabular-nums">{rowFeedback.text}</span>
+              </div>
+            )}
+
+            <ul className="contain-card flex flex-col divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/60">
               {schedule.prayers.map((prayer) => {
                 const isNext = prayer.id === schedule.nextPrayer.id;
                 const isDone = Boolean(completedPrayers[prayer.id]);
+                const isFutureLocked =
+                  prayer.isObligatory &&
+                  !isDone &&
+                  prayer.time.getTime() > now.getTime();
                 const hasRipple = ripplePrayerId === prayer.id;
+                const isShaking = lockedShakeId === prayer.id;
 
                 return (
-                  <li key={prayer.id} className={isNext ? 'my-1 border-none' : ''}>
+                  <li key={prayer.id} className={isNext ? 'my-1.5 border-none' : ''}>
                     <div
-                      className={`flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color,transform] duration-150 ${
+                      className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color] duration-150 ${
                         isNext
-                          ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] shadow-[0_10px_26px_rgba(16,19,26,0.14)] dark:shadow-[0_10px_26px_rgba(0,0,0,0.28)]'
+                          ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.16)]'
                           : hasRipple
                           ? 'rounded-xl bg-[#F4B858]/10'
                           : 'rounded-xl'
                       }`}
                     >
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
                         {prayer.isObligatory ? (
                           <button
                             type="button"
-                            onClick={() => handlePrayerCheckClick(prayer.id, isDone)}
+                            onClick={() =>
+                              handlePrayerCheckClick(
+                                prayer.id,
+                                prayer.nameAr,
+                                prayer.formatted12h,
+                                isDone,
+                                isFutureLocked
+                              )
+                            }
                             aria-pressed={isDone}
                             aria-label={
                               isDone
-                                ? `صلاة ${prayer.nameAr} مؤداة`
+                                ? `صلاة ${prayer.nameAr} مكتملة ومؤكدة`
+                                : isFutureLocked
+                                ? `صلاة ${prayer.nameAr} مغلقة حتى يحين وقتها`
                                 : `تسجيل أداء صلاة ${prayer.nameAr}`
                             }
-                            className="relative -m-2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858]"
+                            className={`relative -m-2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${
+                              isShaking ? 'animate-lock-shake' : ''
+                            }`}
                           >
                             <span
-                              className={`relative inline-flex items-center justify-center w-6 h-6 rounded-full border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 ${
+                              className={`relative inline-flex items-center justify-center w-[26px] h-[26px] rounded-full border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 ${
                                 isDone
                                   ? isNext
                                     ? 'bg-[#F4B858] border-[#F4B858] text-[#281800]'
                                     : 'bg-[#805600]/15 dark:bg-[#F4B858]/20 border-[#805600] dark:border-[#F4B858] text-[#805600] dark:text-[#F4B858]'
+                                  : isFutureLocked
+                                  ? isNext
+                                    ? 'border-[#EFF0FA]/25 dark:border-[#141619]/25 bg-white/10 dark:bg-[#141619]/10 text-[#EFF0FA]/70 dark:text-[#141619]/65'
+                                    : 'border-[#D4C4B1]/75 dark:border-[#2E3440] bg-[#ECEDF8]/75 dark:bg-[#141720] text-[#857561] dark:text-[#6E768A]'
                                   : isNext
-                                  ? 'border-[#EFF0FA]/35 dark:border-[#141619]/30 hover:border-[#F4B858]'
-                                  : 'border-[#D4C4B1] dark:border-[#2A2E37] hover:border-[#F4B858]/70'
+                                  ? 'border-[#EFF0FA]/40 dark:border-[#141619]/35 hover:border-[#F4B858]'
+                                  : 'border-[#D4C4B1] dark:border-[#343946] hover:border-[#F4B858]/80'
                               }`}
                             >
                               {hasRipple && (
@@ -610,7 +710,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                                   className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F4B858] animate-golden-ripple"
                                 />
                               )}
-                              {isDone && <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />}
+                              {isDone ? (
+                                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                              ) : isFutureLocked ? (
+                                <Lock className="w-3 h-3 stroke-[2.25]" aria-hidden="true" />
+                              ) : null}
                             </span>
                           </button>
                         ) : (
@@ -623,6 +727,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                               ? 'text-[#EFF0FA] dark:text-[#141619]'
                               : isDone
                               ? 'text-[#191C23]/70 dark:text-[#F5F6FA]/70'
+                              : isFutureLocked
+                              ? 'text-[#191C23]/80 dark:text-[#F5F6FA]/75'
                               : 'text-[#191C23] dark:text-[#F5F6FA]'
                           }`}
                         >
@@ -630,31 +736,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         </span>
                       </div>
 
-                      <span
-                        className={`text-[15px] tabular-nums ${
-                          isNext
-                            ? 'font-title font-semibold text-[#EFF0FA] dark:text-[#141619]'
-                            : isDone
-                            ? 'font-body font-normal text-[#504537]/65 dark:text-[#A9ABB4]/65'
-                            : 'font-body font-normal text-[#504537] dark:text-[#A9ABB4]'
-                        }`}
-                      >
-                        {prayer.formatted12h}
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isNext && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#F4B858]/22 text-[#FFD9A3] dark:text-[#805600] border border-[#F4B858]/35">
+                            التالية
+                          </span>
+                        )}
+                        {getPrayerPeriodIcon(prayer.id, isNext)}
+                        <span
+                          className={`text-[15px] tabular-nums ${
+                            isNext
+                              ? 'font-title font-semibold text-[#EFF0FA] dark:text-[#141619]'
+                              : isDone
+                              ? 'font-body font-normal text-[#504537]/65 dark:text-[#A9ABB4]/65'
+                              : 'font-body font-normal text-[#504537] dark:text-[#A9ABB4]'
+                          }`}
+                        >
+                          {prayer.formatted12h}
+                        </span>
+                      </div>
                     </div>
                   </li>
                 );
               })}
             </ul>
-          </section>
-
-          {/* Sculpted Honor & Steadfastness Meter */}
-          <section aria-label="ميزان الثبات والأوسمة">
-            <HonorMeterStrip
-              completedByDate={completedByDate}
-              todayDateKey={schedule.localDateKey}
-              streakDays={streakDays}
-            />
           </section>
 
           {/* Hadith of the Day (Mobile placement matching Stitch Screen 1) */}
@@ -679,20 +784,53 @@ interface HadithCardProps {
   onOpenHadith: () => void;
 }
 
-const HadithCard: React.FC<HadithCardProps> = React.memo(({ hadith, onOpenHadith }) => (
-  <button
-    type="button"
-    onClick={onOpenHadith}
-    className="w-full text-start rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 sm:p-5 flex flex-col gap-2 transition-[transform,background-color] duration-150 active:scale-[0.985] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858]"
-  >
-    <div className="w-full flex items-center justify-between">
-      <h3 className="font-title text-base font-semibold text-[#191C23] dark:text-[#F5F6FA]">
-        حديث اليوم
-      </h3>
-      <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
-    </div>
-    <p className="font-body text-[13px] leading-[1.75] text-[#504537] dark:text-[#A9ABB4]">
-      {hadith.preview}
-    </p>
-  </button>
-));
+const HadithCard: React.FC<HadithCardProps> = React.memo(({ hadith, onOpenHadith }) => {
+  const [shareOpen, setShareOpen] = useState(false);
+
+  return (
+    <>
+      <div className="relative rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] transition-[background-color,border-color] duration-150 hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]">
+        <button
+          type="button"
+          onClick={onOpenHadith}
+          className="w-full text-start p-4 sm:p-5 flex flex-col gap-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858]"
+        >
+          <div className="w-full flex items-center justify-between ps-10 sm:ps-0 pe-10">
+            <h3 className="font-title text-base font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+              حديث اليوم
+            </h3>
+            <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+          </div>
+          <p className="font-body text-[13px] leading-[1.75] text-[#504537] dark:text-[#A9ABB4]">
+            {hadith.preview}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('tap');
+            uiSounds.playSoftTap();
+            setShareOpen(true);
+          }}
+          aria-label="مشاركة حديث اليوم كبطاقة"
+          title="مشاركة بطاقة الحديث"
+          className="absolute top-3.5 end-3.5 w-9 h-9 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/70 dark:border-[#2A2E37] flex items-center justify-center text-[#805600] dark:text-[#F4B858] hover:border-[#F4B858] active:scale-95 transition-transform"
+        >
+          <Share2 className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <ShareCardModal
+        isOpen={shareOpen}
+        data={{
+          kind: 'hadith',
+          titleAr: 'حديث اليوم',
+          mainText: hadith.fullText,
+          attributionAr: `${hadith.narrator} · ${hadith.source}`,
+        }}
+        onClose={() => setShareOpen(false)}
+      />
+    </>
+  );
+});

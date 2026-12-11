@@ -19,6 +19,7 @@ import { OfflineIndicator } from './components/PWAInstallBanner';
 import { SettingsScreen } from './components/SettingsScreen';
 import { AdhkarScreen } from './components/AdhkarScreen';
 import { QuranRewardModal } from './components/QuranRewardModal';
+import { WebsitePortal } from './components/WebsitePortal';
 import {
   getKhatmahRewardState,
   getSurahRewardState,
@@ -235,6 +236,15 @@ export default function App() {
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
   const [devQuranReward, setDevQuranReward] = useState<QuranRewardState | null>(null);
   const [devForceLockPreview, setDevForceLockPreview] = useState(false);
+  const [previewMobileApp, setPreviewMobileApp] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('mode') === 'app';
+  });
+
+  const isAndroidNativeShell =
+    typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
+  const useNativeAppShell = isAndroidNativeShell || previewMobileApp;
+
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const native = (
@@ -247,7 +257,7 @@ export default function App() {
         return false;
       }
     }
-    return true;
+    return new URLSearchParams(window.location.search).get('mode') === 'app';
   });
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
     loadSavedLogs
@@ -270,9 +280,6 @@ export default function App() {
       .SalatNative;
     nativeBridge?.syncSettings?.(JSON.stringify(next));
   }, []);
-
-  const isAndroidNativeShell =
-    typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
 
   // Ensure Android shell always receives current settings (including default repeat_reminder) and logs on startup
   useEffect(() => {
@@ -732,7 +739,8 @@ export default function App() {
 
   useEffect(() => {
     // On Android APK, native PrayerScheduler + PrayerOverlayService + PrayerAlarmReceiver exclusively handles background alerts
-    if (isAndroidNativeShell) return;
+    // In regular website visitor mode, avoid background Adhan/Focus-Lock alarm loops
+    if (isAndroidNativeShell || !useNativeAppShell) return;
 
     const prevMs = lastCheckedMsRef.current;
     const currMs = now.getTime();
@@ -938,6 +946,7 @@ export default function App() {
     }
   }, [
     isAndroidNativeShell,
+    useNativeAppShell,
     now,
     schedule,
     completedByDate,
@@ -1099,7 +1108,7 @@ export default function App() {
   }, []);
 
   // Focus Interrupt 1 (Strict Lock or Dev Preview): Adhan Screen
-  if ((settings.reminderMode === 'strict_lock' || devForceLockPreview) && activeAdhanPrayer) {
+  if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && activeAdhanPrayer) {
     const shouldFadeIn =
       settings.fadeInMode === 'all' ||
       (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
@@ -1117,7 +1126,7 @@ export default function App() {
   }
 
   // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen
-  if ((settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
+  if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
     return (
       <ReminderScreen
         pendingQueue={pendingLocks}
@@ -1127,11 +1136,74 @@ export default function App() {
     );
   }
 
-  // Clean Home Screen (Focus Lock runs silently in the background)
+  // Website Visitor Experience: App Showcase, APK Download & Islamic Web Portal
+  if (!useNativeAppShell) {
+    return (
+      <>
+        <WebsitePortal
+          city={city}
+          now={now}
+          schedule={schedule}
+          currentHadith={HADITHS[hadithIndex]}
+          theme={theme}
+          uiSoundsEnabled={settings.uiSoundsEnabled}
+          onToggleUiSounds={() => {
+            const nextEnabled = !settings.uiSoundsEnabled;
+            handleUpdateSettings({ ...settings, uiSoundsEnabled: nextEnabled });
+            if (nextEnabled) {
+              uiSounds.setEnabled(true);
+              uiSounds.playTasbihTick();
+            }
+          }}
+          onToggleTheme={handleToggleTheme}
+          onOpenCityPicker={handleOpenCityPicker}
+          onOpenHadith={handleOpenHadith}
+          onEnterMobileAppPreview={() => {
+            setShowSplash(false);
+            setPreviewMobileApp(true);
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }}
+        />
+
+        <CitySelectorModal
+          isOpen={cityModalOpen}
+          selectedCity={city}
+          onSelectCity={handleSelectCity}
+          onClose={handleCloseCityPicker}
+        />
+
+        <HadithModal
+          isOpen={hadithModalOpen}
+          hadith={HADITHS[hadithIndex]}
+          currentIndex={hadithIndex}
+          totalCount={HADITHS.length}
+          onPrev={() =>
+            setHadithIndex((prev) => (prev - 1 + HADITHS.length) % HADITHS.length)
+          }
+          onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
+          onClose={handleCloseHadith}
+        />
+      </>
+    );
+  }
+
+  // Native Android App Shell (or Interactive Mobile App Preview)
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <OfflineIndicator />
+      {!isAndroidNativeShell && previewMobileApp && (
+        <div className="bg-[#191C23] text-[#F5F6FA] border-b border-[#2A2E37] px-4 py-2 flex items-center justify-between text-xs">
+          <span>معاينة واجهة تطبيق الأندرويد التفاعلية</span>
+          <button
+            type="button"
+            onClick={() => setPreviewMobileApp(false)}
+            className="rounded-lg bg-[#F4B858] text-[#281800] px-3 py-1 font-bold"
+          >
+            العودة لموقع التحميل
+          </button>
+        </div>
+      )}
       {/* Desktop Top Bar (3-zone contract: Brand — Nav Links — Primary Action) */}
       <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.97] dark:bg-[#10131A]/[0.97] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">

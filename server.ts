@@ -324,6 +324,66 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // 10. Android APK metadata & direct download when binary exists on disk
+  const findApkPath = (): string | null => {
+    const candidates = [
+      path.resolve(__dirname, 'public/downloads/salat.apk'),
+      path.resolve(__dirname, 'android/app/build/outputs/apk/release/app-release.apk'),
+      path.resolve(__dirname, 'android/app/build/outputs/apk/debug/app-debug.apk'),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  app.get('/api/v1/apk-meta', (_req: Request, res: Response) => {
+    const externalUrl = process.env.VITE_APK_DOWNLOAD_URL?.trim() || '';
+    const apkPath = findApkPath();
+    if (apkPath) {
+      const stats = fs.statSync(apkPath);
+      const sizeMb = (stats.size / (1024 * 1024)).toFixed(1);
+      res.json({
+        available: true,
+        downloadUrl: '/api/v1/apk-download',
+        version: '1.0.0',
+        minAndroid: 'Android 7.0+',
+        sizeLabel: `${sizeMb} MB`,
+      });
+      return;
+    }
+
+    if (externalUrl) {
+      res.json({
+        available: true,
+        downloadUrl: externalUrl,
+        version: '1.0.0',
+        minAndroid: 'Android 7.0+',
+        sizeLabel: 'APK',
+      });
+      return;
+    }
+
+    res.json({
+      available: false,
+      downloadUrl: null,
+      version: '1.0.0',
+      minAndroid: 'Android 7.0+',
+      sizeLabel: '~18 MB',
+    });
+  });
+
+  app.get('/api/v1/apk-download', (_req: Request, res: Response) => {
+    const apkPath = findApkPath();
+    if (!apkPath) {
+      res.status(404).json({ error: 'APK binary not packaged on this server' });
+      return;
+    }
+    res.download(apkPath, 'Salat-v1.0.0.apk');
+  });
+
   // Mount Vite in dev, or serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

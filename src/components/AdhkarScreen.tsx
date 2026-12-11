@@ -308,113 +308,103 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         ? 33 + fatimaPhaseCount
         : 66 + fatimaPhaseCount;
 
-    return (
-      <div className="w-full max-w-5xl mx-auto px-5 lg:px-6 pt-6 pb-28 flex flex-col gap-5">
-        {/* Screen Header */}
-        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-headline text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA]">
-              الأذكار والمسبحة
-            </h1>
-            <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4]">
-              {activeCategory
-                ? `${activeCategory.subtitleAr} · أتممت ${completedInCategory} من ${activeCategory.items.length}`
-                : 'تسبيح لمسي هادئ بنظام ٣٣/٣٣/٣٤ والتسبيح المفتوح'}
-            </p>
-          </div>
+    const dailyProgressPct = Math.min(
+      100,
+      Math.round((completedDailyDhikrItems / Math.max(1, totalDailyDhikrItems)) * 100)
+    );
+    const categoryProgressPct = activeCategory
+      ? Math.min(
+          100,
+          Math.round((completedInCategory / Math.max(1, activeCategory.items.length)) * 100)
+        )
+      : 0;
+    const dailyWirdPct = Math.min(100, Math.round((dailyWirdCount / dailyWird.targetCount) * 100));
 
-          <div className="flex items-center justify-between sm:justify-end gap-3">
-            <span className="text-xs font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
-              ورد اليوم: {completedDailyDhikrItems} / {totalDailyDhikrItems}
-            </span>
+    return (
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-28 flex flex-col gap-6">
+        {/* 1. Clean Top Header + Subtle Daily Progress Strip */}
+        <header className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <h1 className="font-headline text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                الأذكار والمسبحة
+              </h1>
+              <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4]">
+                حصنك اليومي من الأذكار والتسبيح بهدوء وسكينة
+              </p>
+            </div>
 
             {onToggleUiSounds && (
               <button
                 type="button"
                 onClick={onToggleUiSounds}
                 aria-pressed={uiSoundsEnabled}
-                aria-label={uiSoundsEnabled ? 'كتم صوت المسبحة والأذكار' : 'تفعيل صوت المسبحة والأذكار'}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 min-h-[38px] text-xs font-semibold transition-colors ${
+                aria-label={
+                  uiSoundsEnabled ? 'كتم صوت المسبحة والأذكار' : 'تفعيل صوت المسبحة والأذكار'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 min-h-[42px] text-xs font-semibold transition-colors shrink-0 ${
                   uiSoundsEnabled
                     ? 'bg-[#F4B858]/16 border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]'
                     : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
                 }`}
               >
                 {uiSoundsEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
                 <span>{uiSoundsEnabled ? 'الصوت مفعّل' : 'صامت'}</span>
               </button>
             )}
           </div>
-        </header>
 
-        {/* Daily Renewing Featured Dhikr Banner (changes daily at midnight) */}
-        <button
-          type="button"
-          onClick={() =>
-            handleIncrementDhikr(dailyWird.id, dailyWird.targetCount, dailyWird.titleAr)
-          }
-          className={`contain-card w-full text-start rounded-2xl border p-4 flex flex-col gap-2 transition-[transform,background-color,border-color] duration-150 active:scale-[0.99] ${
-            isDailyWirdDone
-              ? 'bg-[#F4B858]/10 border-[#F4B858]/55 opacity-85'
-              : 'bg-gradient-to-l from-[#FFF9EB] to-[#F2F3FD] dark:from-[#211B10] dark:to-[#191C23] border-[#F4B858]/60 hover:border-[#F4B858]'
-          }`}
-        >
-          <div className="w-full flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858]">
-              {dailyWird.titleAr}
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${
-                isDailyWirdDone
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-[#805600] dark:text-[#FFD9A3]'
-              }`}
-            >
-              {isDailyWirdDone ? (
-                <>
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  <span>مكتمل</span>
-                </>
-              ) : (
-                <span>
-                  {Math.max(0, dailyWird.targetCount - dailyWirdCount)} / {dailyWird.targetCount}
-                </span>
-              )}
+          {/* Slim Daily Progress Meter */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-1.5 rounded-full bg-[#ECEDF8] dark:bg-[#1D2027] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-l from-[#F7C266] to-[#D99B2E] transition-[width] duration-300"
+                style={{ width: `${dailyProgressPct}%` }}
+              />
+            </div>
+            <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] tabular-nums shrink-0">
+              {completedDailyDhikrItems} / {totalDailyDhikrItems} اليوم
             </span>
           </div>
-          <p className="font-[var(--font-quran)] text-[19px] leading-[34px] text-[#191C23] dark:text-[#F5F6FA]">
-            {dailyWird.textAr}
-          </p>
-          <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">
-            {dailyWird.virtueAr} · يتجدد تلقائياً كل يوم
-          </span>
-        </button>
+        </header>
 
-        {/* 4-Section Switcher */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37]">
-          {ADHKAR_CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                triggerHaptic('tap');
-                uiSounds.playSoftTap();
-                manualTabDateRef.current = todayDateKey;
-                setActiveTab(cat.id);
-              }}
-              className={`min-h-[44px] py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors truncate ${
-                activeTab === cat.id
-                  ? 'bg-[#F4B858] text-[#281800]'
-                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-              }`}
-            >
-              {cat.labelAr}
-            </button>
-          ))}
+        {/* 2. Clean 4-Section Switcher */}
+        <nav
+          aria-label="أقسام الأذكار والمسبحة"
+          className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37]"
+        >
+          {ADHKAR_CATEGORIES.map((cat) => {
+            const isTabActive = activeTab === cat.id;
+            const catLabel =
+              cat.id === 'morning'
+                ? 'الصباح'
+                : cat.id === 'evening'
+                ? 'المساء'
+                : 'بعد الصلاة';
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  uiSounds.playSoftTap();
+                  manualTabDateRef.current = todayDateKey;
+                  setActiveTab(cat.id);
+                }}
+                className={`min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-all ${
+                  isTabActive
+                    ? 'bg-[#F4B858] text-[#281800] shadow-sm'
+                    : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                }`}
+              >
+                {catLabel}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => {
@@ -423,53 +413,151 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               manualTabDateRef.current = todayDateKey;
               setActiveTab('tasbih');
             }}
-            className={`min-h-[44px] py-2 px-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors truncate ${
+            className={`min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-all ${
               activeTab === 'tasbih'
-                ? 'bg-[#F4B858] text-[#281800]'
+                ? 'bg-[#F4B858] text-[#281800] shadow-sm'
                 : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
             }`}
           >
             المسبحة
           </button>
-        </div>
+        </nav>
 
-        {/* Category Dhikr Grid or Tactile Tasbih Sanctuary */}
+        {/* 3. Main View: Category Dhikr Feed OR Serene Tasbih Sanctuary */}
         {activeCategory ? (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+          <div className="flex flex-col gap-5">
+            {/* Category Bar with Summary & Inline Reset */}
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div className="flex flex-col gap-0.5">
+                <h2 className="font-title text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                  {activeCategory.labelAr}
+                </h2>
+                <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                  {activeCategory.subtitleAr} · أتممت {completedInCategory} من{' '}
+                  {activeCategory.items.length} ({categoryProgressPct}%)
+                </span>
+              </div>
+
+              {completedInCategory > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetCategory}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] hover:border-[#F4B858]/50 transition-colors shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>إعادة</span>
+                </button>
+              )}
+            </div>
+
+            {/* Featured Daily Renewing Wird (Tucked neatly inside Adhkar Feed) */}
+            <button
+              type="button"
+              onClick={() =>
+                handleIncrementDhikr(dailyWird.id, dailyWird.targetCount, dailyWird.titleAr)
+              }
+              className={`contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col gap-3 transition-[transform,opacity,border-color] duration-150 active:scale-[0.99] ${
+                isDailyWirdDone
+                  ? 'bg-[#F2F3FD]/70 dark:bg-[#191C23]/70 border-emerald-500/40 opacity-80'
+                  : 'bg-gradient-to-l from-[#10131A] via-[#171C28] to-[#1F1A10] text-[#F5F6FA] border-[#F4B858]/50 shadow-[0_12px_30px_rgba(16,19,26,0.14)]'
+              }`}
+            >
+              <div className="w-full flex items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold ${
+                    isDailyWirdDone
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-[#FFD9A3]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{dailyWird.titleAr}</span>
+                </span>
+
+                <span
+                  className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-bold tabular-nums ${
+                    isDailyWirdDone
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-[#F4B858] text-[#281800]'
+                  }`}
+                >
+                  {isDailyWirdDone ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                      <span>مكتمل</span>
+                    </>
+                  ) : (
+                    <span>
+                      {Math.max(0, dailyWird.targetCount - dailyWirdCount)} /{' '}
+                      {dailyWird.targetCount}
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              <p
+                className={`font-[var(--font-quran)] text-[21px] leading-[1.95] ${
+                  isDailyWirdDone ? 'text-[#191C23] dark:text-[#F5F6FA]' : 'text-[#F5F6FA]'
+                }`}
+              >
+                {dailyWird.textAr}
+              </p>
+
+              <span
+                className={`text-xs ${
+                  isDailyWirdDone
+                    ? 'text-[#504537] dark:text-[#A9ABB4]'
+                    : 'text-[#D6D8E0]/80'
+                }`}
+              >
+                {dailyWird.virtueAr} · يتجدد تلقائياً كل يوم
+              </span>
+
+              {!isDailyWirdDone && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 right-0 h-1 bg-[#F4B858] transition-[width] duration-200"
+                  style={{ width: `${dailyWirdPct}%` }}
+                />
+              )}
+            </button>
+
+            {/* Serene 2-Column Dhikr Grid with Smooth Bottom Progress Bars */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {activeCategory.items.map((item) => {
                 const count = progress.counts[item.id] ?? 0;
                 const isDone = count >= item.targetCount;
                 const remaining = Math.max(0, item.targetCount - count);
+                const pct = Math.min(100, Math.round((count / item.targetCount) * 100));
 
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => handleIncrementDhikr(item.id, item.targetCount, item.titleAr)}
-                    className={`contain-card w-full text-start rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
+                    className={`contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
                       isDone
-                        ? 'bg-[#F4B858]/10 border-[#F4B858]/45 opacity-80'
-                        : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
+                        ? 'bg-[#F2F3FD]/60 dark:bg-[#161920] border-emerald-500/35 opacity-75'
+                        : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60'
                     }`}
                   >
-                    <div className="w-full flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858]">
+                    <div className="w-full flex items-center justify-between gap-3">
+                      <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858]">
                         {item.titleAr ?? 'ذكر'}
                       </span>
 
                       <span
-                        className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${
+                        className={`inline-flex items-center justify-center min-w-[54px] rounded-xl px-2.5 py-1 text-xs font-bold tabular-nums ${
                           isDone
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-[#805600] dark:text-[#FFD9A3]'
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3]'
                         }`}
                       >
                         {isDone ? (
-                          <>
+                          <span className="inline-flex items-center gap-1">
                             <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                            <span>مكتمل</span>
-                          </>
+                            <span>تم</span>
+                          </span>
                         ) : (
                           <span>
                             {remaining} / {item.targetCount}
@@ -478,31 +566,32 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                       </span>
                     </div>
 
-                    <p className="font-[var(--font-quran)] text-[20px] leading-[38px] text-[#191C23] dark:text-[#F5F6FA]">
+                    <p className="font-[var(--font-quran)] text-[21px] sm:text-[22px] leading-[2.0] text-[#191C23] dark:text-[#F5F6FA]">
                       {item.textAr}
                     </p>
 
-                    <span className="text-[11px] leading-relaxed text-[#504537] dark:text-[#A9ABB4]">
-                      {item.virtueAr}
-                    </span>
+                    <div className="pt-3 border-t border-[#D4C4B1]/45 dark:border-[#2A2E37]/70 w-full flex items-center justify-between gap-2">
+                      <span className="text-[11px] sm:text-xs leading-relaxed text-[#504537] dark:text-[#A9ABB4]">
+                        {item.virtueAr}
+                      </span>
+                    </div>
+
+                    {/* Delicate Bottom Progress Fill */}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute bottom-0 right-0 h-1 transition-[width] duration-200 ${
+                        isDone ? 'bg-emerald-500/70' : 'bg-[#F4B858]'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
                   </button>
                 );
               })}
             </div>
-
-            {completedInCategory > 0 && (
-              <button
-                type="button"
-                onClick={handleResetCategory}
-                className="self-center inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>إعادة عدّاد {activeCategory.labelAr}</span>
-              </button>
-            )}
           </div>
         ) : (
-          <div className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-6 flex flex-col items-center gap-5">
+          /* Streamlined Tasbih Sanctuary */
+          <div className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-7 flex flex-col items-center gap-5">
             <div className="w-full flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
                 <button
@@ -512,7 +601,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                     uiSounds.playSoftTap();
                     setTasbihMode('fatima');
                   }}
-                  className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition-colors tabular-nums ${
+                  className={`px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors tabular-nums ${
                     tasbihMode === 'fatima'
                       ? 'bg-[#F4B858] text-[#281800]'
                       : 'text-[#504537] dark:text-[#A9ABB4]'
@@ -527,7 +616,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                     uiSounds.playSoftTap();
                     setTasbihMode('free');
                   }}
-                  className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
+                  className={`px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${
                     tasbihMode === 'free'
                       ? 'bg-[#F4B858] text-[#281800]'
                       : 'text-[#504537] dark:text-[#A9ABB4]'
@@ -541,7 +630,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                 type="button"
                 onClick={handleResetTasbih}
                 aria-label="تصفير العدّاد"
-                className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -562,9 +651,9 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                         setFatimaIndex(idx);
                         setFatimaPhaseCount(0);
                       }}
-                      className={`rounded-xl border px-2 py-2.5 flex flex-col items-center gap-0.5 text-center transition-colors ${
+                      className={`rounded-2xl border px-2.5 py-2.5 flex flex-col items-center gap-0.5 text-center transition-colors ${
                         isActive
-                          ? 'bg-[#F4B858]/18 border-[#F4B858] text-[#805600] dark:text-[#FFD9A3]'
+                          ? 'bg-[#F4B858]/16 border-[#F4B858] text-[#805600] dark:text-[#FFD9A3]'
                           : isCompleted
                           ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
                           : 'bg-[#ECEDF8]/70 dark:bg-[#10131A]/75 border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
@@ -618,13 +707,11 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
 
               return (
                 <div className="relative w-full h-[276px] overflow-hidden flex flex-col items-center justify-center shrink-0 select-none">
-                  {/* Rotating Amber Tasbih Beads Cord */}
                   <svg
                     viewBox="0 0 268 268"
                     className="pointer-events-none absolute w-[264px] h-[264px]"
                     aria-hidden="true"
                   >
-                    {/* Woven Tasbih Cord */}
                     <circle
                       cx="134"
                       cy="134"
@@ -634,11 +721,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                       strokeOpacity="0.35"
                       strokeWidth="1.6"
                     />
-
-                    {/* Stationary Top Gold Clasp Indicator (12 o'clock) */}
                     <polygon points="134,8 129,15 139,15" fill="#F4B858" />
-
-                    {/* Rotating Bead Ring */}
                     <g
                       style={{
                         transform: `rotate(${rotationDeg}deg)`,

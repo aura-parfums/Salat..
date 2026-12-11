@@ -1,0 +1,6 @@
+{
+  "name": "مواقيت الصلاة والأذان",
+  "description": "تطبيق مواقيت الصلاة والأذان والتذكير اليومي بتصميم ليلي هادئ وحساب فلكي دقيق للمدن المغربية والعربية.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

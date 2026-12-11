@@ -1,0 +1,256 @@
+export interface QuranSurahMeta {
+  number: number;
+  name: string;
+  englishName: string;
+  englishNameTranslation: string;
+  numberOfAyahs: number;
+  revelationType: 'Meccan' | 'Medinan';
+}
+
+export interface QuranAyah {
+  number: number;
+  text: string;
+  numberInSurah: number;
+  juz: number;
+  page: number;
+  hizbQuarter: number;
+  sajda: boolean | { id: number; recommended: boolean; obligatory: boolean };
+  surah?: QuranSurahMeta;
+}
+
+export interface QuranSurahDetail extends QuranSurahMeta {
+  ayahs: QuranAyah[];
+}
+
+export interface QuranPageData {
+  number: number;
+  ayahs: QuranAyah[];
+}
+
+export interface QuranReciter {
+  id: string;
+  nameAr: string;
+  styleAr: string;
+  defaultBitrate: 128 | 64;
+  everyAyahFolder: string;
+  supportsIslamicNetworkFallback: boolean;
+}
+
+export const QURAN_RECITERS: QuranReciter[] = [
+  {
+    id: 'ar.yasseraldossari',
+    nameAr: 'ياسر الدوسري',
+    styleAr: 'مرتل',
+    defaultBitrate: 128,
+    everyAyahFolder: 'Yasser_Ad-Dussary_128kbps',
+    supportsIslamicNetworkFallback: false,
+  },
+  {
+    id: 'ar.alafasy',
+    nameAr: 'مشاري راشد العفاسي',
+    styleAr: 'مرتل',
+    defaultBitrate: 128,
+    everyAyahFolder: 'Alafasy_128kbps',
+    supportsIslamicNetworkFallback: true,
+  },
+  {
+    id: 'ar.husary',
+    nameAr: 'محمود خليل الحصري',
+    styleAr: 'مرتل',
+    defaultBitrate: 128,
+    everyAyahFolder: 'Husary_128kbps',
+    supportsIslamicNetworkFallback: true,
+  },
+  {
+    id: 'ar.minshawi',
+    nameAr: 'محمد صديق المنشاوي',
+    styleAr: 'مرتل',
+    defaultBitrate: 128,
+    everyAyahFolder: 'Minshawy_Murattal_128kbps',
+    supportsIslamicNetworkFallback: true,
+  },
+  {
+    id: 'ar.abdulbasitmurattal',
+    nameAr: 'عبد الباسط عبد الصمد',
+    styleAr: 'مرتل',
+    defaultBitrate: 64,
+    everyAyahFolder: 'Abdul_Basit_Murattal_64kbps',
+    supportsIslamicNetworkFallback: true,
+  },
+  {
+    id: 'ar.mahermuaiqly',
+    nameAr: 'ماهر المعيقلي',
+    styleAr: 'مرتل',
+    defaultBitrate: 128,
+    everyAyahFolder: 'MaherAlMuaiqly128kbps',
+    supportsIslamicNetworkFallback: true,
+  },
+];
+
+// Exact Madani Mushaf start pages (1..604) for all 114 Surahs
+export const SURAH_START_PAGES: number[] = [
+  1, 2, 50, 77, 106, 128, 151, 177, 187, 208,
+  221, 235, 249, 255, 262, 267, 282, 293, 305, 312,
+  322, 332, 342, 350, 359, 367, 377, 385, 396, 404,
+  411, 415, 418, 428, 434, 440, 446, 453, 458, 467,
+  477, 483, 489, 496, 499, 502, 507, 511, 515, 518,
+  520, 523, 526, 528, 531, 534, 537, 542, 545, 549,
+  551, 553, 554, 556, 558, 560, 562, 564, 566, 568,
+  570, 572, 574, 575, 577, 578, 580, 582, 583, 585,
+  586, 587, 587, 589, 590, 591, 591, 592, 593, 594,
+  595, 595, 596, 596, 597, 597, 598, 598, 599, 599,
+  600, 600, 601, 601, 601, 602, 602, 602, 603, 603,
+  603, 604, 604, 604,
+];
+
+export const JUZ_START_PAGES: number[] = [
+  1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
+  201, 222, 242, 262, 282, 302, 322, 342, 362, 382,
+  402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
+];
+
+export function getSurahStartPage(surahNumber: number): number {
+  return SURAH_START_PAGES[surahNumber - 1] ?? 1;
+}
+
+export interface AyahAudioTarget {
+  globalAyahNumber: number;
+  surahNumber?: number;
+  numberInSurah?: number;
+}
+
+export function getAyahAudioUrl(
+  reciterId: string,
+  target: number | AyahAudioTarget
+): string {
+  const reciter = QURAN_RECITERS.find((r) => r.id === reciterId) ?? QURAN_RECITERS[0];
+  const resolved: AyahAudioTarget =
+    typeof target === 'number' ? { globalAyahNumber: target } : target;
+
+  if (resolved.surahNumber && resolved.numberInSurah) {
+    const sss = String(resolved.surahNumber).padStart(3, '0');
+    const aaa = String(resolved.numberInSurah).padStart(3, '0');
+    return `https://everyayah.com/data/${reciter.everyAyahFolder}/${sss}${aaa}.mp3`;
+  }
+
+  return `https://cdn.islamic.network/quran/audio/${reciter.defaultBitrate}/${reciter.id}/${resolved.globalAyahNumber}.mp3`;
+}
+
+export function getFallbackAyahAudioUrl(
+  reciterId: string,
+  target: number | AyahAudioTarget
+): string | null {
+  const reciter = QURAN_RECITERS.find((r) => r.id === reciterId);
+  if (!reciter || !reciter.supportsIslamicNetworkFallback) return null;
+  const globalNum = typeof target === 'number' ? target : target.globalAyahNumber;
+  return `https://cdn.islamic.network/quran/audio/${reciter.defaultBitrate}/${reciter.id}/${globalNum}.mp3`;
+}
+
+let cachedSurahList: QuranSurahMeta[] | null = null;
+const pageCache = new Map<number, QuranPageData>();
+const inflightPages = new Map<number, Promise<QuranPageData>>();
+
+export async function fetchSurahList(): Promise<QuranSurahMeta[]> {
+  if (cachedSurahList) return cachedSurahList;
+  const res = await fetch('/api/v1/quran/surahs');
+  if (!res.ok) {
+    throw new Error('تعذر تحميل فهرس السور');
+  }
+  const payload = (await res.json()) as { data?: QuranSurahMeta[] };
+  if (!Array.isArray(payload.data)) {
+    throw new Error('صيغة غير متوقعة لفهرس السور');
+  }
+  cachedSurahList = payload.data;
+  return payload.data;
+}
+
+export async function fetchSurahDetail(surahNumber: number): Promise<QuranSurahDetail> {
+  const res = await fetch(`/api/v1/quran/surah/${surahNumber}`);
+  if (!res.ok) {
+    throw new Error('تعذر تحميل بيانات السورة');
+  }
+  const payload = (await res.json()) as { data?: QuranSurahDetail };
+  if (!payload.data || !Array.isArray(payload.data.ayahs)) {
+    throw new Error('صيغة غير متوقعة لبيانات السورة');
+  }
+  return payload.data;
+}
+
+export async function fetchMushafPage(pageNumber: number): Promise<QuranPageData> {
+  const cached = pageCache.get(pageNumber);
+  if (cached) return cached;
+
+  const existing = inflightPages.get(pageNumber);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const res = await fetch(`/api/v1/quran/page/${pageNumber}`);
+    if (!res.ok) {
+      throw new Error('تعذر تحميل صفحة المصحف');
+    }
+    const payload = (await res.json()) as { data?: QuranPageData };
+    if (!payload.data || !Array.isArray(payload.data.ayahs)) {
+      throw new Error('صيغة غير متوقعة لصفحة المصحف');
+    }
+    pageCache.set(pageNumber, payload.data);
+    return payload.data;
+  })();
+
+  inflightPages.set(pageNumber, promise);
+  try {
+    return await promise;
+  } finally {
+    inflightPages.delete(pageNumber);
+  }
+}
+
+export function prefetchMushafPage(pageNumber: number): void {
+  if (pageNumber < 1 || pageNumber > 604) return;
+  if (pageCache.has(pageNumber) || inflightPages.has(pageNumber)) return;
+  void fetchMushafPage(pageNumber).catch(() => {
+    // Silent background prefetch
+  });
+}
+
+/**
+ * Normalizes Arabic text for forgiving search (removes tashkeel, tatweel,
+ * alif wasl, and unifies hamza forms).
+ */
+export function normalizeArabicSearch(input: string): string {
+  return input
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640\uFEFF]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/سورة\s+/g, '')
+    .trim();
+}
+
+/**
+ * Strips the prepended Basmalah returned on Ayah 1 of Surahs 2..114 (except 9),
+ * including Surahs 95 & 97 where Uthmani script puts a shadda on the initial Ba (بِّسْمِ).
+ */
+export function formatAyahText(
+  rawText: string,
+  surahNumber: number,
+  numberInSurah: number
+): string {
+  const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+  if (surahNumber === 1 || surahNumber === 9 || numberInSurah !== 1) {
+    return cleaned;
+  }
+
+  const basmalahPattern =
+    /^ب[\u064B-\u065F]*سْمِ\s+[ٱا]للَّهِ\s+[ٱا]لرَّحْمَٰنِ\s+[ٱا]لرَّحِيمِ\s*/u;
+  if (basmalahPattern.test(cleaned)) {
+    return cleaned.replace(basmalahPattern, '').trim();
+  }
+  return cleaned;
+}
+
+export function formatQuranPluralAyahs(count: number): string {
+  if (count === 1) return 'آية واحدة';
+  if (count === 2) return 'آيتان';
+  if (count >= 3 && count <= 10) return `${count} آيات`;
+  return `${count} آية`;
+}

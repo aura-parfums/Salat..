@@ -1,0 +1,219 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مواقيت الصلاة — الرئيسية (Android)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="3463174f8a13fefb===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#805600',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#F4B858',
+        'light-on-primary-container': '#281800',
+        'light-secondary': '#735A35',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FDDAAB',
+        'light-on-secondary-container': '#281800',
+        'light-tertiary': '#156394',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191C23',
+        'light-surface': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FD',
+        'light-surface-container': '#ECEDF8',
+        'light-surface-container-high': '#E6E8F2',
+        'light-on-surface': '#191C23',
+        'light-on-surface-variant': '#504537',
+        'light-outline': '#827565',
+        'light-outline-variant': '#D4C4B1',
+        'light-inverse-surface': '#2D3038',
+        'light-inverse-on-surface': '#EFF0FA',
+        'dark-primary': '#FFD9A3',
+        'dark-on-primary': '#442C00',
+        'dark-primary-container': '#F4B858',
+        'dark-on-primary-container': '#281800',
+        'dark-secondary': '#E2C194',
+        'dark-on-secondary': '#412D0B',
+        'dark-secondary-container': '#5C4522',
+        'dark-on-secondary-container': '#FFDDB0',
+        'dark-tertiary': '#C5E2FF',
+        'dark-on-tertiary': '#003351',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-background': '#10131A',
+        'dark-on-background': '#F5F6FA',
+        'dark-surface': '#10131A',
+        'dark-surface-container-lowest': '#0B0E15',
+        'dark-surface-container-low': '#191C23',
+        'dark-surface-container': '#1D2027',
+        'dark-surface-container-high': '#272A31',
+        'dark-on-surface': '#F5F6FA',
+        'dark-on-surface-variant': '#A9ABB4',
+        'dark-outline': '#9D8F7D',
+        'dark-outline-variant': '#2A2E37',
+        'dark-inverse-surface': '#F2ECE4',
+        'dark-inverse-on-surface': '#141619',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Cairo"', 'sans-serif'],
+        'headline': ['"Cairo"', 'sans-serif'],
+        'title': ['"Cairo"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '300ms',
+        'surface-exit': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen w-full max-w-md mx-auto bg-dark-surface flex flex-col justify-between relative overflow-hidden">
+
+    <!-- Hero Header with Mosque Photo & Gradient Scrim -->
+    <header class="relative w-full pb-gutter-lg">
+      <div class="absolute inset-0">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrBEeX9CRyfoxOzdbUDG95zxi1o9y4_2dVd0UBs47Z1bldnXJVni99N6deYPF7h1SakyN3J3TipKh1ok5TvfpcH1iy2XkhO5jnGy_7saLreHOjQ4JfX1INQBhgDUa-MWW27Xn9nJ1y2-A2jdLeHcy9-ZwDvctqu1-X8SDaKmNkh1pL5jNKOqmeAC2yDfoVPX7Xm6EH50sB_-tfcm8W36ZKh2_c15rQxYjILVuuWJolYb7oHdKUyTdoTUaA" alt="مسجد الحسن الثاني عند الغروب" class="w-full h-full object-cover object-center" data-stitch-original-src="3db2591950a0547f===../../uploads/whatsapp-image-2026-12-10-at-9-51-10-pm-8b0f87.jpg">
+        <div class="absolute inset-0 bg-gradient-to-b from-dark-surface/60 via-dark-surface/50 to-dark-surface"></div>
+      </div>
+
+      <div class="relative z-10 flex flex-col items-center px-page-margin pt-gutter-sm gap-gutter-lg">
+        <!-- Android Status Bar -->
+        <div class="w-full flex items-center justify-between text-dark-on-surface py-gutter-xs" dir="ltr">
+          <span class="font-label text-label-sm tabular-nums">9:41</span>
+          <div class="flex items-center gap-gutter-xs">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">signal_cellular_alt</span>
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">wifi</span>
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">battery_full</span>
+          </div>
+        </div>
+
+        <!-- Location Label -->
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs rounded-full bg-transparent text-dark-on-surface px-gutter-sm py-gutter-xs font-label text-label-sm transition-colors duration-state-change ease-state-change hover:bg-dark-surface-container/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary">
+          <span class="material-symbols-outlined text-body-md text-dark-primary-container" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">location_on</span>
+          <span data-design-text-token="label-sm">الدراركة</span>
+        </button>
+
+        <!-- Next Prayer Countdown -->
+        <div class="flex flex-col items-center text-center gap-gutter-xs pt-gutter-sm pb-gutter-sm">
+          <span data-design-text-token="title-lg" class="font-title text-title-lg text-dark-on-surface">المغرب</span>
+          <!-- COMPONENT: typography-display -->
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg text-dark-on-surface tabular-nums drop-shadow-sm">01:09:31</h1>
+          <!-- COMPONENT: typography-label -->
+          <span data-component-id="typography-label" data-component-type="typography" data-component-variant="label" data-design-text-token="label-sm" class="font-label text-label-sm text-dark-on-surface-variant">الوقت المتبقي للأذان</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content: Prayer Times Schedule + Hadith Card -->
+    <main class="flex-1 flex flex-col justify-between gap-gutter-md px-page-margin pb-gutter-sm">
+      <section aria-label="مواقيت الصلاة اليومية">
+        <!-- COMPONENT: list-prayer-schedule -->
+        <ul data-component-id="list-prayer-schedule" data-component-type="list" data-component-variant="single-line" class="flex flex-col divide-y divide-dark-outline-variant/60">
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">الفجر</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">05:53 ص</span>
+          </li>
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">الشروق</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">07:20 ص</span>
+          </li>
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">الظهر</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">12:36 م</span>
+          </li>
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">العصر</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">03:20 م</span>
+          </li>
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md rounded-md bg-dark-inverse-surface text-dark-inverse-on-surface my-gutter-xs" aria-current="true">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-inverse-on-surface">المغرب</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-inverse-on-surface tabular-nums">05:43 م</span>
+          </li>
+          <li class="flex items-center justify-between px-gutter-md py-gutter-md">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">العشاء</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-dark-on-surface-variant tabular-nums">06:59 م</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Hadith of the Day Card -->
+      <section aria-label="حديث اليوم">
+        <!-- COMPONENT: card-filled -->
+        <article data-component-id="card-filled" data-component-type="card" data-component-variant="filled" class="w-full rounded-md bg-dark-surface-container-low border border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+          <header>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-dark-on-surface">حديث اليوم</h3>
+          </header>
+          <div>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant text-pretty leading-relaxed">
+              عن أبي هريرة رضي الله عنه قال، جاء رجل إلى النبي صلى الله عليه وسلم فقال، إني مجهود...
+            </p>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Android Gesture Navigation Bar -->
+    <footer class="w-full py-gutter-sm flex justify-center">
+      <div class="w-28 h-1 rounded-full bg-dark-on-surface-variant/40"></div>
+    </footer>
+
+  </div>
+
+
+</body></html>

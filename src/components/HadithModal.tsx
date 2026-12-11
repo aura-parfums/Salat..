@@ -1,0 +1,92 @@
+import React from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { HadithItem } from '../data/hadiths';
+
+interface HadithModalProps {
+  isOpen: boolean;
+  hadith: HadithItem;
+  currentIndex: number;
+  totalCount: number;
+  onPrev: () => void;
+  onNext: () => void;
+  onClose: () => void;
+}
+
+export const HadithModal: React.FC<HadithModalProps> = ({
+  isOpen,
+  hadith,
+  currentIndex,
+  totalCount,
+  onPrev,
+  onNext,
+  onClose,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="حديث اليوم"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-6 flex flex-col gap-5 max-h-[85vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="w-10 h-1 rounded-full bg-[#D4C4B1] dark:bg-[#2A2E37] mx-auto sm:hidden" />
+
+        <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+              حديث اليوم
+            </h2>
+            <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+              {hadith.narrator} · {hadith.source}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto py-1">
+          <p className="font-body text-[15px] leading-[28px] text-[#191C23] dark:text-[#F5F6FA]">
+            {hadith.fullText}
+          </p>
+        </div>
+
+        <div className="flex items-center justify-between pt-3 border-t border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+          <button
+            type="button"
+            onClick={onPrev}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            <span>السابق</span>
+          </button>
+
+          <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+            {currentIndex + 1} / {totalCount}
+          </span>
+
+          <button
+            type="button"
+            onClick={onNext}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+          >
+            <span>التالي</span>
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

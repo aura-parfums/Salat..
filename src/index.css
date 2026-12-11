@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cairo", sans-serif;
+  --font-headline: "Cairo", sans-serif;
+  --font-title: "Cairo", sans-serif;
+  --font-body: "IBM Plex Sans Arabic", sans-serif;
+  --font-label: "IBM Plex Sans Arabic", sans-serif;
+  --font-quran: "Amiri", "IBM Plex Sans Arabic", serif;
+
+  --color-light-primary: #805600;
+  --color-light-on-primary: #FFFFFF;
+  --color-light-primary-container: #F4B858;
+  --color-light-on-primary-container: #281800;
+  --color-light-surface: #F9F9FF;
+  --color-light-surface-container-low: #F2F3FD;
+  --color-light-surface-container: #ECEDF8;
+  --color-light-surface-container-high: #E6E8F2;
+  --color-light-on-surface: #191C23;
+  --color-light-on-surface-variant: #504537;
+  --color-light-outline-variant: #D4C4B1;
+  --color-light-inverse-surface: #2D3038;
+  --color-light-inverse-on-surface: #EFF0FA;
+
+  --color-dark-primary: #FFD9A3;
+  --color-dark-on-primary: #442C00;
+  --color-dark-primary-container: #F4B858;
+  --color-dark-on-primary-container: #281800;
+  --color-dark-surface: #10131A;
+  --color-dark-surface-container-lowest: #0B0E15;
+  --color-dark-surface-container-low: #191C23;
+  --color-dark-surface-container: #1D2027;
+  --color-dark-surface-container-high: #272A31;
+  --color-dark-on-surface: #F5F6FA;
+  --color-dark-on-surface-variant: #A9ABB4;
+  --color-dark-outline-variant: #2A2E37;
+  --color-dark-inverse-surface: #F2ECE4;
+  --color-dark-inverse-on-surface: #141619;
+}
+
+@layer base {
+  html {
+    font-family: "IBM Plex Sans Arabic", sans-serif;
+  }
+
+  h1, h2, h3, .font-display, .font-headline, .font-title {
+    font-family: "Cairo", sans-serif;
+  }
+}
+
+@keyframes minaret-ripple {
+  0% {
+    transform: translate(-50%, -50%) scale(0.16);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.65;
+  }
+  85% {
+    opacity: 0.14;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.18);
+    opacity: 0;
+  }
+}
+
+.animate-minaret-ripple {
+  animation: minaret-ripple 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-minaret-ripple-delay-1 {
+  animation-delay: 1.05s;
+}
+
+.animate-minaret-ripple-delay-2 {
+  animation-delay: 2.1s;
+}
+
+.animate-minaret-ripple-delay-3 {
+  animation-delay: 3.15s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-minaret-ripple {
+    animation: none;
+    opacity: 0.25;
+  }
+}
+
+.minaret-seamless-mask {
+  -webkit-mask-image: radial-gradient(
+    ellipse 64% 72% at 50% 52%,
+    rgba(0, 0, 0, 1) 42%,
+    rgba(0, 0, 0, 0.72) 60%,
+    rgba(0, 0, 0, 0) 84%
+  );
+  mask-image: radial-gradient(
+    ellipse 64% 72% at 50% 52%,
+    rgba(0, 0, 0, 1) 42%,
+    rgba(0, 0, 0, 0.72) 60%,
+    rgba(0, 0, 0, 0) 84%
+  );
+}
+
+@keyframes reward-card-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-reward-enter {
+  animation: reward-card-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-reward-enter {
+    animation: none;
+  }
+}
+

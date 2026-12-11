@@ -26,10 +26,13 @@ export interface DailyPrayerSchedule {
   remainingSeconds: number;
   countdownFormatted: string;
   qiblaDegrees: number;
+  qiblaExactDegrees: number;
   hijriDateAr: string;
   gregorianDateAr: string;
   localDateKey: string;
   source: 'habous-api' | 'astronomical';
+  lastThirdNightTime: Date;
+  lastThirdNightFormatted: string;
 }
 
 function getCalculationParams(preset: CalculationPreset): CalculationParameters {
@@ -282,16 +285,27 @@ export function calculateDailySchedule(
 
   const localDateKey = `${localParts.year}-${String(localParts.month).padStart(2, '0')}-${String(localParts.day).padStart(2, '0')}`;
 
+  const maghribMs =
+    prayers.find((p) => p.id === 'maghrib')?.time.getTime() ?? todayTimes.maghrib.getTime();
+  const nightDurationMs = Math.max(0, tomorrowFajrDate.getTime() - maghribMs);
+  const lastThirdNightTime = new Date(maghribMs + Math.round((nightDurationMs * 2) / 3));
+  const lastThirdNightFormatted = formatTime12hArabic(lastThirdNightTime, city.timeZone);
+
+  const rawQibla = Qibla(coordinates);
+
   return {
     prayers,
     nextPrayer,
     remainingSeconds,
     countdownFormatted: formatCountdown(remainingSeconds),
-    qiblaDegrees: Math.round(Qibla(coordinates)),
+    qiblaDegrees: Math.round(rawQibla),
+    qiblaExactDegrees: Math.round(rawQibla * 10) / 10,
     hijriDateAr,
     gregorianDateAr,
     localDateKey,
     source,
+    lastThirdNightTime,
+    lastThirdNightFormatted,
   };
 }
 

@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clock, Lock } from 'lucide-react';
 import { getMosqueImageForPrayer, PrayerId } from '../utils/prayerService';
+import { acquireScreenWakeLock, releaseScreenWakeLock } from '../utils/notificationService';
 
 export interface PendingPrayerLock {
   key: string; // e.g. "2026-12-10-maghrib"
@@ -23,6 +24,8 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
   onConfirmCurrentPrayer,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [backBlockedAlert, setBackBlockedAlert] = useState(false);
+  const alertTimerRef = useRef<number | null>(null);
 
   const currentLock = pendingQueue[0];
   const mosqueImage = currentLock
@@ -33,6 +36,68 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
     setImgFailed(false);
   }, [mosqueImage.src]);
 
+  // Trap Back Button (popstate), Escape key, and tab close while locked
+  useEffect(() => {
+    if (!currentLock) return;
+
+    void acquireScreenWakeLock();
+
+    // Push a guard entry into browser history so Back button stays on the lock screen
+    try {
+      window.history.pushState({ prayerLock: true }, '', window.location.href);
+    } catch {
+      // Ignore history restriction
+    }
+
+    const handlePopState = () => {
+      try {
+        window.history.pushState({ prayerLock: true }, '', window.location.href);
+      } catch {
+        // Ignore
+      }
+      if ('vibrate' in navigator) {
+        try {
+          navigator.vibrate([120, 60, 120]);
+        } catch {
+          // Ignore
+        }
+      }
+      setBackBlockedAlert(true);
+      if (alertTimerRef.current) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+      alertTimerRef.current = window.setTimeout(() => {
+        setBackBlockedAlert(false);
+      }, 2800);
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('keydown', handleKeyDown, true);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      if (alertTimerRef.current) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+      void releaseScreenWakeLock();
+    };
+  }, [currentLock?.key]);
+
   if (!currentLock) return null;
 
   const hasOverlap = pendingQueue.length > 1;
@@ -41,7 +106,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 w-full bg-[#10131A] text-[#F5F6FA] flex flex-col justify-between overflow-y-auto select-none"
+      className="fixed inset-0 z-[9999] w-full bg-[#10131A] text-[#F5F6FA] flex flex-col justify-between overflow-y-auto select-none overscroll-none"
       role="alertdialog"
       aria-modal="true"
       aria-label={`تذكير قفل الصلاة — صلاة ${currentLock.prayerNameAr}`}
@@ -54,12 +119,12 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
             alt={mosqueImage.alt}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full object-cover object-center transition-opacity duration-300"
+            className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05] transition-opacity duration-300"
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#10131A]/20 via-transparent to-[#10131A]" />
+        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#10131A] to-transparent" />
       </header>
 
       {/* Reminder Message & Overlap Queue */}
@@ -141,7 +206,15 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
       </main>
 
       {/* Bottom Accountability Confirmation CTA (No exit or skip allowed) */}
-      <footer className="w-full max-w-md mx-auto px-5 pb-8 pt-5 flex flex-col items-center gap-2 relative z-10 shrink-0">
+      <footer className="w-full max-w-md mx-auto px-5 pb-8 pt-5 flex flex-col items-center gap-2.5 relative z-10 shrink-0">
+        {backBlockedAlert && (
+          <div
+            role="status"
+            className="w-full rounded-xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-3.5 py-2 text-xs font-semibold text-[#FFD9A3] text-center"
+          >
+            لا يمكن الخروج أو الرجوع قبل تأكيد أداء الصلاة
+          </div>
+        )}
         {hasOverlap && (
           <span className="text-xs text-[#A9ABB4] text-center">
             أكّد صلاة {currentLock.prayerNameAr} أولاً، ثم تنتقل مباشرة لصلاة{' '}

@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">صلاتك</string>
+    <string name="channel_adhan_name">أذان وتنبيهات الصلاة</string>
+    <string name="channel_adhan_desc">إشعارات الأذان وشاشة التذكير الفورية</string>
+    <string name="channel_service_name">مراقب مواقيت الصلاة</string>
+    <string name="channel_service_desc">تفعيل شاشة الأذان والتذكير في الخلفية</string>
+    <string name="channel_reminders_name">التنبيهات الاستباقية والسنن</string>
+    <string name="channel_reminders_desc">تنبيه قبل الصلاة، الثلث الأخير من الليل، وتذكيرات الجمعة</string>
+    <string name="widget_circular_label">صلاتك — ويدجت دائري</string>
+    <string name="widget_circular_desc">يعرض الصلاة القادمة والوقت المتبقي على الشاشة الرئيسية</string>
+</resources>

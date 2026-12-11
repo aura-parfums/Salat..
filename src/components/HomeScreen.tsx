@@ -7,6 +7,7 @@ import {
   MapPin,
   Moon,
   Sun,
+  X,
 } from 'lucide-react';
 import { CityLocation } from '../data/cities';
 import { HadithItem } from '../data/hadiths';
@@ -15,6 +16,11 @@ import {
   getCurrentMosqueImage,
   PrayerId,
 } from '../utils/prayerService';
+import {
+  getArabicCardinalDirection,
+  useInlineQiblaCompass,
+} from '../utils/qiblaCompass';
+import { PWAAndAlertsCard } from './PWAInstallBanner';
 
 interface HomeScreenProps {
   city: CityLocation;
@@ -68,6 +74,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   const heroImage = getCurrentMosqueImage(schedule, now);
+  const qibla = useInlineQiblaCompass({
+    cityLatitude: city.latitude,
+    cityLongitude: city.longitude,
+  });
 
   useEffect(() => {
     setHeroImgFailed(false);
@@ -93,13 +103,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   alt={heroImage.alt}
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-center transition-opacity duration-500"
+                  className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] transition-opacity duration-500"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
               )}
-              <div className="absolute inset-0 bg-gradient-to-b from-[#10131A]/75 via-[#10131A]/50 to-[#10131A]" />
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(244,184,88,0.12),transparent_68%)] pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#10131A]/30 via-[#10131A]/20 to-[#10131A]/88" />
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(244,184,88,0.10),transparent_68%)] pointer-events-none" />
             </div>
 
             <div className="relative z-10 flex flex-col items-center px-5 pt-5 gap-5">
@@ -130,30 +140,121 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
               {/* Next Prayer Countdown */}
               <div className="flex flex-col items-center text-center gap-1.5 pt-2 pb-2">
-                <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow-sm">
+                <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
                   {schedule.nextPrayer.nameAr}
                 </span>
-                <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums drop-shadow-sm">
+                <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
                   {schedule.countdownFormatted}
                 </h1>
                 <span
                   onClick={handleSecretTap}
-                  className="text-xs font-medium text-[#A9ABB4] select-none"
+                  className="text-xs font-medium text-[#D6D8E0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] select-none"
                 >
                   الوقت المتبقي للأذان
                 </span>
 
-                {/* Unboxed quiet metadata line */}
-                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs text-[#A9ABB4]">
+                {/* Unboxed quiet metadata line + Interactive Inline Qibla Trigger */}
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs text-[#D6D8E0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
                   <span>{schedule.hijriDateAr}</span>
                   <span aria-hidden="true">·</span>
                   <span>{schedule.gregorianDateAr}</span>
                   <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => (qibla.active ? qibla.stopCompass() : void qibla.startCompass())}
+                    aria-pressed={qibla.active}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 border transition-colors tabular-nums ${
+                      qibla.active
+                        ? qibla.isAligned
+                          ? 'bg-emerald-500/25 border-emerald-400/70 text-emerald-100'
+                          : 'bg-[#F4B858]/25 border-[#F4B858]/70 text-[#FFD9A3]'
+                        : 'bg-[#10131A]/55 border-white/20 text-[#F5F6FA] hover:border-[#F4B858]/70'
+                    }`}
+                  >
                     <Compass className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
-                    القبلة {schedule.qiblaDegrees}°
-                  </span>
+                    <span>القبلة {qibla.qiblaDeg.toFixed(1)}°</span>
+                  </button>
                 </div>
+
+                {/* Live Inline Ultra-Accurate Qibla Compass directly inside the Countdown card */}
+                {(qibla.active || qibla.permissionError) && (
+                  <div
+                    role="region"
+                    aria-label="بوصلة القبلة المباشرة"
+                    className={`mt-3 w-full max-w-xs rounded-2xl bg-[#10131A]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center gap-3 text-start transition-colors ${
+                      qibla.isAligned
+                        ? 'border-emerald-400/70 shadow-[0_0_20px_rgba(16,185,129,0.22)]'
+                        : 'border-[#F4B858]/40'
+                    }`}
+                  >
+                    <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
+                      <circle
+                        cx="24"
+                        cy="24"
+                        r="21"
+                        fill="#141822"
+                        stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                        strokeOpacity="0.45"
+                        strokeWidth="1.5"
+                      />
+                      {/* Top alignment marker (top edge of phone) */}
+                      <polygon points="24,2 21,7 27,7" fill={qibla.isAligned ? '#34D399' : '#A9ABB4'} />
+                      {/* Rotating Qibla needle pointing to the Kaaba */}
+                      <g transform={`rotate(${Math.round(qibla.deltaDeg ?? 0)} 24 24)`}>
+                        <line
+                          x1="24"
+                          y1="28"
+                          x2="24"
+                          y2="12"
+                          stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        />
+                        <polygon
+                          points="24,7 19.5,15 28.5,15"
+                          fill={qibla.isAligned ? '#34D399' : '#FFD9A3'}
+                        />
+                        <circle cx="24" cy="24" r="3" fill={qibla.isAligned ? '#34D399' : '#F4B858'} />
+                      </g>
+                    </svg>
+
+                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                      <span
+                        className={`text-xs font-bold leading-snug ${
+                          qibla.isAligned ? 'text-emerald-300' : 'text-[#F5F6FA]'
+                        }`}
+                      >
+                        {qibla.permissionError
+                          ? qibla.permissionError
+                          : qibla.noSensorDetected
+                          ? `باتجاه ${getArabicCardinalDirection(qibla.qiblaDeg)} (${qibla.qiblaDeg.toFixed(1)}°)`
+                          : qibla.deltaDeg === null
+                          ? 'جارٍ معايرة مستشعر الاتجاه...'
+                          : qibla.isAligned
+                          ? 'أنت باتجاه القبلة تماماً ✓'
+                          : qibla.deltaDeg > 0
+                          ? `أدر الهاتف يميناً ${Math.abs(Math.round(qibla.deltaDeg))}°`
+                          : `أدر الهاتف يساراً ${Math.abs(Math.round(qibla.deltaDeg))}°`}
+                      </span>
+                      <span className="text-[11px] text-[#A9ABB4] tabular-nums">
+                        {qibla.noSensorDetected
+                          ? 'البوصلة الحية تعمل على الهاتف مباشرة'
+                          : qibla.sensorAccuracy === 'low'
+                          ? 'حرّك الهاتف بشكل رقم 8 لمعايرة عالية الدقة'
+                          : `زاوية الكعبة ${qibla.qiblaDeg.toFixed(1)}°${qibla.usingGps ? ' · GPS دقيق' : ''}`}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={qibla.stopCompass}
+                      aria-label="إغلاق البوصلة"
+                      className="inline-flex items-center justify-center rounded-full w-8 h-8 text-[#A9ABB4] hover:text-[#F5F6FA] hover:bg-white/10 shrink-0"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -304,6 +405,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Hadith of the Day (Mobile placement matching Stitch Screen 1) */}
           <section aria-label="حديث اليوم" className="lg:hidden">
             <HadithCard hadith={currentHadith} onOpenHadith={onOpenHadith} />
+          </section>
+
+          {/* Adhan Notifications & Offline App Install */}
+          <section aria-label="الإشعارات وتثبيت التطبيق">
+            <PWAAndAlertsCard cityNameAr={city.nameAr} />
           </section>
         </div>
       </div>

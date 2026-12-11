@@ -1,3 +1,12 @@
+import {
+  countOfflineMushafPages,
+  getOfflineCachedPageNumbers,
+  getOfflineMushafPage,
+  getOfflineSurahList,
+  saveOfflineMushafPage,
+  saveOfflineSurahList,
+} from './quranOfflineDb';
+
 export interface QuranSurahMeta {
   number: number;
   name: string;
@@ -152,16 +161,32 @@ const inflightPages = new Map<number, Promise<QuranPageData>>();
 
 export async function fetchSurahList(): Promise<QuranSurahMeta[]> {
   if (cachedSurahList) return cachedSurahList;
-  const res = await fetch('/api/v1/quran/surahs');
-  if (!res.ok) {
-    throw new Error('تعذر تحميل فهرس السور');
+
+  const offlineList = await getOfflineSurahList();
+  if (offlineList && offlineList.length === 114) {
+    cachedSurahList = offlineList;
+    return offlineList;
   }
-  const payload = (await res.json()) as { data?: QuranSurahMeta[] };
-  if (!Array.isArray(payload.data)) {
-    throw new Error('صيغة غير متوقعة لفهرس السور');
+
+  try {
+    const res = await fetch('/api/v1/quran/surahs');
+    if (!res.ok) {
+      throw new Error('تعذر تحميل فهرس السور');
+    }
+    const payload = (await res.json()) as { data?: QuranSurahMeta[] };
+    if (!Array.isArray(payload.data)) {
+      throw new Error('صيغة غير متوقعة لفهرس السور');
+    }
+    cachedSurahList = payload.data;
+    void saveOfflineSurahList(payload.data);
+    return payload.data;
+  } catch (err) {
+    if (offlineList && offlineList.length > 0) {
+      cachedSurahList = offlineList;
+      return offlineList;
+    }
+    throw err instanceof Error ? err : new Error('تعذر تحميل فهرس السور');
   }
-  cachedSurahList = payload.data;
-  return payload.data;
 }
 
 export async function fetchSurahDetail(surahNumber: number): Promise<QuranSurahDetail> {
@@ -184,6 +209,12 @@ export async function fetchMushafPage(pageNumber: number): Promise<QuranPageData
   if (existing) return existing;
 
   const promise = (async () => {
+    const offlinePage = await getOfflineMushafPage(pageNumber);
+    if (offlinePage) {
+      pageCache.set(pageNumber, offlinePage);
+      return offlinePage;
+    }
+
     const res = await fetch(`/api/v1/quran/page/${pageNumber}`);
     if (!res.ok) {
       throw new Error('تعذر تحميل صفحة المصحف');
@@ -193,6 +224,7 @@ export async function fetchMushafPage(pageNumber: number): Promise<QuranPageData
       throw new Error('صيغة غير متوقعة لصفحة المصحف');
     }
     pageCache.set(pageNumber, payload.data);
+    void saveOfflineMushafPage(payload.data);
     return payload.data;
   })();
 
@@ -210,6 +242,47 @@ export function prefetchMushafPage(pageNumber: number): void {
   void fetchMushafPage(pageNumber).catch(() => {
     // Silent background prefetch
   });
+}
+
+export async function getOfflineQuranPageCount(): Promise<number> {
+  return countOfflineMushafPages();
+}
+
+export async function downloadFullQuranOffline(
+  onProgress: (downloaded: number, total: number) => void,
+  signal?: AbortSignal
+): Promise<number> {
+  await fetchSurahList();
+  const cachedSet = await getOfflineCachedPageNumbers();
+  const missingPages: number[] = [];
+  for (let p = 1; p <= 604; p++) {
+    if (!cachedSet.has(p)) {
+      missingPages.push(p);
+    }
+  }
+
+  let completed = cachedSet.size;
+  onProgress(completed, 604);
+
+  const CONCURRENCY = 6;
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < missingPages.length) {
+      if (signal?.aborted) return;
+      const pageNum = missingPages[cursor++];
+      try {
+        await fetchMushafPage(pageNum);
+        completed++;
+        onProgress(completed, 604);
+      } catch {
+        // Continue trying remaining pages
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  return countOfflineMushafPages();
 }
 
 /**

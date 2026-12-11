@@ -41,6 +41,9 @@ export interface ApiPrayerTimesResponse {
   };
 }
 
+const STORAGE_CITIES_CACHE_KEY = 'prayer_app_api_cities_v1';
+const STORAGE_TIMINGS_PREFIX = 'prayer_app_api_timings_v1_';
+
 export async function fetchApiHealth(): Promise<boolean> {
   try {
     const res = await fetch('/api/v1/health');
@@ -53,18 +56,64 @@ export async function fetchApiHealth(): Promise<boolean> {
 }
 
 export async function fetchAvailableMoroccanCities(): Promise<ApiCityRecord[]> {
-  const res = await fetch('/api/v1/available-cities');
-  if (!res.ok) {
-    throw new Error('تعذر تحميل قائمة المدن');
+  try {
+    const res = await fetch('/api/v1/available-cities');
+    if (res.ok) {
+      const json = (await res.json()) as { cities?: ApiCityRecord[] };
+      const list = Array.isArray(json.cities) ? json.cities : [];
+      if (list.length > 0) {
+        try {
+          localStorage.setItem(STORAGE_CITIES_CACHE_KEY, JSON.stringify(list));
+        } catch {
+          // Ignore storage quota error
+        }
+        return list;
+      }
+    }
+  } catch {
+    // Fallback to offline cache
   }
-  const json = (await res.json()) as { cities?: ApiCityRecord[] };
-  return Array.isArray(json.cities) ? json.cities : [];
+
+  try {
+    const raw = localStorage.getItem(STORAGE_CITIES_CACHE_KEY);
+    if (raw) {
+      const cached = JSON.parse(raw) as ApiCityRecord[];
+      if (Array.isArray(cached)) return cached;
+    }
+  } catch {
+    // Ignore parse error
+  }
+
+  throw new Error('تعذر تحميل قائمة المدن');
 }
 
 export async function fetchPrayerTimesByCityId(cityId: number): Promise<ApiPrayerTimesResponse> {
-  const res = await fetch(`/api/v1/prayer-times?cityId=${encodeURIComponent(cityId)}`);
-  if (!res.ok) {
-    throw new Error('تعذر تحميل مواقيت الصلاة');
+  const cacheKey = `${STORAGE_TIMINGS_PREFIX}${cityId}`;
+  try {
+    const res = await fetch(`/api/v1/prayer-times?cityId=${encodeURIComponent(cityId)}`);
+    if (res.ok) {
+      const data = (await res.json()) as ApiPrayerTimesResponse;
+      if (data?.data?.timings?.length) {
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(data));
+        } catch {
+          // Ignore storage quota error
+        }
+      }
+      return data;
+    }
+  } catch {
+    // Offline fallback below
   }
-  return (await res.json()) as ApiPrayerTimesResponse;
+
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      return JSON.parse(raw) as ApiPrayerTimesResponse;
+    }
+  } catch {
+    // Ignore parse error
+  }
+
+  throw new Error('تعذر تحميل مواقيت الصلاة');
 }

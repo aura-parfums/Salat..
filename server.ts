@@ -234,6 +234,42 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // 8. Adhan Muezzin Voices Proxy (same-origin for WebAudio visualizer & offline caching)
+  const ADHAN_AUDIO_SOURCES: Record<string, string> = {
+    makkah: 'https://cdn.aladhan.com/audio/adhans/a1.mp3',
+    madinah: 'https://cdn.aladhan.com/audio/adhans/a2.mp3',
+    afasy: 'https://cdn.aladhan.com/audio/adhans/a4.mp3',
+  };
+
+  app.get('/api/v1/adhan-audio/:voiceId', async (req: Request, res: Response) => {
+    const voiceId = String(req.params.voiceId || '').trim();
+    const targetUrl = ADHAN_AUDIO_SOURCES[voiceId];
+    if (!targetUrl) {
+      res.status(404).json({ error: 'Unknown Adhan voice' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const upstream = await fetch(targetUrl, { signal: controller.signal });
+      if (!upstream.ok) {
+        res.status(502).json({ error: 'Failed to load Adhan audio' });
+        return;
+      }
+      const arrayBuf = await upstream.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(buffer.length));
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      res.status(200).send(buffer);
+    } catch {
+      res.status(502).json({ error: 'Adhan audio upstream unreachable' });
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+
   // Mount Vite in dev, or serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

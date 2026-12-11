@@ -14,6 +14,18 @@ import { DevPreviewModal } from './components/DevPreviewModal';
 import { PrayerRewardModal, RewardState } from './components/PrayerRewardModal';
 import { AppTab, BottomNav } from './components/BottomNav';
 import { QuranScreen } from './components/QuranScreen';
+import { SplashScreen } from './components/SplashScreen';
+import { OfflineIndicator } from './components/PWAInstallBanner';
+import { SettingsScreen } from './components/SettingsScreen';
+import {
+  showAdhanNotification,
+  showReminderNotification,
+} from './utils/notificationService';
+import {
+  loadSalatSettings,
+  SalatSettings,
+  saveSalatSettings,
+} from './utils/salatSettings';
 
 const STORAGE_CITY_KEY = 'prayer_app_city_v1';
 const STORAGE_THEME_KEY = 'prayer_app_theme_v1';
@@ -149,15 +161,25 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [hadithModalOpen, setHadithModalOpen] = useState(false);
+  const [settings, setSettings] = useState<SalatSettings>(loadSalatSettings);
   const [devPreviewOpen, setDevPreviewOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('test') === '1';
   });
   const [hadithIndex, setHadithIndex] = useState(0);
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
+  const [showSplash, setShowSplash] = useState<boolean>(true);
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
     loadSavedLogs
   );
+
+  const handleUpdateSettings = useCallback((next: SalatSettings) => {
+    setSettings(next);
+    saveSalatSettings(next);
+    const nativeBridge = (window as { SalatNative?: { syncSettings?: (s: string) => void } })
+      .SalatNative;
+    nativeBridge?.syncSettings?.(JSON.stringify(next));
+  }, []);
 
   // Secret keyboard shortcut Ctrl+Shift+T (or Cmd+Shift+T) to open private developer test panel
   useEffect(() => {
@@ -279,6 +301,7 @@ export default function App() {
     (prayer: PrayerEntry) => {
       if (!prayer.isObligatory) return;
       quranAudio.stop();
+      setShowSplash(false);
       const lockItem: PendingPrayerLock = {
         key: `${schedule.localDateKey}-${prayer.id}`,
         dateKey: schedule.localDateKey,
@@ -289,14 +312,56 @@ export default function App() {
       };
       enqueueLock(lockItem);
       setActiveAdhanPrayer(lockItem);
+      void showAdhanNotification({
+        prayerId: prayer.id,
+        prayerNameAr: prayer.nameAr,
+        cityNameAr: city.nameAr,
+        time24h: prayer.formatted24h,
+      });
     },
-    [enqueueLock, schedule.localDateKey]
+    [enqueueLock, schedule.localDateKey, city.nameAr]
   );
 
-  // Silent Background Watcher: detects whenever any obligatory prayer time crosses between ticks
-  // (including if the tab/device slept in the background across one or multiple prayers)
+  // Schedule an exact timeout for the next prayer so background tabs trigger immediately at Adhan time
+  useEffect(() => {
+    const msUntilNext = schedule.nextPrayer.time.getTime() - Date.now();
+    if (msUntilNext <= 0 || msUntilNext > 24 * 60 * 60 * 1000) return;
+
+    const timerId = window.setTimeout(() => {
+      setNow(new Date());
+    }, msUntilNext + 50);
+
+    return () => window.clearTimeout(timerId);
+  }, [schedule.nextPrayer.id, schedule.nextPrayer.time]);
+
+  // Listen to Service Worker notification clicks/actions
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      const payload = event.data as {
+        type?: string;
+        action?: string;
+        prayer?: { prayerId?: PrayerId; prayerNameAr?: string };
+      };
+      if (payload?.type !== 'ADHAN_NOTIFICATION_ACTION') return;
+      setShowSplash(false);
+      if (payload.action === 'confirm' && payload.prayer?.prayerId) {
+        const pid = payload.prayer.prayerId;
+        setActiveAdhanPrayer(null);
+        setPendingLocks((prev) => prev.filter((item) => item.prayerId !== pid));
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, []);
+
+  // Silent Background Watcher: detects whenever any obligatory prayer time or Sunnah alert crosses between ticks
   const lastCheckedMsRef = useRef<number>(Date.now());
   const triggeredKeysRef = useRef<Set<string>>(new Set());
+  const triggeredAlertsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const prevMs = lastCheckedMsRef.current;
@@ -305,6 +370,85 @@ export default function App() {
 
     if (currMs <= prevMs) return;
 
+    // 1. Pre-Adhan Alerts (#3)
+    if (settings.preAdhanMinutes > 0) {
+      const leadMs = settings.preAdhanMinutes * 60 * 1000;
+      for (const prayer of schedule.prayers) {
+        if (!prayer.isObligatory) continue;
+        const alertAtMs = prayer.time.getTime() - leadMs;
+        if (alertAtMs > prevMs && alertAtMs <= currMs) {
+          const alertKey = `pre-${schedule.localDateKey}-${prayer.id}-${settings.preAdhanMinutes}`;
+          if (!triggeredAlertsRef.current.has(alertKey)) {
+            triggeredAlertsRef.current.add(alertKey);
+            void showReminderNotification({
+              tag: alertKey,
+              title: `اقترب موعد صلاة ${prayer.nameAr}`,
+              body: `متبقي ${settings.preAdhanMinutes} دقيقة · استعد للوضوء والصلاة (${city.nameAr})`,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Last Third of Night Alert (#3)
+    if (settings.lastThirdNightEnabled) {
+      const lastThirdMs = schedule.lastThirdNightTime.getTime();
+      if (lastThirdMs > prevMs && lastThirdMs <= currMs) {
+        const alertKey = `last-third-${schedule.localDateKey}`;
+        if (!triggeredAlertsRef.current.has(alertKey)) {
+          triggeredAlertsRef.current.add(alertKey);
+          void showReminderNotification({
+            tag: alertKey,
+            title: 'دخل الثلث الأخير من الليل',
+            body: `وقت مبارك للدعاء والوتر والاستغفار (${schedule.lastThirdNightFormatted})`,
+          });
+        }
+      }
+    }
+
+    // 3. Friday Reminders (#3): Surat Al-Kahf & Hour of Response
+    if (settings.fridayRemindersEnabled) {
+      const weekday = new Intl.DateTimeFormat('en-US', {
+        weekday: 'short',
+        timeZone: city.timeZone,
+      }).format(now);
+      if (weekday === 'Fri') {
+        const dhuhr = schedule.prayers.find((p) => p.id === 'dhuhr');
+        const maghrib = schedule.prayers.find((p) => p.id === 'maghrib');
+
+        if (dhuhr) {
+          const kahfAtMs = dhuhr.time.getTime() - 2 * 60 * 60 * 1000;
+          if (kahfAtMs > prevMs && kahfAtMs <= currMs) {
+            const alertKey = `friday-kahf-${schedule.localDateKey}`;
+            if (!triggeredAlertsRef.current.has(alertKey)) {
+              triggeredAlertsRef.current.add(alertKey);
+              void showReminderNotification({
+                tag: alertKey,
+                title: 'جمعة مباركة · تذكير سورة الكهف',
+                body: 'لا تنس قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ',
+              });
+            }
+          }
+        }
+
+        if (maghrib) {
+          const duaAtMs = maghrib.time.getTime() - 45 * 60 * 1000;
+          if (duaAtMs > prevMs && duaAtMs <= currMs) {
+            const alertKey = `friday-dua-${schedule.localDateKey}`;
+            if (!triggeredAlertsRef.current.has(alertKey)) {
+              triggeredAlertsRef.current.add(alertKey);
+              void showReminderNotification({
+                tag: alertKey,
+                title: 'ساعة الاستجابة يوم الجمعة',
+                body: 'أوشكت الشمس على الغروب · اغتنم هذه الساعة بالدعاء',
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // 4. Obligatory Prayer Arrival
     const crossedPrayers = schedule.prayers.filter((p) => {
       if (!p.isObligatory) return false;
       const tMs = p.time.getTime();
@@ -334,7 +478,7 @@ export default function App() {
     if (latestPrayer) {
       triggerPrayerArrival(latestPrayer);
     }
-  }, [now, schedule, completedByDate, enqueueLock, triggerPrayerArrival]);
+  }, [now, schedule, completedByDate, settings, city.nameAr, city.timeZone, enqueueLock, triggerPrayerArrival]);
 
   const handleSelectCity = (nextCity: CityLocation) => {
     setCity(nextCity);
@@ -416,13 +560,19 @@ export default function App() {
     setActiveAdhanPrayer(null);
   }, []);
 
-  // Focus Interrupt 1: Adhan Screen (plays Azan.mp3, then moves directly to Reminder Lock Screen)
+  // Focus Interrupt 1: Adhan Screen (plays chosen/custom Muezzin voice with optional fade-in, then moves directly to Reminder Lock Screen)
   if (activeAdhanPrayer) {
+    const shouldFadeIn =
+      settings.fadeInMode === 'all' ||
+      (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
+
     return (
       <AdhanScreen
         prayerKey={`${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`}
         city={city}
         prayerNameAr={activeAdhanPrayer.prayerNameAr}
+        voiceId={settings.adhanVoiceId}
+        fadeInSeconds={shouldFadeIn ? 10 : 0}
         onFinishOrDismiss={handleAdhanFinish}
       />
     );
@@ -442,6 +592,8 @@ export default function App() {
   // Clean Home Screen (Focus Lock runs silently in the background)
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      <OfflineIndicator />
       {/* Desktop Top Bar (3-zone contract: Brand — Nav Links — Primary Action) */}
       <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/90 dark:bg-[#10131A]/90 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -450,7 +602,7 @@ export default function App() {
             onClick={() => setActiveTab('home')}
             className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap shrink-0"
           >
-            مواقيت الصلاة
+            صلاتك
           </button>
 
           <nav aria-label="التنقل العلوي" className="flex items-center gap-6 text-sm font-medium">
@@ -489,6 +641,17 @@ export default function App() {
               className="py-2 text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors whitespace-nowrap shrink-0"
             >
               حديث اليوم
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`py-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'settings'
+                  ? 'text-[#191C23] dark:text-[#F5F6FA] border-b-2 border-[#F4B858]'
+                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+              }`}
+            >
+              الإعدادات
             </button>
           </nav>
 
@@ -532,12 +695,22 @@ export default function App() {
             }}
             onSecretTrigger={() => setDevPreviewOpen(true)}
           />
-        ) : (
+        ) : activeTab === 'quran' ? (
           <QuranScreen />
+        ) : (
+          <SettingsScreen
+            settings={settings}
+            cityNameAr={city.nameAr}
+            theme={theme}
+            lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
+            onUpdateSettings={handleUpdateSettings}
+            onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+            onOpenCityPicker={() => setCityModalOpen(true)}
+          />
         )}
       </main>
 
-      {/* Floating Oval Bottom Navigation Dock (Home & Quran only; never shown on Focus Lock screens) */}
+      {/* Floating Oval Bottom Navigation Dock (Home, Quran & Settings; never shown on Focus Lock screens) */}
       <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
       {/* City Selector & Hadith Reader Modals */}

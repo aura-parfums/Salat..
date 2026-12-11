@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { CityLocation } from '../data/cities';
 import { adhanAudio } from '../utils/adhanAudio';
+import {
+  acquireScreenWakeLock,
+  clearAdhanMediaSession,
+  releaseScreenWakeLock,
+  setAdhanMediaSession,
+} from '../utils/notificationService';
+import { AdhanVoiceId, resolveAdhanVoiceUrl } from '../utils/salatSettings';
 import { MinaretWavesCanvas } from './MinaretWavesCanvas';
 
 export const MINARET_ARTWORK_IMAGE = '/src/assets/images/minaret_clean_1796944876471.jpg';
@@ -10,6 +17,8 @@ interface AdhanScreenProps {
   prayerKey: string;
   city: CityLocation;
   prayerNameAr: string;
+  voiceId?: AdhanVoiceId;
+  fadeInSeconds?: number;
   onFinishOrDismiss: () => void;
 }
 
@@ -17,6 +26,8 @@ export const AdhanScreen: React.FC<AdhanScreenProps> = ({
   prayerKey,
   city,
   prayerNameAr,
+  voiceId = 'default',
+  fadeInSeconds = 0,
   onFinishOrDismiss,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -25,36 +36,52 @@ export const AdhanScreen: React.FC<AdhanScreenProps> = ({
   const onFinishRef = useRef(onFinishOrDismiss);
   onFinishRef.current = onFinishOrDismiss;
 
-  // Trigger audio playback ONCE per Adhan event (never re-trigger on 1-second timer re-renders)
+  // Trigger audio playback, screen wake lock & MediaSession metadata ONCE per Adhan event
   useEffect(() => {
     let mounted = true;
 
-    void adhanAudio
-      .playAzan({
-        onEnded: () => {
-          if (!mounted) return;
-          onFinishRef.current();
-        },
-        onAutoplayBlocked: () => {
-          if (!mounted) return;
-          setAutoplayBlocked(true);
-        },
-      })
-      .then((started) => {
-        if (mounted && started) {
-          setAutoplayBlocked(false);
-        }
-      });
+    void acquireScreenWakeLock();
+    setAdhanMediaSession(prayerNameAr, city.nameAr, () => {
+      adhanAudio.stop();
+      onFinishRef.current();
+    });
+
+    void resolveAdhanVoiceUrl(voiceId).then((resolvedUrl) => {
+      if (!mounted) return;
+      return adhanAudio
+        .playAzan({
+          src: resolvedUrl,
+          fadeInSeconds,
+          onEnded: () => {
+            if (!mounted) return;
+            onFinishRef.current();
+          },
+          onAutoplayBlocked: () => {
+            if (!mounted) return;
+            setAutoplayBlocked(true);
+          },
+        })
+        .then((started) => {
+          if (mounted && started) {
+            setAutoplayBlocked(false);
+          }
+        });
+    });
 
     return () => {
       mounted = false;
       adhanAudio.stop();
+      clearAdhanMediaSession();
+      void releaseScreenWakeLock();
     };
-  }, [prayerKey]);
+  }, [prayerKey, prayerNameAr, city.nameAr, voiceId, fadeInSeconds]);
 
   const handleScreenTapToResumeIfBlocked = async () => {
     if (!autoplayBlocked) return;
+    const resolvedUrl = await resolveAdhanVoiceUrl(voiceId);
     const started = await adhanAudio.playAzan({
+      src: resolvedUrl,
+      fadeInSeconds,
       onEnded: () => onFinishRef.current(),
       onAutoplayBlocked: () => setAutoplayBlocked(true),
     });
@@ -70,7 +97,7 @@ export const AdhanScreen: React.FC<AdhanScreenProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 w-full bg-[#090E15] text-[#F5F6FA] flex flex-col justify-between overflow-hidden select-none"
+      className="fixed inset-0 z-[9999] w-full bg-[#090E15] text-[#F5F6FA] flex flex-col justify-between overflow-hidden select-none overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-label={`أذان صلاة ${prayerNameAr}`}

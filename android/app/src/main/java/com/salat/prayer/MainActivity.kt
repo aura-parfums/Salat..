@@ -1,0 +1,632 @@
+package com.salat.prayer
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.Base64
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.webkit.WebViewAssetLoader
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+class MainActivity : AppCompatActivity(), SensorEventListener {
+
+    private lateinit var webView: WebView
+    private lateinit var assetLoader: WebViewAssetLoader
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
+    private var pendingGeolocationOrigin: String? = null
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private var sensorManager: SensorManager? = null
+    private var rotationSensor: Sensor? = null
+    private var compassActive = false
+    private var compassDeclination = 0f
+    private var lastCompassDispatchMs = 0L
+    private var currentSensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = filePathCallback
+        filePathCallback = null
+        if (callback == null) return@registerForActivityResult
+        val results = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+        callback.onReceiveValue(results)
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        pendingGeolocationCallback?.let { cb ->
+            val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                results[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            cb.invoke(pendingGeolocationOrigin, granted, false)
+            pendingGeolocationCallback = null
+            pendingGeolocationOrigin = null
+        }
+        promptOverlayPermissionIfNeeded()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+
+        webView = WebView(this)
+        setContentView(webView)
+
+        assetLoader = WebViewAssetLoader.Builder()
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        with(webView.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            allowContentAccess = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+
+        webView.addJavascriptInterface(SalatJsBridge(this), "SalatNative")
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.filePathCallback?.onReceiveValue(null)
+                this@MainActivity.filePathCallback = filePathCallback
+                return try {
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "audio/*"
+                    }
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "اختر صوت المؤذن"))
+                    true
+                } catch (_: Exception) {
+                    this@MainActivity.filePathCallback = null
+                    false
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String,
+                callback: GeolocationPermissions.Callback
+            ) {
+                val hasFine = ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasFine) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    pendingGeolocationCallback = callback
+                    pendingGeolocationOrigin = origin
+                    permissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val url = request.url
+                val path = url.path ?: ""
+
+                // 1. Proxy Quran & Salah API requests natively + cache locally for offline use
+                if (url.host == "appassets.androidplatform.net" && path.startsWith("/api/v1/")) {
+                    return handleApiRequest(url.toString(), path, url.query)
+                }
+
+                // 2. Serve bundled Vite dist/ assets offline via WebViewAssetLoader
+                if (url.host == "appassets.androidplatform.net") {
+                    val assetPath = if (path == "/" || path.isEmpty()) "/www/index.html" else "/www$path"
+                    val mappedUri = url.buildUpon().path(assetPath).build()
+                    val response = assetLoader.shouldInterceptRequest(mappedUri)
+                    if (response != null) return response
+                    // SPA fallback to /www/index.html
+                    return assetLoader.shouldInterceptRequest(
+                        url.buildUpon().path("/www/index.html").build()
+                    )
+                }
+
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                injectNativeSyncBridge(view)
+            }
+        }
+
+        webView.loadUrl("https://appassets.androidplatform.net/index.html")
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    moveTaskToBack(true)
+                }
+            }
+        })
+
+        requestInitialPermissions()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            injectNativeSyncBridge(webView)
+        }
+        if (compassActive) {
+            registerCompassSensor()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        unregisterCompassSensor()
+    }
+
+    private fun startNativeCompass(lat: Double, lng: Double) {
+        if (sensorManager == null) {
+            sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        }
+        compassDeclination = try {
+            GeomagneticField(
+                lat.toFloat(),
+                lng.toFloat(),
+                50f,
+                System.currentTimeMillis()
+            ).declination
+        } catch (_: Exception) {
+            0f
+        }
+        compassActive = true
+        runOnUiThread { registerCompassSensor() }
+    }
+
+    private fun stopNativeCompass() {
+        compassActive = false
+        runOnUiThread { unregisterCompassSensor() }
+    }
+
+    private fun registerCompassSensor() {
+        val sensor = rotationSensor ?: return
+        sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    private fun unregisterCompassSensor() {
+        sensorManager?.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (!compassActive || event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastCompassDispatchMs < 50L) return
+        lastCompassDispatchMs = nowMs
+
+        val rotationMatrix = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+        val orientation = FloatArray(3)
+        SensorManager.getOrientation(rotationMatrix, orientation)
+
+        val magneticAzimuthDeg = Math.toDegrees(orientation[0].toDouble()).toFloat()
+        val trueHeading = ((magneticAzimuthDeg + compassDeclination) % 360f + 360f) % 360f
+
+        if (::webView.isInitialized) {
+            val acc = currentSensorAccuracy
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__onSalatCompassHeading && window.__onSalatCompassHeading($trueHeading, $acc);",
+                    null
+                )
+            }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        if (sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+            currentSensorAccuracy = accuracy
+        }
+    }
+
+    private fun resolveAdhanVoiceUpstream(voiceId: String): String? {
+        return when (voiceId) {
+            "makkah" -> "https://cdn.aladhan.com/audio/adhans/a1.mp3"
+            "madinah" -> "https://cdn.aladhan.com/audio/adhans/a2.mp3"
+            "afasy" -> "https://cdn.aladhan.com/audio/adhans/a4.mp3"
+            else -> null
+        }
+    }
+
+    private fun handleAdhanAudioRequest(voiceId: String): WebResourceResponse {
+        val cleanId = voiceId.trim('/').lowercase()
+        val upstreamUrl = resolveAdhanVoiceUpstream(cleanId)
+            ?: return WebResourceResponse(
+                "application/json",
+                "UTF-8",
+                404,
+                "Not Found",
+                mapOf("Content-Type" to "application/json"),
+                ByteArrayInputStream("{\"error\":\"Unknown voice\"}".toByteArray())
+            )
+
+        val voiceDir = File(cacheDir, "adhan_voices").apply { mkdirs() }
+        val voiceFile = File(voiceDir, "$cleanId.mp3")
+
+        if (voiceFile.exists() && voiceFile.length() > 1024L) {
+            return WebResourceResponse(
+                "audio/mpeg",
+                null,
+                200,
+                "OK",
+                mapOf("Content-Type" to "audio/mpeg", "Cache-Control" to "public, max-age=604800"),
+                ByteArrayInputStream(voiceFile.readBytes())
+            )
+        }
+
+        try {
+            val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 20000
+            }
+            if (conn.responseCode in 200..299) {
+                val bytes = conn.inputStream.readBytes()
+                if (bytes.size > 1024) {
+                    voiceFile.writeBytes(bytes)
+                }
+                return WebResourceResponse(
+                    "audio/mpeg",
+                    null,
+                    200,
+                    "OK",
+                    mapOf("Content-Type" to "audio/mpeg", "Cache-Control" to "public, max-age=604800"),
+                    ByteArrayInputStream(bytes)
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        return WebResourceResponse(
+            "application/json",
+            "UTF-8",
+            503,
+            "Offline",
+            mapOf("Content-Type" to "application/json"),
+            ByteArrayInputStream("{\"error\":\"Voice unavailable offline\"}".toByteArray())
+        )
+    }
+
+    private fun prefetchAdhanVoiceInBackground(voiceId: String) {
+        val cleanId = voiceId.trim().lowercase()
+        val upstreamUrl = resolveAdhanVoiceUpstream(cleanId) ?: return
+        val voiceDir = File(cacheDir, "adhan_voices").apply { mkdirs() }
+        val voiceFile = File(voiceDir, "$cleanId.mp3")
+        if (voiceFile.exists() && voiceFile.length() > 1024L) return
+
+        Thread {
+            try {
+                val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 20000
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.readBytes()
+                    if (bytes.size > 1024) {
+                        voiceFile.writeBytes(bytes)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }.start()
+    }
+
+    private fun handleApiRequest(fullUrl: String, path: String, query: String?): WebResourceResponse {
+        if (path.startsWith("/api/v1/adhan-audio/")) {
+            val voiceId = path.removePrefix("/api/v1/adhan-audio/")
+            return handleAdhanAudioRequest(voiceId)
+        }
+
+        val upstreamUrl = when {
+            path == "/api/v1/quran/surahs" -> "https://api.alquran.cloud/v1/surah"
+            path.startsWith("/api/v1/quran/surah/") -> {
+                val num = path.removePrefix("/api/v1/quran/surah/").trim('/')
+                "https://api.alquran.cloud/v1/surah/$num/quran-uthmani"
+            }
+            path.startsWith("/api/v1/quran/page/") -> {
+                val page = path.removePrefix("/api/v1/quran/page/").trim('/')
+                "https://api.alquran.cloud/v1/page/$page/quran-uthmani"
+            }
+            path == "/api/v1/available-cities" -> "https://api-salah.vercel.app/api/v1/available-cities"
+            path == "/api/v1/prayer-times" -> {
+                val q = if (query.isNullOrBlank()) "" else "?$query"
+                "https://api-salah.vercel.app/api/v1/prayer-times$q"
+            }
+            path == "/api/v1/health" -> "https://api-salah.vercel.app/api/v1/health"
+            else -> null
+        }
+
+        if (upstreamUrl == null) {
+            return WebResourceResponse(
+                "application/json",
+                "UTF-8",
+                404,
+                "Not Found",
+                mapOf("Content-Type" to "application/json"),
+                ByteArrayInputStream("{\"error\":\"Not found\"}".toByteArray())
+            )
+        }
+
+        val cacheDir = File(cacheDir, "api_cache").apply { mkdirs() }
+        val cacheFile = File(cacheDir, "${upstreamUrl.hashCode()}.json")
+
+        try {
+            val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 10000
+                setRequestProperty("Accept", "application/json")
+            }
+            if (conn.responseCode in 200..299) {
+                val bytes = conn.inputStream.readBytes()
+                cacheFile.writeBytes(bytes)
+                return WebResourceResponse(
+                    "application/json",
+                    "UTF-8",
+                    200,
+                    "OK",
+                    mapOf("Content-Type" to "application/json; charset=utf-8"),
+                    ByteArrayInputStream(bytes)
+                )
+            }
+        } catch (_: Exception) {
+        }
+
+        if (cacheFile.exists()) {
+            val cachedBytes = cacheFile.readBytes()
+            return WebResourceResponse(
+                "application/json",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Content-Type" to "application/json; charset=utf-8"),
+                ByteArrayInputStream(cachedBytes)
+            )
+        }
+
+        return WebResourceResponse(
+            "application/json",
+            "UTF-8",
+            503,
+            "Offline",
+            mapOf("Content-Type" to "application/json"),
+            ByteArrayInputStream("{\"error\":\"Offline\"}".toByteArray())
+        )
+    }
+
+    private fun injectNativeSyncBridge(view: WebView) {
+        val js = """
+            (function() {
+              if (!window.SalatNative) return;
+              try {
+                var pendingNative = window.SalatNative.consumeConfirmedPrayers();
+                if (pendingNative && pendingNative !== '[]') {
+                  var list = JSON.parse(pendingNative);
+                  if (Array.isArray(list) && list.length > 0) {
+                    var logs = JSON.parse(localStorage.getItem('prayer_app_completed_v1') || '{}');
+                    var locks = JSON.parse(localStorage.getItem('prayer_app_pending_locks_v1') || '[]');
+                    list.forEach(function(item) {
+                      if (!logs[item.dateKey]) logs[item.dateKey] = {};
+                      logs[item.dateKey][item.prayerId] = true;
+                      var k = item.dateKey + '-' + item.prayerId;
+                      locks = locks.filter(function(l) { return l.key !== k; });
+                    });
+                    localStorage.setItem('prayer_app_completed_v1', JSON.stringify(logs));
+                    localStorage.setItem('prayer_app_pending_locks_v1', JSON.stringify(locks));
+                  }
+                }
+                if (!window.__salatNativeHooked) {
+                  window.__salatNativeHooked = true;
+                  var origSetItem = localStorage.setItem.bind(localStorage);
+                  localStorage.setItem = function(k, v) {
+                    origSetItem(k, v);
+                    if (k === 'prayer_app_city_v1') window.SalatNative.syncCity(v);
+                    if (k === 'prayer_app_completed_v1') window.SalatNative.syncCompleted(v);
+                    if (k === 'prayer_app_settings_v1') window.SalatNative.syncSettings(v);
+                  };
+                  var city = localStorage.getItem('prayer_app_city_v1');
+                  if (city) window.SalatNative.syncCity(city);
+                  var savedSettings = localStorage.getItem('prayer_app_settings_v1');
+                  if (savedSettings) window.SalatNative.syncSettings(savedSettings);
+                }
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
+    }
+
+    private fun requestInitialPermissions() {
+        val needed = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                needed.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isNotEmpty()) {
+            permissionLauncher.launch(needed.toTypedArray())
+        } else {
+            promptOverlayPermissionIfNeeded()
+        }
+    }
+
+    private fun promptOverlayPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            val prefs = getSharedPreferences("salat_ui_prefs", MODE_PRIVATE)
+            if (prefs.getBoolean("asked_overlay", false)) return
+            prefs.edit().putBoolean("asked_overlay", true).apply()
+
+            AlertDialog.Builder(this)
+                .setTitle("تفعيل شاشة الأذان والتذكير فوق التطبيقات")
+                .setMessage("لتظهر شاشة الأذان وقفل التذكير تلقائياً فوق أي تطبيق أو أثناء سكون الهاتف، يُرجى تفعيل إذن «الظهور فوق التطبيقات الأخرى».")
+                .setPositiveButton("تفعيل الآن") { _, _ ->
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                    startActivity(intent)
+                    promptBatteryAndAlarmPermissions()
+                }
+                .setNegativeButton("لاحقاً") { _, _ ->
+                    promptBatteryAndAlarmPermissions()
+                }
+                .show()
+        } else {
+            promptBatteryAndAlarmPermissions()
+        }
+    }
+
+    private fun promptBatteryAndAlarmPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = getSystemService(AlarmManager::class.java)
+            if (am != null && !am.canScheduleExactAlarms()) {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                try {
+                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    inner class SalatJsBridge(private val context: Context) {
+        @JavascriptInterface
+        fun syncCity(cityJson: String) {
+            PrayerScheduler.saveCityJson(context, cityJson)
+        }
+
+        @JavascriptInterface
+        fun syncCompleted(completedJson: String) {
+            PrayerScheduler.syncConfirmedFromWeb(context, completedJson)
+        }
+
+        @JavascriptInterface
+        fun syncSettings(settingsJson: String) {
+            PrayerScheduler.saveSettingsJson(context, settingsJson)
+            val parsed = PrayerScheduler.getSettings(context)
+            prefetchAdhanVoiceInBackground(parsed.adhanVoiceId)
+        }
+
+        @JavascriptInterface
+        fun hasDndAccess(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            return nm?.isNotificationPolicyAccessGranted == true
+        }
+
+        @JavascriptInterface
+        fun openDndSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun startCompass(lat: Double, lng: Double) {
+            startNativeCompass(lat, lng)
+        }
+
+        @JavascriptInterface
+        fun stopCompass() {
+            stopNativeCompass()
+        }
+
+        @JavascriptInterface
+        fun saveCustomVoiceBase64(base64Data: String, fileName: String): Boolean {
+            return try {
+                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                if (bytes.isEmpty()) return false
+                val voiceDir = File(context.filesDir, "adhan_voices").apply { mkdirs() }
+                val targetFile = File(voiceDir, "custom.audio")
+                targetFile.writeBytes(bytes)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun clearCustomVoice() {
+            try {
+                File(context.filesDir, "adhan_voices/custom.audio").delete()
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun consumeConfirmedPrayers(): String {
+            return PrayerScheduler.consumePendingNativeConfirmations(context)
+        }
+    }
+}

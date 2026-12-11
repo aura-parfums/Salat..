@@ -1,0 +1,21 @@
+<resources>
+    <style name="Theme.Salat" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/salat_bg_dark</item>
+        <item name="android:navigationBarColor">@color/salat_bg_dark</item>
+        <item name="android:windowBackground">@color/salat_bg_dark</item>
+    </style>
+
+    <style name="Theme.Salat.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/salat_bg_splash</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_img</item>
+        <item name="postSplashScreenTheme">@style/Theme.Salat</item>
+    </style>
+
+    <style name="Theme.Salat.LockScreen" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:statusBarColor">@color/salat_bg_dark</item>
+        <item name="android:navigationBarColor">@color/salat_bg_dark</item>
+        <item name="android:windowBackground">@color/salat_bg_dark</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+</resources>

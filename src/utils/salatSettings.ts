@@ -1,0 +1,134 @@
+import { AZAN_AUDIO_URL } from './adhanAudio';
+import { getCustomAdhanObjectUrl } from './customAdhanDb';
+
+export type AdhanVoiceId = 'default' | 'makkah' | 'madinah' | 'afasy' | 'custom';
+export type FadeInMode = 'off' | 'fajr' | 'all';
+export type PreAdhanMinutes = 0 | 10 | 15;
+export type AutoDndMinutes = 15 | 20;
+
+export interface SalatSettings {
+  adhanVoiceId: AdhanVoiceId;
+  customVoiceName?: string;
+  fadeInMode: FadeInMode;
+  preAdhanMinutes: PreAdhanMinutes;
+  lastThirdNightEnabled: boolean;
+  fridayRemindersEnabled: boolean;
+  autoDndEnabled: boolean;
+  autoDndMinutes: AutoDndMinutes;
+}
+
+export interface AdhanVoiceOption {
+  id: Exclude<AdhanVoiceId, 'custom'>;
+  nameAr: string;
+  subtitleAr: string;
+  audioUrl: string;
+}
+
+export const ADHAN_VOICES: AdhanVoiceOption[] = [
+  {
+    id: 'default',
+    nameAr: 'الأذان الكلاسيكي',
+    subtitleAr: 'محفوظ دائماً بدون إنترنت',
+    audioUrl: AZAN_AUDIO_URL,
+  },
+  {
+    id: 'makkah',
+    nameAr: 'أذان الحرم المكي',
+    subtitleAr: 'مكة المكرمة',
+    audioUrl: '/api/v1/adhan-audio/makkah',
+  },
+  {
+    id: 'madinah',
+    nameAr: 'أذان المسجد النبوي',
+    subtitleAr: 'المدينة المنورة',
+    audioUrl: '/api/v1/adhan-audio/madinah',
+  },
+  {
+    id: 'afasy',
+    nameAr: 'أذان مشاري العفاسي',
+    subtitleAr: 'تلاوة خاشعة',
+    audioUrl: '/api/v1/adhan-audio/afasy',
+  },
+];
+
+export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
+  adhanVoiceId: 'default',
+  customVoiceName: undefined,
+  fadeInMode: 'fajr',
+  preAdhanMinutes: 10,
+  lastThirdNightEnabled: false,
+  fridayRemindersEnabled: true,
+  autoDndEnabled: false,
+  autoDndMinutes: 15,
+};
+
+export const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';
+
+export function loadSalatSettings(): SalatSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    if (!raw) return DEFAULT_SALAT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<SalatSettings>;
+    const validVoice =
+      parsed.adhanVoiceId === 'custom' ||
+      (parsed.adhanVoiceId && ADHAN_VOICES.some((v) => v.id === parsed.adhanVoiceId));
+
+    return {
+      adhanVoiceId: validVoice ? parsed.adhanVoiceId! : DEFAULT_SALAT_SETTINGS.adhanVoiceId,
+      customVoiceName:
+        typeof parsed.customVoiceName === 'string' && parsed.customVoiceName.trim()
+          ? parsed.customVoiceName
+          : undefined,
+      fadeInMode:
+        parsed.fadeInMode === 'off' || parsed.fadeInMode === 'fajr' || parsed.fadeInMode === 'all'
+          ? parsed.fadeInMode
+          : DEFAULT_SALAT_SETTINGS.fadeInMode,
+      preAdhanMinutes:
+        parsed.preAdhanMinutes === 0 ||
+        parsed.preAdhanMinutes === 10 ||
+        parsed.preAdhanMinutes === 15
+          ? parsed.preAdhanMinutes
+          : DEFAULT_SALAT_SETTINGS.preAdhanMinutes,
+      lastThirdNightEnabled:
+        typeof parsed.lastThirdNightEnabled === 'boolean'
+          ? parsed.lastThirdNightEnabled
+          : DEFAULT_SALAT_SETTINGS.lastThirdNightEnabled,
+      fridayRemindersEnabled:
+        typeof parsed.fridayRemindersEnabled === 'boolean'
+          ? parsed.fridayRemindersEnabled
+          : DEFAULT_SALAT_SETTINGS.fridayRemindersEnabled,
+      autoDndEnabled:
+        typeof parsed.autoDndEnabled === 'boolean'
+          ? parsed.autoDndEnabled
+          : DEFAULT_SALAT_SETTINGS.autoDndEnabled,
+      autoDndMinutes:
+        parsed.autoDndMinutes === 15 || parsed.autoDndMinutes === 20
+          ? parsed.autoDndMinutes
+          : DEFAULT_SALAT_SETTINGS.autoDndMinutes,
+    };
+  } catch {
+    return DEFAULT_SALAT_SETTINGS;
+  }
+}
+
+export function saveSalatSettings(settings: SalatSettings): void {
+  try {
+    localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function getAdhanVoiceOption(id: AdhanVoiceId): AdhanVoiceOption {
+  if (id === 'custom') return ADHAN_VOICES[0];
+  return ADHAN_VOICES.find((v) => v.id === id) ?? ADHAN_VOICES[0];
+}
+
+export async function resolveAdhanVoiceUrl(voiceId: AdhanVoiceId): Promise<string> {
+  if (voiceId === 'custom') {
+    const customUrl = await getCustomAdhanObjectUrl();
+    if (customUrl) return customUrl;
+    return AZAN_AUDIO_URL;
+  }
+  return getAdhanVoiceOption(voiceId).audioUrl;
+}

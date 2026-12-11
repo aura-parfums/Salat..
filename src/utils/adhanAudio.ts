@@ -1,6 +1,8 @@
 export const AZAN_AUDIO_URL = '/assets/aistudio/Azan_71f50da5.mp3';
 
 interface PlayCallbacks {
+  src?: string;
+  fadeInSeconds?: number;
   onEnded?: () => void;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onAutoplayBlocked?: () => void;
@@ -20,6 +22,8 @@ class AdhanAudioController {
   private sourceConnected = false;
   private isUnlocked = false;
   private activeCleanup: (() => void) | null = null;
+  private fadeIntervalId: number | null = null;
+  private currentSrc: string = AZAN_AUDIO_URL;
 
   private ensureAudio(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
@@ -61,6 +65,37 @@ class AdhanAudioController {
     }
   }
 
+  private clearFadeRamp(): void {
+    if (this.fadeIntervalId !== null) {
+      window.clearInterval(this.fadeIntervalId);
+      this.fadeIntervalId = null;
+    }
+  }
+
+  private startFadeIn(audio: HTMLAudioElement, durationSec: number): void {
+    this.clearFadeRamp();
+    if (durationSec <= 0) {
+      audio.volume = 1;
+      return;
+    }
+    const startVol = 0.1;
+    const targetVol = 1.0;
+    const startMs = performance.now();
+    const totalMs = durationSec * 1000;
+    audio.volume = startVol;
+
+    this.fadeIntervalId = window.setInterval(() => {
+      const elapsed = performance.now() - startMs;
+      const t = Math.min(1, elapsed / totalMs);
+      // Smooth ease-in-out curve
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      audio.volume = Math.min(1, startVol + (targetVol - startVol) * eased);
+      if (t >= 1) {
+        this.clearFadeRamp();
+      }
+    }, 100);
+  }
+
   public getVoiceTelemetry(): VoiceTelemetry {
     const isPlaying = Boolean(this.audio && !this.audio.paused && !this.audio.ended);
     if (!isPlaying) {
@@ -87,7 +122,6 @@ class AdhanAudioController {
       return { rms, warmth, active: true };
     }
 
-    // Subtle organic envelope fallback when analyser isn't attached
     const t = performance.now() / 1000;
     const envelope = 0.35 + 0.25 * Math.sin(t * 2.1) + 0.12 * Math.sin(t * 5.3);
     return { rms: envelope, warmth: envelope * 0.9, active: true };
@@ -129,7 +163,15 @@ class AdhanAudioController {
 
     this.stop();
 
+    const requestedSrc = callbacks?.src || AZAN_AUDIO_URL;
+    if (this.currentSrc !== requestedSrc) {
+      this.currentSrc = requestedSrc;
+      audio.src = requestedSrc;
+      audio.load();
+    }
+
     const handleEnded = () => {
+      this.clearFadeRamp();
       this.cleanupListeners();
       callbacks?.onEnded?.();
     };
@@ -139,12 +181,26 @@ class AdhanAudioController {
       callbacks?.onTimeUpdate?.(audio.currentTime, duration);
     };
 
+    const handleAudioError = () => {
+      // Automatic fallback to guaranteed local offline Azan file if external voice fails
+      if (this.currentSrc !== AZAN_AUDIO_URL) {
+        this.currentSrc = AZAN_AUDIO_URL;
+        audio.src = AZAN_AUDIO_URL;
+        audio.load();
+        void audio.play().catch(() => {
+          callbacks?.onAutoplayBlocked?.();
+        });
+      }
+    };
+
     audio.addEventListener('ended', handleEnded);
     audio.addEventListener('timeupdate', handleTimeUpdate);
+    audio.addEventListener('error', handleAudioError);
 
     this.activeCleanup = () => {
       audio.removeEventListener('ended', handleEnded);
       audio.removeEventListener('timeupdate', handleTimeUpdate);
+      audio.removeEventListener('error', handleAudioError);
     };
 
     try {
@@ -154,10 +210,12 @@ class AdhanAudioController {
       }
       audio.muted = false;
       audio.currentTime = 0;
+      this.startFadeIn(audio, callbacks?.fadeInSeconds ?? 0);
       await audio.play();
       this.isUnlocked = true;
       return true;
     } catch {
+      this.clearFadeRamp();
       this.cleanupListeners();
       callbacks?.onAutoplayBlocked?.();
       return false;
@@ -165,6 +223,7 @@ class AdhanAudioController {
   }
 
   public pause(): void {
+    this.clearFadeRamp();
     if (this.audio && !this.audio.paused) {
       this.audio.pause();
     }
@@ -195,11 +254,13 @@ class AdhanAudioController {
   }
 
   public stop(): void {
+    this.clearFadeRamp();
     this.cleanupListeners();
     if (this.audio) {
       try {
         this.audio.pause();
         this.audio.currentTime = 0;
+        this.audio.volume = 1;
       } catch {
         // Ignore reset error
       }

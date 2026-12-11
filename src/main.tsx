@@ -3,7 +3,10 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+const isAndroidNativeShell =
+  typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
+
+if (typeof window !== 'undefined' && !isAndroidNativeShell && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onOfflineReady() {

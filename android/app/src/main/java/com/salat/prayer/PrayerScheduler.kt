@@ -40,6 +40,7 @@ data class PrayerWidgetSnapshot(
     val cityNameAr: String,
     val nextPrayerNameAr: String,
     val nextPrayerTime24h: String,
+    val remainingText: String,
     val progressPercent: Int
 )
 
@@ -48,6 +49,7 @@ object PrayerScheduler {
     private const val PREFS_NAME = "salat_native_prefs"
     private const val KEY_CITY_JSON = "city_json"
     private const val KEY_SETTINGS_JSON = "settings_json"
+    private const val KEY_SYNCED_SCHEDULE_JSON = "synced_schedule_json"
     private const val KEY_CONFIRMED_KEYS = "confirmed_keys"
     private const val KEY_PENDING_CONFIRM_SYNC = "pending_confirm_sync"
     private const val KEY_PREV_DND_FILTER = "prev_dnd_filter"
@@ -66,6 +68,15 @@ object PrayerScheduler {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_SETTINGS_JSON, settingsJson)
+            .apply()
+        scheduleNextPrayers(context)
+    }
+
+    fun saveSyncedScheduleJson(context: Context, scheduleJson: String) {
+        if (scheduleJson.isBlank() || scheduleJson == "null") return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SYNCED_SCHEDULE_JSON, scheduleJson)
             .apply()
         scheduleNextPrayers(context)
     }
@@ -153,6 +164,45 @@ object PrayerScheduler {
         return Triple("الدار البيضاء", 33.5731, -7.5898)
     }
 
+    private fun getCityId(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_CITY_JSON, null) ?: return null
+        return try {
+            JSONObject(raw).optString("id", "").takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getSyncedPrayersMap(context: Context): Map<String, ScheduledPrayer> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_SYNCED_SCHEDULE_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val syncedCityId = obj.optString("cityId", "")
+            val currentCityId = getCityId(context)
+            if (currentCityId != null && syncedCityId.isNotBlank() && syncedCityId != currentCityId) {
+                return emptyMap()
+            }
+            val arr = obj.optJSONArray("prayers") ?: return emptyMap()
+            val map = LinkedHashMap<String, ScheduledPrayer>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val id = item.optString("id", "")
+                val nameAr = item.optString("nameAr", "")
+                val triggerAtMs = item.optLong("triggerAtMs", 0L)
+                val time24h = item.optString("time24h", "")
+                val dateKey = item.optString("dateKey", "")
+                if (id.isNotBlank() && triggerAtMs > 0L && dateKey.isNotBlank()) {
+                    map["$dateKey-$id"] = ScheduledPrayer(id, nameAr, triggerAtMs, time24h, dateKey)
+                }
+            }
+            map
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
     private fun getMethodPreset(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_CITY_JSON, null) ?: return "morocco"
@@ -206,19 +256,19 @@ object PrayerScheduler {
         return PrayerTimes(coordinates, dc, params) to cal
     }
 
-    fun getNextPrayerSnapshot(context: Context): PrayerWidgetSnapshot {
-        val (cityNameAr, lat, lng) = getCityInfo(context)
+    private fun buildCombinedTimeline(context: Context, dayStart: Int, dayEnd: Int): List<ScheduledPrayer> {
+        val (_, lat, lng) = getCityInfo(context)
         val preset = getMethodPreset(context)
         val tz = TimeZone.getTimeZone(getTimeZoneId(context))
         val coordinates = Coordinates(lat, lng)
         val params = buildAdhanParams(preset)
         val timeFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }
-        val nowMs = System.currentTimeMillis()
-
-        val allEntries = mutableListOf<ScheduledPrayer>()
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
+        val nowMs = System.currentTimeMillis()
+        val syncedMap = getSyncedPrayersMap(context)
 
-        for (dayOffset in -1..1) {
+        val entries = mutableListOf<ScheduledPrayer>()
+        for (dayOffset in dayStart..dayEnd) {
             val (pt, cal) = prayerTimesForOffset(coordinates, params, tz, nowMs, dayOffset)
             val dateKey = dateFmt.format(cal.time)
             listOf(
@@ -228,8 +278,9 @@ object PrayerScheduler {
                 Triple("maghrib", "المغرب", pt.maghrib),
                 Triple("isha", "العشاء", pt.isha)
             ).forEach { (id, nameAr, date) ->
-                allEntries.add(
-                    ScheduledPrayer(
+                val exactSynced = syncedMap["$dateKey-$id"]
+                entries.add(
+                    exactSynced ?: ScheduledPrayer(
                         id = id,
                         nameAr = nameAr,
                         triggerAtMs = date.time,
@@ -239,8 +290,14 @@ object PrayerScheduler {
                 )
             }
         }
+        return entries.sortedBy { it.triggerAtMs }
+    }
 
-        val sorted = allEntries.sortedBy { it.triggerAtMs }
+    fun getNextPrayerSnapshot(context: Context): PrayerWidgetSnapshot {
+        val (cityNameAr, _, _) = getCityInfo(context)
+        val nowMs = System.currentTimeMillis()
+        val sorted = buildCombinedTimeline(context, -1, 1)
+
         val next = sorted.firstOrNull { it.triggerAtMs > nowMs } ?: sorted.last()
         val prev = sorted.lastOrNull { it.triggerAtMs <= nowMs }
 
@@ -252,55 +309,29 @@ object PrayerScheduler {
             50
         }
 
+        val remainingMs = (next.triggerAtMs - nowMs).coerceAtLeast(0L)
+        val totalMinutes = ((remainingMs + 30_000L) / 60_000L).toInt()
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        val remainingText = when {
+            remainingMs <= 45_000L -> "الآن"
+            hours > 0 -> String.format(Locale.US, "متبقي %02d:%02d", hours, mins)
+            else -> "متبقي $mins د"
+        }
+
         return PrayerWidgetSnapshot(
             cityNameAr = cityNameAr,
             nextPrayerNameAr = next.nameAr,
             nextPrayerTime24h = next.time24h,
+            remainingText = remainingText,
             progressPercent = progress
         )
     }
 
     fun computeUpcomingPrayers(context: Context): List<ScheduledPrayer> {
-        val (_, lat, lng) = getCityInfo(context)
-        val preset = getMethodPreset(context)
-        val tzId = getTimeZoneId(context)
-        val tz = TimeZone.getTimeZone(tzId)
-        val coordinates = Coordinates(lat, lng)
-        val params = buildAdhanParams(preset)
-
-        val timeFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }
-        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
-
         val nowMs = System.currentTimeMillis()
-        val results = mutableListOf<ScheduledPrayer>()
-
-        for (dayOffset in 0..1) {
-            val (pt, cal) = prayerTimesForOffset(coordinates, params, tz, nowMs, dayOffset)
-            val dateKey = dateFmt.format(cal.time)
-
-            val list = listOf(
-                Triple("fajr", "الفجر", pt.fajr),
-                Triple("dhuhr", "الظهر", pt.dhuhr),
-                Triple("asr", "العصر", pt.asr),
-                Triple("maghrib", "المغرب", pt.maghrib),
-                Triple("isha", "العشاء", pt.isha)
-            )
-
-            for ((id, nameAr, date) in list) {
-                if (date.time > nowMs + 2000L) {
-                    results.add(
-                        ScheduledPrayer(
-                            id = id,
-                            nameAr = nameAr,
-                            triggerAtMs = date.time,
-                            time24h = timeFmt.format(date),
-                            dateKey = dateKey
-                        )
-                    )
-                }
-            }
-        }
-        return results
+        return buildCombinedTimeline(context, 0, 1)
+            .filter { it.triggerAtMs > nowMs + 2000L }
     }
 
     fun scheduleNextPrayers(context: Context) {
@@ -462,9 +493,7 @@ object PrayerScheduler {
         )
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
-            } else if (useAlarmClock) {
+            if (useAlarmClock) {
                 val launchIntent = PendingIntent.getActivity(
                     context,
                     2000 + (requestCode % 100),
@@ -475,6 +504,8 @@ object PrayerScheduler {
                     AlarmManager.AlarmClockInfo(triggerAtMs, launchIntent),
                     pendingIntent
                 )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
             } else {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
@@ -483,7 +514,10 @@ object PrayerScheduler {
                 )
             }
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+            try {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+            } catch (_: Exception) {
+            }
         }
     }
 

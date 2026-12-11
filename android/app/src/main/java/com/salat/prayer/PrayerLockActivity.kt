@@ -1,10 +1,13 @@
 package com.salat.prayer
 
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -15,16 +18,19 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.io.File
 
 class PrayerLockActivity : AppCompatActivity() {
 
     private var isConfirmed = false
     private var prayerId = "maghrib"
     private var dateKey = ""
+    private var localPlayer: MediaPlayer? = null
 
     private val dismissReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             isConfirmed = true
+            stopLocalPlayer()
             finish()
         }
     }
@@ -56,6 +62,8 @@ class PrayerLockActivity : AppCompatActivity() {
         val time24h = intent.getStringExtra("time24h") ?: ""
         dateKey = intent.getStringExtra("dateKey") ?: ""
         val reminderMode = intent.getBooleanExtra("reminderMode", false)
+        val playAudioLocally = intent.getBooleanExtra("playAudioLocally", false)
+        val voiceId = intent.getStringExtra("voiceId") ?: "default"
 
         val adhanContainer = findViewById<View>(R.id.adhanContainer)
         val reminderContainer = findViewById<View>(R.id.reminderContainer)
@@ -84,9 +92,17 @@ class PrayerLockActivity : AppCompatActivity() {
         if (reminderMode) {
             adhanContainer.visibility = View.GONE
             reminderContainer.visibility = View.VISIBLE
+        } else if (playAudioLocally) {
+            startLocalAudio(voiceId) {
+                runOnUiThread {
+                    adhanContainer.visibility = View.GONE
+                    reminderContainer.visibility = View.VISIBLE
+                }
+            }
         }
 
         btnCloseAdhan.setOnClickListener {
+            stopLocalPlayer()
             adhanContainer.visibility = View.GONE
             reminderContainer.visibility = View.VISIBLE
             try {
@@ -100,8 +116,17 @@ class PrayerLockActivity : AppCompatActivity() {
 
         btnConfirmPrayer.setOnClickListener {
             isConfirmed = true
+            stopLocalPlayer()
             PrayerScheduler.markPrayerConfirmedNatively(this, dateKey, prayerId)
-            stopService(Intent(this, PrayerOverlayService::class.java))
+            try {
+                stopService(Intent(this, PrayerOverlayService::class.java))
+            } catch (_: Exception) {
+            }
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.cancel(PrayerOverlayService.NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
             finish()
         }
 
@@ -120,7 +145,76 @@ class PrayerLockActivity : AppCompatActivity() {
         )
     }
 
+    private fun startLocalAudio(voiceId: String, onFinished: () -> Unit) {
+        stopLocalPlayer()
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        var mp: MediaPlayer? = null
+        if (voiceId == "custom") {
+            val f = File(filesDir, "adhan_voices/custom.audio")
+            if (f.exists() && f.length() > 1024L) {
+                try {
+                    mp = MediaPlayer().apply {
+                        setAudioAttributes(attrs)
+                        setDataSource(f.absolutePath)
+                        prepare()
+                    }
+                } catch (_: Exception) {
+                    mp?.release()
+                    mp = null
+                }
+            }
+        } else if (voiceId != "default") {
+            val f = File(cacheDir, "adhan_voices/$voiceId.mp3")
+            if (f.exists() && f.length() > 1024L) {
+                try {
+                    mp = MediaPlayer().apply {
+                        setAudioAttributes(attrs)
+                        setDataSource(f.absolutePath)
+                        prepare()
+                    }
+                } catch (_: Exception) {
+                    mp?.release()
+                    mp = null
+                }
+            }
+        }
+        if (mp == null) {
+            mp = try {
+                MediaPlayer.create(this, R.raw.azan)?.apply { setAudioAttributes(attrs) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val active = mp ?: return
+        try {
+            active.setOnCompletionListener { onFinished() }
+            active.start()
+            localPlayer = active
+        } catch (_: Exception) {
+            try {
+                active.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun stopLocalPlayer() {
+        try {
+            localPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            localPlayer = null
+        }
+    }
+
     override fun onDestroy() {
+        stopLocalPlayer()
         try {
             unregisterReceiver(dismissReceiver)
         } catch (_: Exception) {

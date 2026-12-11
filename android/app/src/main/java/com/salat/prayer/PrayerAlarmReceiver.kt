@@ -71,6 +71,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             }
         }
 
+        val pendingResult = goAsync()
         val prayerId = intent.getStringExtra("prayerId") ?: "maghrib"
         val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "المغرب"
         val cityNameAr = intent.getStringExtra("cityNameAr") ?: "الدار البيضاء"
@@ -91,20 +92,81 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
 
         // Wake the screen from sleep immediately
+        var wakeLock: PowerManager.WakeLock? = null
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             @Suppress("DEPRECATION")
-            val wl = pm?.newWakeLock(
+            wakeLock = pm?.newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
                     PowerManager.ACQUIRE_CAUSES_WAKEUP or
                     PowerManager.ON_AFTER_RELEASE,
                 "SalatApp:AdhanWakeLock"
             )
-            wl?.acquire(15_000L)
+            wakeLock?.acquire(20_000L)
         } catch (_: Exception) {
         }
 
-        val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {
+        try {
+            val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {
+                putExtra("prayerId", prayerId)
+                putExtra("prayerNameAr", prayerNameAr)
+                putExtra("cityNameAr", cityNameAr)
+                putExtra("time24h", time24h)
+                putExtra("dateKey", dateKey)
+                putExtra("voiceId", voiceId)
+                putExtra("fadeIn", fadeIn)
+            }
+            var startedService = false
+            try {
+                ContextCompat.startForegroundService(context, serviceIntent)
+                startedService = true
+            } catch (_: Exception) {
+                startedService = false
+            }
+
+            // Fallback when OEM/Android 12+ blocks FGS start from background receiver
+            if (!startedService) {
+                launchFallbackAlarmUi(
+                    context = context,
+                    prayerId = prayerId,
+                    prayerNameAr = prayerNameAr,
+                    cityNameAr = cityNameAr,
+                    time24h = time24h,
+                    dateKey = dateKey,
+                    voiceId = voiceId,
+                    fadeIn = fadeIn
+                )
+            }
+
+            // Reschedule remaining upcoming prayers & refresh home widget
+            PrayerScheduler.scheduleNextPrayers(context)
+        } finally {
+            try {
+                if (wakeLock?.isHeld == true) {
+                    // Keep short hold for screen turn-on; system releases after 20s timeout anyway
+                }
+            } catch (_: Exception) {
+            }
+            pendingResult.finish()
+        }
+    }
+
+    private fun launchFallbackAlarmUi(
+        context: Context,
+        prayerId: String,
+        prayerNameAr: String,
+        cityNameAr: String,
+        time24h: String,
+        dateKey: String,
+        voiceId: String,
+        fadeIn: Boolean
+    ) {
+        val lockIntent = Intent(context, PrayerLockActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            )
             putExtra("prayerId", prayerId)
             putExtra("prayerNameAr", prayerNameAr)
             putExtra("cityNameAr", cityNameAr)
@@ -112,11 +174,40 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             putExtra("dateKey", dateKey)
             putExtra("voiceId", voiceId)
             putExtra("fadeIn", fadeIn)
+            putExtra("playAudioLocally", true)
+            putExtra("reminderMode", false)
         }
-        ContextCompat.startForegroundService(context, serviceIntent)
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            context,
+            3009,
+            lockIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
-        // Reschedule remaining upcoming prayers & refresh home widget
-        PrayerScheduler.scheduleNextPrayers(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val largeIcon = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
+        } catch (_: Exception) {
+            null
+        }
+        val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_ADHAN)
+            .setSmallIcon(R.drawable.ic_stat_salat)
+            .setLargeIcon(largeIcon)
+            .setContentTitle("حان الآن موعد صلاة $prayerNameAr")
+            .setContentText("$cityNameAr · $time24h — اضغط لفتح شاشة الأذان والتأكيد")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setContentIntent(fullScreenPendingIntent)
+            .build()
+        nm?.notify(PrayerOverlayService.NOTIFICATION_ID, notification)
+
+        try {
+            context.startActivity(lockIntent)
+        } catch (_: Exception) {
+        }
     }
 
     private fun enableAutoDnd(context: Context, durationMinutes: Int) {

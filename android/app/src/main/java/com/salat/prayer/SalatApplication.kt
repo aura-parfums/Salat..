@@ -10,6 +10,9 @@ import android.os.Build
 
 class SalatApplication : Application() {
 
+    @Volatile
+    var splashConsumedThisProcess: Boolean = false
+
     companion object {
         const val CHANNEL_ADHAN = "adhan_alarm_channel"
         const val CHANNEL_SERVICE = "adhan_service_channel"

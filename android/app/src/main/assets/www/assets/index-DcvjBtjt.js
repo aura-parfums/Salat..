@@ -18251,6 +18251,8 @@ var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted
 	const [hasNativeDndAccess, setHasNativeDndAccess] = (0, import_react.useState)(false);
 	const [hasNativeOverlayAccess, setHasNativeOverlayAccess] = (0, import_react.useState)(true);
 	const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = (0, import_react.useState)(true);
+	const [hasExactAlarmAccess, setHasExactAlarmAccess] = (0, import_react.useState)(true);
+	const [hasBatteryExemption, setHasBatteryExemption] = (0, import_react.useState)(true);
 	const [testCountdownActive, setTestCountdownActive] = (0, import_react.useState)(false);
 	const [hasCustomFile, setHasCustomFile] = (0, import_react.useState)(Boolean(settings.customVoiceName));
 	const [customStatusMsg, setCustomStatusMsg] = (0, import_react.useState)(null);
@@ -18265,6 +18267,8 @@ var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted
 				if (native.hasDndAccess) setHasNativeDndAccess(Boolean(native.hasDndAccess()));
 				if (native.hasOverlayAccess) setHasNativeOverlayAccess(Boolean(native.hasOverlayAccess()));
 				if (native.hasFullScreenIntentAccess) setHasNativeFullScreenAccess(Boolean(native.hasFullScreenIntentAccess()));
+				if (native.hasExactAlarmAccess) setHasExactAlarmAccess(Boolean(native.hasExactAlarmAccess()));
+				if (native.hasBatteryOptimizationExemption) setHasBatteryExemption(Boolean(native.hasBatteryOptimizationExemption()));
 			} catch {}
 		};
 		refreshNativePermissions();
@@ -18732,6 +18736,40 @@ var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted
 								children: "تفعيل الآن"
 							})]
 						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-semibold",
+								children: "المنبهات الدقيقة للأذان"
+							}), hasExactAlarmAccess ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-semibold text-emerald-600 dark:text-emerald-400",
+								children: "مفعّل ✓"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => {
+									window.SalatNative?.openExactAlarmSettings?.();
+								},
+								className: "px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold",
+								children: "تفعيل الآن"
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-semibold",
+								children: "استثناء تحسين البطارية"
+							}), hasBatteryExemption ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-xs font-semibold text-emerald-600 dark:text-emerald-400",
+								children: "مفعّل ✓"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => {
+									window.SalatNative?.openBatteryOptimizationSettings?.();
+								},
+								className: "px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold",
+								children: "تفعيل الآن"
+							})]
+						}),
 						!hasNativeFullScreenAccess && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -18921,7 +18959,20 @@ function App() {
 	});
 	const [hadithIndex, setHadithIndex] = (0, import_react.useState)(0);
 	const [activeReward, setActiveReward] = (0, import_react.useState)(null);
-	const [showSplash, setShowSplash] = (0, import_react.useState)(true);
+	const [showSplash, setShowSplash] = (0, import_react.useState)(() => {
+		if (typeof window === "undefined") return false;
+		const native = window.SalatNative;
+		if (native?.consumeShouldShowSplash) try {
+			return Boolean(native.consumeShouldShowSplash());
+		} catch {
+			return false;
+		}
+		try {
+			if (sessionStorage.getItem("salat_splash_shown") === "1") return false;
+			sessionStorage.setItem("salat_splash_shown", "1");
+		} catch {}
+		return true;
+	});
 	const [completedByDate, setCompletedByDate] = (0, import_react.useState)(loadSavedLogs);
 	const handleSplashComplete = (0, import_react.useCallback)(() => {
 		setShowSplash(false);
@@ -19002,6 +19053,40 @@ function App() {
 		city,
 		now,
 		apiTimings
+	]);
+	(0, import_react.useEffect)(() => {
+		const native = window.SalatNative;
+		if (!native) return;
+		try {
+			native.syncCity?.(JSON.stringify(city));
+			if (native.syncUpcomingSchedule) {
+				const todayDate = /* @__PURE__ */ new Date();
+				const tomorrowDate = new Date(todayDate.getTime() + 864e5);
+				const todaySched = calculateDailySchedule(city, todayDate, apiTimings);
+				const tomorrowSched = calculateDailySchedule(city, tomorrowDate, apiTimings);
+				const entries = [...todaySched.prayers.filter((p) => p.isObligatory).map((p) => ({
+					id: p.id,
+					nameAr: p.nameAr,
+					triggerAtMs: p.time.getTime(),
+					time24h: p.formatted24h,
+					dateKey: todaySched.localDateKey
+				})), ...tomorrowSched.prayers.filter((p) => p.isObligatory).map((p) => ({
+					id: p.id,
+					nameAr: p.nameAr,
+					triggerAtMs: p.time.getTime(),
+					time24h: p.formatted24h,
+					dateKey: tomorrowSched.localDateKey
+				}))];
+				native.syncUpcomingSchedule(JSON.stringify({
+					cityId: city.id,
+					prayers: entries
+				}));
+			}
+		} catch {}
+	}, [
+		city,
+		apiTimings,
+		schedule.localDateKey
 	]);
 	const enqueueLock = (0, import_react.useCallback)((lockItem) => {
 		setPendingLocks((prev) => {
@@ -19423,7 +19508,8 @@ function App() {
 	});
 }
 // src/main.tsx
-if (typeof window !== "undefined" && "serviceWorker" in navigator) registerSW({
+var isAndroidNativeShell = typeof window !== "undefined" && Boolean(window.SalatNative);
+if (typeof window !== "undefined" && !isAndroidNativeShell && "serviceWorker" in navigator) registerSW({
 	immediate: true,
 	onOfflineReady() {
 		window.dispatchEvent(new CustomEvent("pwa-offline-ready"));

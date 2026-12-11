@@ -209,6 +209,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (::webView.isInitialized) {
             injectNativeSyncBridge(webView)
         }
+        SalatCircularWidgetProvider.updateAllWidgets(this)
         if (compassActive) {
             registerCompassSensor()
         }
@@ -606,6 +607,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (am != null && !am.canScheduleExactAlarms()) {
                 try {
                     startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                    return
                 } catch (_: Exception) {
                 }
             }
@@ -626,8 +628,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     inner class SalatJsBridge(private val context: Context) {
         @JavascriptInterface
+        fun consumeShouldShowSplash(): Boolean {
+            val app = context.applicationContext as? SalatApplication ?: return false
+            if (app.splashConsumedThisProcess) return false
+            app.splashConsumedThisProcess = true
+            return true
+        }
+
+        @JavascriptInterface
         fun syncCity(cityJson: String) {
             PrayerScheduler.saveCityJson(context, cityJson)
+        }
+
+        @JavascriptInterface
+        fun syncUpcomingSchedule(scheduleJson: String) {
+            PrayerScheduler.saveSyncedScheduleJson(context, scheduleJson)
         }
 
         @JavascriptInterface
@@ -739,6 +754,52 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         @JavascriptInterface
+        fun hasExactAlarmAccess(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+            val am = context.getSystemService(AlarmManager::class.java)
+            return am?.canScheduleExactAlarms() == true
+        }
+
+        @JavascriptInterface
+        fun openExactAlarmSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasBatteryOptimizationExemption(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            val pm = context.getSystemService(PowerManager::class.java)
+            return pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        }
+
+        @JavascriptInterface
+        fun openBatteryOptimizationSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
         fun testAdhanOverlay() {
             val (cityNameAr, _, _) = PrayerScheduler.getCityInfo(context)
             val settings = PrayerScheduler.getSettings(context)
@@ -747,6 +808,39 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val prayerNameAr = next?.nameAr ?: "المغرب"
             val time24h = next?.time24h ?: "18:30"
             val dateKey = next?.dateKey ?: ""
+
+            val receiverIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                putExtra("alarmType", "adhan")
+                putExtra("prayerId", prayerId)
+                putExtra("prayerNameAr", prayerNameAr)
+                putExtra("cityNameAr", cityNameAr)
+                putExtra("time24h", time24h)
+                putExtra("dateKey", dateKey)
+                putExtra("voiceId", settings.adhanVoiceId)
+                putExtra("fadeIn", false)
+            }
+
+            try {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                val triggerAt = System.currentTimeMillis() + 4000L
+                val pi = android.app.PendingIntent.getBroadcast(
+                    context,
+                    9999,
+                    receiverIntent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+                val showIntent = android.app.PendingIntent.getActivity(
+                    context,
+                    9998,
+                    Intent(context, MainActivity::class.java),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+                if (am != null) {
+                    am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), pi)
+                    return
+                }
+            } catch (_: Exception) {
+            }
 
             Handler(Looper.getMainLooper()).postDelayed({
                 val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {

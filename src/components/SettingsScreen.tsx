@@ -48,6 +48,10 @@ interface AndroidBridgeWindow extends Window {
     openOverlaySettings?: () => void;
     hasFullScreenIntentAccess?: () => boolean;
     openFullScreenIntentSettings?: () => void;
+    hasExactAlarmAccess?: () => boolean;
+    openExactAlarmSettings?: () => void;
+    hasBatteryOptimizationExemption?: () => boolean;
+    openBatteryOptimizationSettings?: () => void;
     testAdhanOverlay?: () => void;
     saveCustomVoiceBase64?: (base64Data: string, fileName: string) => boolean;
     clearCustomVoice?: () => void;
@@ -69,6 +73,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [hasNativeDndAccess, setHasNativeDndAccess] = useState<boolean>(false);
   const [hasNativeOverlayAccess, setHasNativeOverlayAccess] = useState<boolean>(true);
   const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = useState<boolean>(true);
+  const [hasExactAlarmAccess, setHasExactAlarmAccess] = useState<boolean>(true);
+  const [hasBatteryExemption, setHasBatteryExemption] = useState<boolean>(true);
   const [testCountdownActive, setTestCountdownActive] = useState<boolean>(false);
   const [hasCustomFile, setHasCustomFile] = useState<boolean>(Boolean(settings.customVoiceName));
   const [customStatusMsg, setCustomStatusMsg] = useState<string | null>(null);
@@ -91,6 +97,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         }
         if (native.hasFullScreenIntentAccess) {
           setHasNativeFullScreenAccess(Boolean(native.hasFullScreenIntentAccess()));
+        }
+        if (native.hasExactAlarmAccess) {
+          setHasExactAlarmAccess(Boolean(native.hasExactAlarmAccess()));
+        }
+        if (native.hasBatteryOptimizationExemption) {
+          setHasBatteryExemption(Boolean(native.hasBatteryOptimizationExemption()));
         }
       } catch {
         // Ignore bridge read failure
@@ -629,6 +641,44 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   type="button"
                   onClick={() => {
                     (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                >
+                  تفعيل الآن
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+              <span className="text-xs font-semibold">المنبهات الدقيقة للأذان</span>
+              {hasExactAlarmAccess ? (
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  مفعّل ✓
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                >
+                  تفعيل الآن
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+              <span className="text-xs font-semibold">استثناء تحسين البطارية</span>
+              {hasBatteryExemption ? (
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  مفعّل ✓
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.();
                   }}
                   className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
                 >

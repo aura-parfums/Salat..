@@ -168,7 +168,28 @@ export default function App() {
   });
   const [hadithIndex, setHadithIndex] = useState(0);
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
-  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const native = (
+      window as { SalatNative?: { consumeShouldShowSplash?: () => boolean } }
+    ).SalatNative;
+    if (native?.consumeShouldShowSplash) {
+      try {
+        return Boolean(native.consumeShouldShowSplash());
+      } catch {
+        return false;
+      }
+    }
+    try {
+      if (sessionStorage.getItem('salat_splash_shown') === '1') {
+        return false;
+      }
+      sessionStorage.setItem('salat_splash_shown', '1');
+    } catch {
+      // Ignore storage error
+    }
+    return true;
+  });
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
     loadSavedLogs
   );
@@ -283,6 +304,59 @@ export default function App() {
     () => calculateDailySchedule(city, now, apiTimings),
     [city, now, apiTimings]
   );
+
+  // Sync exact calculated/Habous prayer times & city to Android native alarms + home widget
+  useEffect(() => {
+    const native = (
+      window as {
+        SalatNative?: {
+          syncCity?: (c: string) => void;
+          syncUpcomingSchedule?: (s: string) => void;
+        };
+      }
+    ).SalatNative;
+    if (!native) return;
+
+    try {
+      native.syncCity?.(JSON.stringify(city));
+      if (native.syncUpcomingSchedule) {
+        const todayDate = new Date();
+        const tomorrowDate = new Date(todayDate.getTime() + 24 * 60 * 60 * 1000);
+        const todaySched = calculateDailySchedule(city, todayDate, apiTimings);
+        const tomorrowSched = calculateDailySchedule(city, tomorrowDate, apiTimings);
+
+        const entries = [
+          ...todaySched.prayers
+            .filter((p) => p.isObligatory)
+            .map((p) => ({
+              id: p.id,
+              nameAr: p.nameAr,
+              triggerAtMs: p.time.getTime(),
+              time24h: p.formatted24h,
+              dateKey: todaySched.localDateKey,
+            })),
+          ...tomorrowSched.prayers
+            .filter((p) => p.isObligatory)
+            .map((p) => ({
+              id: p.id,
+              nameAr: p.nameAr,
+              triggerAtMs: p.time.getTime(),
+              time24h: p.formatted24h,
+              dateKey: tomorrowSched.localDateKey,
+            })),
+        ];
+
+        native.syncUpcomingSchedule(
+          JSON.stringify({
+            cityId: city.id,
+            prayers: entries,
+          })
+        );
+      }
+    } catch {
+      // Ignore bridge error
+    }
+  }, [city, apiTimings, schedule.localDateKey]);
 
   const enqueueLock = useCallback((lockItem: PendingPrayerLock) => {
     setPendingLocks((prev) => {

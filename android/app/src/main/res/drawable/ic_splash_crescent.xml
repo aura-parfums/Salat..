@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="104dp"
-    android:height="104dp"
+    android:width="108dp"
+    android:height="108dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <!-- Subtle halo circle -->
+    <!-- Celestial filigree ring -->
     <path
-        android:strokeColor="#22F4B858"
-        android:strokeWidth="1"
-        android:pathData="M64,6 A56,56 0 1,0 64,118 A56,56 0 1,0 64,6 Z" />
+        android:strokeColor="#28F4B858"
+        android:strokeWidth="1.1"
+        android:pathData="M64,8 A54,54 0 1,0 64,116 A54,54 0 1,0 64,8 Z" />
 
-    <!-- Outer Mihrab Archway -->
+    <!-- Subtle 8-point Rub-el-Hizb geometric backing frame -->
+    <path
+        android:strokeColor="#1FF4B858"
+        android:strokeWidth="1"
+        android:pathData="M28,26 L100,26 L100,98 L28,98 Z" />
+    <path
+        android:strokeColor="#1FF4B858"
+        android:strokeWidth="1"
+        android:pathData="M64,11 L115,62 L64,113 L13,62 Z" />
+
+    <!-- Outer Mihrab Pointed Archway -->
     <path
         android:strokeColor="#F4B858"
         android:strokeWidth="3.2"
@@ -19,12 +29,12 @@
 
     <!-- Inner Mihrab Archway -->
     <path
-        android:strokeColor="#FFD9A3"
+        android:strokeColor="#FFE2AD"
         android:strokeWidth="2.1"
         android:strokeLineJoin="round"
         android:pathData="M41.5,95.5 L41.5,58.5 L45.8,53 L41.5,47.5 C43,36 51.5,28 64,23 C76.5,28 85,36 86.5,47.5 L82.2,53 L86.5,58.5 L86.5,95.5 Z" />
 
-    <!-- Miter Corners & Apex Joint -->
+    <!-- Miter Corners & Apex Detail -->
     <path
         android:strokeColor="#F4B858"
         android:strokeWidth="2.1"
@@ -33,7 +43,7 @@
 
     <!-- Soft Lantern Aura -->
     <path
-        android:fillColor="#26FFD992"
+        android:fillColor="#2EFFD992"
         android:pathData="M65,53 A14,14 0 1,0 65,81 A14,14 0 1,0 65,53 Z" />
 
     <!-- Sculpted Crescent Moon -->
@@ -41,7 +51,7 @@
         android:fillColor="#F4B858"
         android:pathData="M67,48.5 A17.5,17.5 0 1,0 81.5,74.5 A14.2,14.2 0 0,1 67,48.5 Z" />
 
-    <!-- Hanging Sanctuary Lantern -->
+    <!-- Suspended Sanctuary Lantern -->
     <path
         android:strokeColor="#FFE9BA"
         android:strokeWidth="1.4"

@@ -34,14 +34,14 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
         setFadingOut(true);
         window.setTimeout(() => onCompleteRef.current(), 180);
       }}
-      className={`fixed inset-0 z-[1000] bg-[#091626] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[1000] bg-[#071324] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
       {/* Soft warm sanctuary glow behind the Mihrab */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.16)_0%,rgba(9,22,38,0)_56%)] animate-soft-breathe"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.18)_0%,rgba(7,19,36,0)_56%)] animate-soft-breathe"
       />
 
       <div className="relative z-10 flex flex-col items-center text-center gap-5 animate-sheet-enter">

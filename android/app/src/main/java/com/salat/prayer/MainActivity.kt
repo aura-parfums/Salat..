@@ -77,6 +77,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var lastCompassDispatchMs = 0L
     private var currentSensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
     private var promptedOverlayThisSession = false
+    private var permissionsRequested = false
 
     private val nativeConfirmReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -126,27 +127,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
+        splashScreen.setOnExitAnimationListener { splashProvider ->
+            splashProvider.remove()
+        }
         super.onCreate(savedInstanceState)
 
-        val rootContainer = FrameLayout(this)
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0D1522"))
-            overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            isHapticFeedbackEnabled = true
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#071324"))
         }
-        rootContainer.addView(
-            webView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
 
         val app = applicationContext as? SalatApplication
-        if (app != null && !app.splashConsumedThisProcess) {
+        val shouldShowSplash = app != null && !app.splashConsumedThisProcess
+        if (shouldShowSplash && app != null) {
             app.splashConsumedThisProcess = true
             val splash = layoutInflater.inflate(R.layout.splash_overlay, rootContainer, false)
             splash.setOnClickListener { dismissNativeSplashNow() }
@@ -165,7 +158,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     pivotX = 0f
                     animate()
                         .scaleX(1f)
-                        .setDuration(1650L)
+                        .setDuration(1550L)
                         .start()
                 }
             }
@@ -173,12 +166,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             splashHandler.postDelayed({
                 splashMinElapsed = true
                 dismissNativeSplashIfReady()
-            }, 1700L)
+            }, 1600L)
             splashHandler.postDelayed({
                 dismissNativeSplashNow()
-            }, 2600L)
+            }, 2500L)
         }
 
+        // Paint Bismillah splash_overlay on frame 0 before instantiating Chromium WebView
         setContentView(rootContainer)
 
         ContextCompat.registerReceiver(
@@ -192,6 +186,47 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             quranMediaReceiver,
             IntentFilter(QuranPlaybackService.ACTION_MEDIA_COMMAND),
             ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (::webView.isInitialized && webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    moveTaskToBack(true)
+                }
+            }
+        })
+
+        rootContainer.post {
+            if (!isFinishing && !isDestroyed) {
+                setupWebView(rootContainer)
+                if (!shouldShowSplash) {
+                    maybeRequestInitialPermissions()
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWebView(rootContainer: FrameLayout) {
+        if (::webView.isInitialized) return
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0D1522"))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            isHapticFeedbackEnabled = true
+        }
+        // Insert behind splash_overlay (index 0) so Bismillah splash stays visible cleanly on top
+        rootContainer.addView(
+            webView,
+            0,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
 
         assetLoader = WebViewAssetLoader.Builder()
@@ -292,17 +327,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
+    }
 
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    moveTaskToBack(true)
-                }
-            }
-        })
-
+    private fun maybeRequestInitialPermissions() {
+        if (permissionsRequested) return
+        permissionsRequested = true
         requestInitialPermissions()
     }
 
@@ -313,15 +342,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun dismissNativeSplashNow() {
-        val splash = nativeSplashOverlay ?: return
+        val splash = nativeSplashOverlay ?: run {
+            maybeRequestInitialPermissions()
+            return
+        }
         nativeSplashOverlay = null
         splash.animate()
             .alpha(0f)
             .scaleX(1.02f)
             .scaleY(1.02f)
-            .setDuration(340L)
+            .setDuration(320L)
             .withEndAction {
                 (splash.parent as? ViewGroup)?.removeView(splash)
+                maybeRequestInitialPermissions()
             }
             .start()
     }

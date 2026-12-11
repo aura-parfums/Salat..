@@ -82,31 +82,34 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "4010a8cb27060362c3873467d912b3c1"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "3e584f0ccbf98a6fd85a000e28888988"
+    "revision": "0b2165d0667be85981a9e3a64dae93cb"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "65833949d0bf285fe994459a51bf756f"
+    "revision": "ed516985899eea579004ca810e7294b4"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "a5aeafe3d0deb42df3392a67cdba763c"
+    "revision": "52d4e07c1ee8acc1093925bfa4683238"
   }, {
     "url": "notif-badge.svg",
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "04f12ab40c11fc05b6e13153b6640009"
+    "revision": "8b5aaf84f87155a054c51dca85e2b335"
   }, {
     "url": "icon.svg",
-    "revision": "9ab964f75e9581c0bafb2e6b32b4d929"
+    "revision": "a30a270403750b64e1422bac8936c1c5"
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "ced22438e4e742d8c895a0a34d373d94"
+    "revision": "005d3649a0139b9725224094e36487ca"
   }, {
     "url": "src/assets/images/salat_sanctuary_icon_1796994107787.jpg",
     "revision": "c40cc87e40f5e52609842736ab6ddde0"
   }, {
     "url": "src/assets/images/salat_luxury_icon_1796991616696.jpg",
     "revision": "3f3b3ac4e2a247798000aee78038d055"
+  }, {
+    "url": "src/assets/images/salat_luxury_crest_icon_1797008961857.jpg",
+    "revision": "736b006df8d369595dc3810284aacc0a"
   }, {
     "url": "src/assets/images/mosque_sunset_hero_1796942301475.jpg",
     "revision": "9058f1f0dd407309bd36556f5cb42e8a"
@@ -132,32 +135,32 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/salat_sanctuary_icon_1796994107787-BlbUlVHW.jpg",
+    "url": "assets/salat_luxury_crest_icon_1797008961857-CEM9TQYF.jpg",
     "revision": null
   }, {
-    "url": "assets/index-Cn3scx9R.js",
+    "url": "assets/index-D3Tq-Elt.css",
     "revision": null
   }, {
-    "url": "assets/index-2jVn6M4z.css",
+    "url": "assets/index-Ci6ra8jr.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Azan_71f50da5.mp3",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "ced22438e4e742d8c895a0a34d373d94"
+    "revision": "005d3649a0139b9725224094e36487ca"
   }, {
     "url": "icon.svg",
-    "revision": "9ab964f75e9581c0bafb2e6b32b4d929"
+    "revision": "a30a270403750b64e1422bac8936c1c5"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "a5aeafe3d0deb42df3392a67cdba763c"
+    "revision": "52d4e07c1ee8acc1093925bfa4683238"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "65833949d0bf285fe994459a51bf756f"
+    "revision": "ed516985899eea579004ca810e7294b4"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "3e584f0ccbf98a6fd85a000e28888988"
+    "revision": "0b2165d0667be85981a9e3a64dae93cb"
   }, {
     "url": "sw-notifications.js",
     "revision": "4010a8cb27060362c3873467d912b3c1"
@@ -166,7 +169,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "8bccb87a7ee9e0222897af064992e805"
   }, {
     "url": "manifest.webmanifest",
-    "revision": "1432799880d41dafbb2e6117280f26c6"
+    "revision": "582959777e749312a64759b39557ebd0"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {

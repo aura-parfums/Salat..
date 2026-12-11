@@ -30,7 +30,7 @@ import { QuranMiniPlayerBar } from './QuranMiniPlayerBar';
 import { usePWAInstall } from './PWAInstallBanner';
 import { uiSounds } from '../utils/uiSounds';
 import { triggerHaptic } from '../utils/haptics';
-import appEmblemImg from '../assets/images/salat_sanctuary_icon_1796994107787.jpg';
+import appEmblemImg from '../assets/images/salat_luxury_crest_icon_1797008961857.jpg';
 
 const CLIENT_ENV_APK_URL =
   ((import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? '').trim();

@@ -240,7 +240,12 @@ export default function App() {
   const [devForceLockPreview, setDevForceLockPreview] = useState(false);
   const [previewMobileApp, setPreviewMobileApp] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return new URLSearchParams(window.location.search).get('mode') === 'app';
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('mode') === 'app') return true;
+    const isStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      (window.navigator as { standalone?: boolean }).standalone === true;
+    return isStandalone && sp.get('mode') !== 'web';
   });
 
   const isAndroidNativeShell =
@@ -259,7 +264,12 @@ export default function App() {
         return false;
       }
     }
-    return new URLSearchParams(window.location.search).get('mode') === 'app';
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('mode') === 'app') return true;
+    const isStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      (window.navigator as { standalone?: boolean }).standalone === true;
+    return isStandalone && sp.get('mode') !== 'web';
   });
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
     loadSavedLogs

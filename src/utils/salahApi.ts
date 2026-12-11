@@ -44,34 +44,36 @@ export interface ApiPrayerTimesResponse {
 const STORAGE_CITIES_CACHE_KEY = 'prayer_app_api_cities_v1';
 const STORAGE_TIMINGS_PREFIX = 'prayer_app_api_timings_v1_';
 
-export async function fetchApiHealth(): Promise<boolean> {
+async function safeFetchJson<T>(url: string): Promise<T | null> {
   try {
-    const res = await fetch('/api/v1/health');
-    if (!res.ok) return false;
-    const json = (await res.json()) as { status?: string };
-    return json.status === 'ok';
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const raw = await res.text();
+    const trimmed = raw.replace(/^\uFEFF/, '').trim();
+    if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) {
+      return null;
+    }
+    return JSON.parse(trimmed) as T;
   } catch {
-    return false;
+    return null;
   }
 }
 
+export async function fetchApiHealth(): Promise<boolean> {
+  const json = await safeFetchJson<{ status?: string }>('/api/v1/health');
+  return json?.status === 'ok';
+}
+
 export async function fetchAvailableMoroccanCities(): Promise<ApiCityRecord[]> {
-  try {
-    const res = await fetch('/api/v1/available-cities');
-    if (res.ok) {
-      const json = (await res.json()) as { cities?: ApiCityRecord[] };
-      const list = Array.isArray(json.cities) ? json.cities : [];
-      if (list.length > 0) {
-        try {
-          localStorage.setItem(STORAGE_CITIES_CACHE_KEY, JSON.stringify(list));
-        } catch {
-          // Ignore storage quota error
-        }
-        return list;
-      }
+  const json = await safeFetchJson<{ cities?: ApiCityRecord[] }>('/api/v1/available-cities');
+  const list = Array.isArray(json?.cities) ? json.cities : [];
+  if (list.length > 0) {
+    try {
+      localStorage.setItem(STORAGE_CITIES_CACHE_KEY, JSON.stringify(list));
+    } catch {
+      // Ignore storage quota error
     }
-  } catch {
-    // Fallback to offline cache
+    return list;
   }
 
   try {
@@ -89,21 +91,16 @@ export async function fetchAvailableMoroccanCities(): Promise<ApiCityRecord[]> {
 
 export async function fetchPrayerTimesByCityId(cityId: number): Promise<ApiPrayerTimesResponse> {
   const cacheKey = `${STORAGE_TIMINGS_PREFIX}${cityId}`;
-  try {
-    const res = await fetch(`/api/v1/prayer-times?cityId=${encodeURIComponent(cityId)}`);
-    if (res.ok) {
-      const data = (await res.json()) as ApiPrayerTimesResponse;
-      if (data?.data?.timings?.length) {
-        try {
-          localStorage.setItem(cacheKey, JSON.stringify(data));
-        } catch {
-          // Ignore storage quota error
-        }
-      }
-      return data;
+  const data = await safeFetchJson<ApiPrayerTimesResponse>(
+    `/api/v1/prayer-times?cityId=${encodeURIComponent(cityId)}`
+  );
+  if (data?.data?.timings?.length) {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(data));
+    } catch {
+      // Ignore storage quota error
     }
-  } catch {
-    // Offline fallback below
+    return data;
   }
 
   try {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import { Award, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { QuranRewardState } from '../data/quranRewards';
 
@@ -34,16 +35,21 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
         {/* Warm sanctuary radial glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.22),transparent_72%)]"
+          className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.24),transparent_72%)] animate-soft-breathe"
         />
 
         {/* Geometric Seal Emblem */}
-        <div className="relative z-10 flex items-center justify-center pt-1">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.72, y: 8 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 24, delay: 0.05 }}
+          className="relative z-10 flex items-center justify-center pt-1"
+        >
           {isKhatmah ? (
             <div className="relative w-24 h-24 flex items-center justify-center">
               <svg
                 viewBox="0 0 120 120"
-                className="w-24 h-24 text-[#805600] dark:text-[#F4B858]"
+                className="w-24 h-24 text-[#805600] dark:text-[#F4B858] animate-seal-spin-slow"
                 fill="none"
                 aria-hidden="true"
               >
@@ -99,11 +105,11 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
               {isSpecial ? (
                 <BookOpen className="w-7 h-7" aria-hidden="true" />
               ) : (
-                <Check className="w-8 h-8 stroke-[2.5]" aria-hidden="true" />
+                <Check className="w-8 h-8 stroke-[2.5] animate-check-pop" aria-hidden="true" />
               )}
             </div>
           )}
-        </div>
+        </motion.div>
 
         {/* Title & Subtitle */}
         <div className="relative z-10 flex flex-col gap-1.5 w-full">

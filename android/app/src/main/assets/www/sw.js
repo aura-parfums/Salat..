@@ -94,7 +94,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "81f1470731778e6efd26dd2aff232d90"
+    "revision": "04f12ab40c11fc05b6e13153b6640009"
   }, {
     "url": "icon.svg",
     "revision": "9ab964f75e9581c0bafb2e6b32b4d929"
@@ -135,10 +135,10 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/salat_sanctuary_icon_1796994107787-BlbUlVHW.jpg",
     "revision": null
   }, {
-    "url": "assets/index-px1QwvtJ.js",
+    "url": "assets/index-Cn3scx9R.js",
     "revision": null
   }, {
-    "url": "assets/index-5xm_HsX1.css",
+    "url": "assets/index-2jVn6M4z.css",
     "revision": null
   }, {
     "url": "assets/aistudio/Azan_71f50da5.mp3",
@@ -169,7 +169,9 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "1432799880d41dafbb2e6117280f26c6"
   }], {});
   workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
+    denylist: [/^\/api\//]
+  }));
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({

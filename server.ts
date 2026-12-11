@@ -50,13 +50,12 @@ async function fetchExternalJson(url: string, retries = 1): Promise<{ status: nu
     }
 
     const text = await response.text();
-    let parsed: unknown;
     try {
-      parsed = JSON.parse(text);
+      const parsed = JSON.parse(text) as unknown;
+      return { status: response.status, body: parsed };
     } catch {
-      parsed = { error: 'Invalid JSON response from upstream API' };
+      return { status: 502, body: { error: 'Invalid JSON response from upstream API' } };
     }
-    return { status: response.status, body: parsed };
   } catch (err) {
     if (retries > 0) {
       await new Promise((resolve) => setTimeout(resolve, 350));
@@ -382,6 +381,11 @@ async function startServer(): Promise<void> {
       return;
     }
     res.download(apkPath, 'Salat-v1.0.0.apk');
+  });
+
+  // Ensure unknown /api routes always return JSON rather than SPA index.html
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found' });
   });
 
   // Mount Vite in dev, or serve static dist/ in production

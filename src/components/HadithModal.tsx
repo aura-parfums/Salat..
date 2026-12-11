@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Share2, X } from 'lucide-react';
 import { HadithItem } from '../data/hadiths';
 import { ShareCardModal } from './ShareCardModal';
@@ -73,9 +74,18 @@ export const HadithModal: React.FC<HadithModalProps> = ({
         </div>
 
         <div className="overflow-y-auto py-1">
-          <p className="font-body text-[15px] leading-[28px] text-[#191C23] dark:text-[#F5F6FA]">
-            {hadith.fullText}
-          </p>
+          <AnimatePresence mode="wait">
+            <motion.p
+              key={hadith.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="font-body text-[15px] leading-[28px] text-[#191C23] dark:text-[#F5F6FA]"
+            >
+              {hadith.fullText}
+            </motion.p>
+          </AnimatePresence>
         </div>
 
         <div className="flex items-center justify-between pt-3 border-t border-[#D4C4B1]/60 dark:border-[#2A2E37]">

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
   BookOpen,
@@ -138,14 +139,20 @@ const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings
           return (
             <span
               key={id}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold whitespace-nowrap ${
-                isActive
-                  ? 'bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-sm'
-                  : 'text-[#A9ABB4]'
+              className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold whitespace-nowrap ${
+                isActive ? 'text-[#281800]' : 'text-[#A9ABB4]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
+              {isActive && (
+                <motion.span
+                  layoutId="gallery-phone-nav-pill"
+                  transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] shadow-sm"
+                />
+              )}
+              <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="relative z-10">{label}</span>
             </span>
           );
         })}
@@ -198,13 +205,13 @@ export const RealAppHomePreview: React.FC<{
               alt={heroImage.alt}
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
-              className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06]"
+              className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] animate-celestial-kenburns"
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
           )}
           <div className="absolute inset-0 bg-gradient-to-b from-[#0C1526]/60 via-[#1B2235]/30 to-[#10131A]/92" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.16),transparent_68%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.16),transparent_68%)] animate-soft-breathe" />
           <svg
             viewBox="0 0 360 140"
             preserveAspectRatio="xMidYMin slice"
@@ -212,7 +219,14 @@ export const RealAppHomePreview: React.FC<{
             aria-hidden="true"
           >
             {CELESTIAL_STARS.map((star, idx) => (
-              <circle key={idx} cx={star.cx} cy={star.cy} r={star.r} fill="#FFE5B8" opacity="0.65" />
+              <circle
+                key={idx}
+                cx={star.cx}
+                cy={star.cy}
+                r={star.r}
+                fill="#FFE5B8"
+                className="animate-star-twinkle"
+              />
             ))}
           </svg>
         </div>
@@ -430,17 +444,25 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
               </div>
             </div>
 
-            {/* Golden acoustic ripple rings radiating from minaret crescent */}
-            <svg
-              viewBox="0 0 390 786"
-              className="absolute inset-0 w-full h-full pointer-events-none"
-              aria-hidden="true"
-            >
-              <circle cx="195" cy="252" r="46" fill="none" stroke="#F4B858" strokeOpacity="0.45" strokeWidth="1.4" />
-              <circle cx="195" cy="252" r="88" fill="none" stroke="#F4B858" strokeOpacity="0.28" strokeWidth="1.2" />
-              <circle cx="195" cy="252" r="134" fill="none" stroke="#F4B858" strokeOpacity="0.16" strokeWidth="1" />
-              <circle cx="195" cy="252" r="184" fill="none" stroke="#F4B858" strokeOpacity="0.08" strokeWidth="1" />
-            </svg>
+            {/* Live Golden Acoustic Ripple Rings radiating from minaret crescent */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+              <span
+                style={{ top: '32%', left: '50%' }}
+                className="absolute w-80 h-80 rounded-full border border-[#F4B858]/55 animate-minaret-ripple"
+              />
+              <span
+                style={{ top: '32%', left: '50%' }}
+                className="absolute w-80 h-80 rounded-full border border-[#F4B858]/45 animate-minaret-ripple animate-minaret-ripple-delay-1"
+              />
+              <span
+                style={{ top: '32%', left: '50%' }}
+                className="absolute w-80 h-80 rounded-full border border-[#F4B858]/35 animate-minaret-ripple animate-minaret-ripple-delay-2"
+              />
+              <span
+                style={{ top: '32%', left: '50%' }}
+                className="absolute w-80 h-80 rounded-full border border-[#F4B858]/25 animate-minaret-ripple animate-minaret-ripple-delay-3"
+              />
+            </div>
 
             <header className="relative z-10 flex flex-col items-center px-5 pt-12 gap-2 text-center">
               <span className="text-sm font-semibold text-[#FFD9A3]/90">الأذان</span>
@@ -472,7 +494,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   alt="صورة مسجد وقت المغرب"
                   referrerPolicy="no-referrer"
                   onError={() => setLockMosqueFailed(true)}
-                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05]"
+                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05] animate-celestial-kenburns"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
@@ -682,7 +704,11 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
 
               {/* Fixed 276px Rotating Amber Tasbih Stage */}
               <div className="relative w-full h-[276px] flex items-center justify-center">
-                <svg viewBox="0 0 268 268" className="absolute w-[260px] h-[260px]" aria-hidden="true">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute w-52 h-52 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.16)_0%,transparent_72%)] animate-soft-breathe"
+                />
+                <svg viewBox="0 0 268 268" className="absolute w-[260px] h-[260px] animate-seal-spin-slow" aria-hidden="true">
                   <circle cx="134" cy="134" r="112" fill="none" stroke="#C69749" strokeOpacity="0.35" strokeWidth="1.6" />
                   <polygon points="134,8 129,15 139,15" fill="#F4B858" />
                   {Array.from({ length: 33 }, (_, idx) => {
@@ -776,15 +802,23 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveId(item.id)}
-                className={`text-start rounded-2xl p-4 sm:p-5 border transition-[background-color,border-color] duration-150 ${
+                className={`relative overflow-hidden text-start rounded-2xl p-4 sm:p-5 border transition-[transform,background-color,border-color] duration-200 active:scale-[0.99] ${
                   isSelected
-                    ? 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#F4B858] shadow-[0_8px_24px_rgba(244,184,88,0.1)]'
-                    : 'bg-transparent border-[#D4C4B1]/60 dark:border-[#2A2E37]/80 hover:bg-[#F2F3FD]/60 dark:hover:bg-[#191C23]/50'
+                    ? 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#F4B858] shadow-[0_8px_24px_rgba(244,184,88,0.12)]'
+                    : 'bg-transparent border-[#D4C4B1]/60 dark:border-[#2A2E37]/80 hover:bg-[#F2F3FD]/60 dark:hover:bg-[#191C23]/50 hover:border-[#F4B858]/40'
                 }`}
               >
+                {isSelected && (
+                  <motion.span
+                    layoutId="gallery-desktop-selector-accent"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    aria-hidden="true"
+                    className="absolute top-3 bottom-3 right-0 w-1 rounded-l-full bg-[#F4B858]"
+                  />
+                )}
                 <div className="flex items-start gap-3.5">
                   <span
-                    className={`font-display text-sm font-bold tabular-nums pt-0.5 ${
+                    className={`font-display text-sm font-bold tabular-nums pt-0.5 transition-colors ${
                       isSelected
                         ? 'text-[#805600] dark:text-[#F4B858]'
                         : 'text-[#504537]/70 dark:text-[#A9ABB4]/60'
@@ -799,11 +833,20 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                     <p className="font-body text-xs sm:text-[13px] leading-[1.7] text-[#504537] dark:text-[#A9ABB4]">
                       {item.subtitleAr}
                     </p>
-                    {isSelected && (
-                      <p className="mt-2.5 text-[11px] font-medium text-[#805600] dark:text-[#FFD9A3]">
-                        {item.highlightAr}
-                      </p>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isSelected && (
+                        <motion.p
+                          key={`highlight-${item.id}`}
+                          initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                          animate={{ opacity: 1, height: 'auto', marginTop: 10 }}
+                          exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                          className="overflow-hidden text-[11px] font-medium text-[#805600] dark:text-[#FFD9A3]"
+                        >
+                          {item.highlightAr}
+                        </motion.p>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </div>
               </button>
@@ -812,30 +855,41 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
         </div>
 
         {/* Exact Scaled 1:1 Android Device Frame (390x786 viewport scaled cleanly to 285x574) */}
-        <div className="lg:col-span-6 flex flex-col items-center gap-5">
+        <div className="lg:col-span-6 flex flex-col items-center gap-5 relative">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-8 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.14)_0%,transparent_70%)] blur-2xl animate-soft-breathe"
+          />
           <div className="relative mx-auto rounded-[44px] bg-[#0B0E15] p-2.5 border-[3px] border-[#2A2E37] shadow-[0_24px_60px_rgba(8,12,24,0.38)]">
             <div aria-hidden="true" className="mx-auto mb-2 w-20 h-1.5 rounded-full bg-[#242936]" />
             <div
               className="relative overflow-hidden rounded-[32px] border border-white/10 bg-[#10131A]"
               style={{ width: 285, height: 574 }}
             >
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: 390,
-                  height: 786,
-                  transform: 'scale(0.730769)',
-                  transformOrigin: 'top left',
-                }}
-              >
-                {renderExactMobileScreen(activeScreen.id)}
-              </div>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeScreen.id}
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.985 }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: 390,
+                    height: 786,
+                    transform: 'scale(0.730769)',
+                    transformOrigin: 'top left',
+                  }}
+                >
+                  {renderExactMobileScreen(activeScreen.id)}
+                </motion.div>
+              </AnimatePresence>
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5 w-full max-w-md">
+          <div className="grid grid-cols-5 gap-1.5 w-full max-w-md relative z-10">
             {SHOWCASE_SCREENS.map((item) => {
               const active = item.id === activeId;
               return (
@@ -843,13 +897,21 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveId(item.id)}
-                  className={`py-2 px-1.5 rounded-xl border text-[11px] font-title font-semibold transition-colors text-center truncate ${
+                  className={`relative py-2 px-1.5 rounded-xl border text-[11px] font-title font-semibold transition-colors text-center truncate ${
                     active
-                      ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800] border-transparent'
-                      : 'bg-[#F2F3FD] dark:bg-[#191C23] text-[#504537] dark:text-[#A9ABB4] border-[#D4C4B1]/70 dark:border-[#2A2E37]'
+                      ? 'text-[#EFF0FA] dark:text-[#281800] border-transparent'
+                      : 'bg-[#F2F3FD] dark:bg-[#191C23] text-[#504537] dark:text-[#A9ABB4] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
                   }`}
                 >
-                  {item.shortLabelAr}
+                  {active && (
+                    <motion.span
+                      layoutId="gallery-bottom-pill"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-xl bg-[#2D3038] dark:bg-[#F4B858]"
+                    />
+                  )}
+                  <span className="relative z-10">{item.shortLabelAr}</span>
                 </button>
               );
             })}

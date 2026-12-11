@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   Bell,
@@ -87,7 +88,7 @@ function getCelestialSkyClasses(period: CelestialPeriod): {
 
 function getPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean): React.ReactNode {
   const cls = `w-3.5 h-3.5 shrink-0 ${
-    isNext ? 'text-[#F4B858]' : 'text-[#805600]/65 dark:text-[#A9ABB4]/70'
+    isNext ? 'text-[#F4B858] dark:text-[#805600]' : 'text-[#805600]/65 dark:text-[#A9ABB4]/70'
   }`;
   switch (prayerId) {
     case 'fajr':
@@ -303,7 +304,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] transition-opacity duration-500"
+                  className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06] transition-opacity duration-500 animate-celestial-kenburns"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
@@ -311,7 +312,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <div
                 className={`absolute inset-0 bg-gradient-to-b ${celestialSky.tint} transition-colors duration-1000`}
               />
-              <div className={`absolute inset-0 pointer-events-none ${celestialSky.aura}`} />
+              <div className={`absolute inset-0 pointer-events-none animate-soft-breathe ${celestialSky.aura}`} />
 
               {celestialSky.showStars && (
                 <svg
@@ -370,13 +371,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
               {/* Next Prayer Countdown */}
               <div className="flex flex-col items-center text-center gap-1.5 pt-2 pb-2 w-full">
-                <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
-                  {schedule.nextPrayer.nameAr}
-                </span>
-                <LiveCountdown
-                  targetTimeMs={schedule.nextPrayer.time.getTime()}
-                  fallback={schedule.countdownFormatted}
-                />
+                <motion.div
+                  key={schedule.nextPrayer.id}
+                  initial={{ opacity: 0.75, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                  className="flex flex-col items-center gap-1.5"
+                >
+                  <span className="font-title text-lg font-semibold text-[#F5F6FA] drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
+                    {schedule.nextPrayer.nameAr}
+                  </span>
+                  <LiveCountdown
+                    targetTimeMs={schedule.nextPrayer.time.getTime()}
+                    fallback={schedule.countdownFormatted}
+                  />
+                </motion.div>
                 <span
                   onClick={handleSecretTap}
                   className="text-xs font-medium text-[#D6D8E0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] select-none"
@@ -415,84 +424,97 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 </div>
 
                 {/* Live Inline Ultra-Accurate Qibla Compass directly inside the Countdown card */}
-                {(qibla.active || qibla.permissionError) && (
-                  <div
-                    role="region"
-                    aria-label="بوصلة القبلة المباشرة"
-                    className={`mt-3 w-full max-w-xs rounded-2xl bg-[#10131A]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center gap-3 text-start transition-colors animate-sheet-enter ${
-                      qibla.isAligned
-                        ? 'border-emerald-400/70 shadow-[0_0_20px_rgba(16,185,129,0.22)]'
-                        : 'border-[#F4B858]/40'
-                    }`}
-                  >
-                    <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="21"
-                        fill="#141822"
-                        stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
-                        strokeOpacity="0.45"
-                        strokeWidth="1.5"
-                      />
-                      {/* Top alignment marker (top edge of phone) */}
-                      <polygon points="24,2 21,7 27,7" fill={qibla.isAligned ? '#34D399' : '#A9ABB4'} />
-                      {/* Rotating Qibla needle pointing to the Kaaba */}
-                      <g transform={`rotate(${Math.round(qibla.deltaDeg ?? 0)} 24 24)`}>
-                        <line
-                          x1="24"
-                          y1="28"
-                          x2="24"
-                          y2="12"
-                          stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
-                          strokeWidth="2.5"
-                          strokeLinecap="round"
-                        />
-                        <polygon
-                          points="24,7 19.5,15 28.5,15"
-                          fill={qibla.isAligned ? '#34D399' : '#FFD9A3'}
-                        />
-                        <circle cx="24" cy="24" r="3" fill={qibla.isAligned ? '#34D399' : '#F4B858'} />
-                      </g>
-                    </svg>
-
-                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                      <span
-                        className={`text-xs font-bold leading-snug ${
-                          qibla.isAligned ? 'text-emerald-300' : 'text-[#F5F6FA]'
-                        }`}
-                      >
-                        {qibla.permissionError
-                          ? qibla.permissionError
-                          : qibla.noSensorDetected
-                          ? `باتجاه ${getArabicCardinalDirection(qibla.qiblaDeg)} (${qibla.qiblaDeg.toFixed(1)}°)`
-                          : qibla.deltaDeg === null
-                          ? 'جارٍ معايرة مستشعر الاتجاه...'
-                          : qibla.isAligned
-                          ? 'أنت باتجاه القبلة تماماً ✓'
-                          : qibla.deltaDeg > 0
-                          ? `أدر الهاتف يميناً ${Math.abs(Math.round(qibla.deltaDeg))}°`
-                          : `أدر الهاتف يساراً ${Math.abs(Math.round(qibla.deltaDeg))}°`}
-                      </span>
-                      <span className="text-[11px] text-[#A9ABB4] tabular-nums">
-                        {qibla.noSensorDetected
-                          ? 'البوصلة الحية تعمل على الهاتف مباشرة'
-                          : qibla.sensorAccuracy === 'low'
-                          ? 'حرّك الهاتف بشكل رقم 8 لمعايرة عالية الدقة'
-                          : `زاوية الكعبة ${qibla.qiblaDeg.toFixed(1)}°${qibla.usingGps ? ' · GPS دقيق' : ''}`}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={qibla.stopCompass}
-                      aria-label="إغلاق البوصلة"
-                      className="inline-flex items-center justify-center rounded-full w-10 h-10 text-[#A9ABB4] hover:text-[#F5F6FA] hover:bg-white/10 shrink-0"
+                <AnimatePresence>
+                  {(qibla.active || qibla.permissionError) && (
+                    <motion.div
+                      key="qibla-inline-panel"
+                      initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      role="region"
+                      aria-label="بوصلة القبلة المباشرة"
+                      className={`mt-3 w-full max-w-xs rounded-2xl bg-[#10131A]/85 backdrop-blur-md border px-3.5 py-2.5 flex items-center gap-3 text-start transition-colors ${
+                        qibla.isAligned
+                          ? 'border-emerald-400/70 shadow-[0_0_20px_rgba(16,185,129,0.22)]'
+                          : 'border-[#F4B858]/40'
+                      }`}
                     >
-                      <X className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
+                      <svg viewBox="0 0 48 48" className="w-12 h-12 shrink-0" aria-hidden="true">
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="21"
+                          fill="#141822"
+                          stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                          strokeOpacity="0.45"
+                          strokeWidth="1.5"
+                        />
+                        {/* Top alignment marker (top edge of phone) */}
+                        <polygon points="24,2 21,7 27,7" fill={qibla.isAligned ? '#34D399' : '#A9ABB4'} />
+                        {/* Rotating Qibla needle pointing to the Kaaba */}
+                        <g
+                          style={{
+                            transform: `rotate(${Math.round(qibla.deltaDeg ?? 0)}deg)`,
+                            transformOrigin: '24px 24px',
+                            transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }}
+                        >
+                          <line
+                            x1="24"
+                            y1="28"
+                            x2="24"
+                            y2="12"
+                            stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                            strokeWidth="2.5"
+                            strokeLinecap="round"
+                          />
+                          <polygon
+                            points="24,7 19.5,15 28.5,15"
+                            fill={qibla.isAligned ? '#34D399' : '#FFD9A3'}
+                          />
+                          <circle cx="24" cy="24" r="3" fill={qibla.isAligned ? '#34D399' : '#F4B858'} />
+                        </g>
+                      </svg>
+
+                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <span
+                          className={`text-xs font-bold leading-snug ${
+                            qibla.isAligned ? 'text-emerald-300' : 'text-[#F5F6FA]'
+                          }`}
+                        >
+                          {qibla.permissionError
+                            ? qibla.permissionError
+                            : qibla.noSensorDetected
+                            ? `باتجاه ${getArabicCardinalDirection(qibla.qiblaDeg)} (${qibla.qiblaDeg.toFixed(1)}°)`
+                            : qibla.deltaDeg === null
+                            ? 'جارٍ معايرة مستشعر الاتجاه...'
+                            : qibla.isAligned
+                            ? 'أنت باتجاه القبلة تماماً ✓'
+                            : qibla.deltaDeg > 0
+                            ? `أدر الهاتف يميناً ${Math.abs(Math.round(qibla.deltaDeg))}°`
+                            : `أدر الهاتف يساراً ${Math.abs(Math.round(qibla.deltaDeg))}°`}
+                        </span>
+                        <span className="text-[11px] text-[#A9ABB4] tabular-nums">
+                          {qibla.noSensorDetected
+                            ? 'البوصلة الحية تعمل على الهاتف مباشرة'
+                            : qibla.sensorAccuracy === 'low'
+                            ? 'حرّك الهاتف بشكل رقم 8 لمعايرة عالية الدقة'
+                            : `زاوية الكعبة ${qibla.qiblaDeg.toFixed(1)}°${qibla.usingGps ? ' · GPS دقيق' : ''}`}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={qibla.stopCompass}
+                        aria-label="إغلاق البوصلة"
+                        className="inline-flex items-center justify-center rounded-full w-10 h-10 text-[#A9ABB4] hover:text-[#F5F6FA] hover:bg-white/10 shrink-0"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
           </section>
@@ -535,35 +557,44 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             aria-label="مواقيت الصلاة اليومية"
             className="lg:rounded-3xl lg:bg-[#F2F3FD] dark:lg:bg-[#191C23] lg:border lg:border-[#D4C4B1] dark:lg:border-[#2A2E37] lg:p-6"
           >
-            {showRepeatPrompt && activeRepeatPrayer && (
-              <div className="mb-3 rounded-2xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-4 py-3 flex items-center justify-between gap-3 animate-sheet-enter">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Bell className="w-4 h-4 text-[#805600] dark:text-[#FFD9A3] shrink-0" aria-hidden="true" />
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
-                      حان وقت صلاة {activeRepeatPrayer.prayerNameAr}
-                    </span>
-                    <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
-                      {activeRepeatPrayer.time24h} · يستمر التذكير حتى تأكيد الصلاة
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('success');
-                    onConfirmRepeatPrayer(
-                      activeRepeatPrayer.prayerId,
-                      activeRepeatPrayer.dateKey
-                    );
-                  }}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[44px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
+            <AnimatePresence>
+              {showRepeatPrompt && activeRepeatPrayer && (
+                <motion.div
+                  key={activeRepeatPrayer.key}
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="mb-3 rounded-2xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-4 py-3 flex items-center justify-between gap-3"
                 >
-                  <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                  <span>صلّيت</span>
-                </button>
-              </div>
-            )}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Bell className="w-4 h-4 text-[#805600] dark:text-[#FFD9A3] shrink-0" aria-hidden="true" />
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                        حان وقت صلاة {activeRepeatPrayer.prayerNameAr}
+                      </span>
+                      <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                        {activeRepeatPrayer.time24h} · يستمر التذكير حتى تأكيد الصلاة
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('success');
+                      onConfirmRepeatPrayer(
+                        activeRepeatPrayer.prayerId,
+                        activeRepeatPrayer.dateKey
+                      );
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[44px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                    <span>صلّيت</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Refined Daily Progress Header */}
             <div className="flex items-center justify-between mb-2 lg:mb-4 px-1 lg:px-0 lg:pb-3 lg:border-b lg:border-[#D4C4B1]/60 dark:lg:border-[#2A2E37]">
@@ -643,7 +674,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             )}
 
             <ul className="contain-card flex flex-col divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/60">
-              {schedule.prayers.map((prayer) => {
+              {schedule.prayers.map((prayer, idx) => {
                 const isNext = prayer.id === schedule.nextPrayer.id;
                 const isDone = Boolean(completedPrayers[prayer.id]);
                 const isFutureLocked =
@@ -654,9 +685,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                 const isShaking = lockedShakeId === prayer.id;
 
                 return (
-                  <li key={prayer.id} className={isNext ? 'my-1.5 border-none' : ''}>
+                  <li
+                    key={prayer.id}
+                    style={{ '--stagger-index': idx } as React.CSSProperties}
+                    className={`animate-stagger-rise ${isNext ? 'my-1.5 border-none' : ''}`}
+                  >
                     <div
-                      className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color] duration-150 ${
+                      className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color,transform] duration-200 ${
                         isNext
                           ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.16)]'
                           : hasRipple
@@ -711,7 +746,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                                 />
                               )}
                               {isDone ? (
-                                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                                <Check className="w-3.5 h-3.5 stroke-[2.5] animate-check-pop" aria-hidden="true" />
                               ) : isFutureLocked ? (
                                 <Lock className="w-3 h-3 stroke-[2.25]" aria-hidden="true" />
                               ) : null}
@@ -789,7 +824,7 @@ const HadithCard: React.FC<HadithCardProps> = React.memo(({ hadith, onOpenHadith
 
   return (
     <>
-      <div className="relative rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] transition-[background-color,border-color] duration-150 hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]">
+      <div className="relative rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5 hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]">
         <button
           type="button"
           onClick={onOpenHadith}

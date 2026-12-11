@@ -41,7 +41,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
       {/* Soft warm sanctuary glow behind the Mihrab */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.13)_0%,rgba(9,22,38,0)_56%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.16)_0%,rgba(9,22,38,0)_56%)] animate-soft-breathe"
       />
 
       <div className="relative z-10 flex flex-col items-center text-center gap-5 animate-sheet-enter">
@@ -60,7 +60,17 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
           </defs>
 
           {/* Subtle Celestial Halo Ring */}
-          <circle cx="64" cy="62" r="56" stroke="#F4B858" strokeOpacity="0.12" strokeWidth="1" />
+          <circle
+            cx="64"
+            cy="62"
+            r="56"
+            stroke="#F4B858"
+            strokeOpacity="0.18"
+            strokeWidth="1"
+            strokeDasharray="3 5"
+            className="animate-seal-spin-slow"
+            style={{ transformOrigin: '64px 62px' }}
+          />
 
           {/* Outer Mihrab Pointed Archway */}
           <path

@@ -159,12 +159,34 @@ export function getFallbackAyahAudioUrl(
   return `https://cdn.islamic.network/quran/audio/${reciter.defaultBitrate}/${reciter.id}/${globalNum}.mp3`;
 }
 
+import { BUNDLED_SURAHS_META } from '../data/surahsMeta';
+
+const DIRECT_QURAN_API_BASE = 'https://api.alquran.cloud/v1';
+
 let cachedSurahList: QuranSurahMeta[] | null = null;
 const pageCache = new Map<number, QuranPageData>();
 const inflightPages = new Map<number, Promise<QuranPageData>>();
 
+async function fetchSafeJson<T>(url: string, signal?: AbortSignal): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!res.ok) return null;
+    const rawText = await res.text();
+    const trimmed = rawText.replace(/^\uFEFF/, '').trim();
+    if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) {
+      return null;
+    }
+    return JSON.parse(trimmed) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchSurahList(): Promise<QuranSurahMeta[]> {
-  if (cachedSurahList) return cachedSurahList;
+  if (cachedSurahList && cachedSurahList.length === 114) return cachedSurahList;
 
   const offlineList = await getOfflineSurahList();
   if (offlineList && offlineList.length === 114) {
@@ -172,37 +194,48 @@ export async function fetchSurahList(): Promise<QuranSurahMeta[]> {
     return offlineList;
   }
 
-  try {
-    const res = await fetch('/api/v1/quran/surahs');
-    if (!res.ok) {
-      throw new Error('تعذر تحميل فهرس السور');
-    }
-    const payload = (await res.json()) as { data?: QuranSurahMeta[] };
-    if (!Array.isArray(payload.data)) {
-      throw new Error('صيغة غير متوقعة لفهرس السور');
-    }
-    cachedSurahList = payload.data;
-    void saveOfflineSurahList(payload.data);
-    return payload.data;
-  } catch (err) {
-    if (offlineList && offlineList.length > 0) {
-      cachedSurahList = offlineList;
-      return offlineList;
-    }
-    throw err instanceof Error ? err : new Error('تعذر تحميل فهرس السور');
+  const localPayload = await fetchSafeJson<{ data?: QuranSurahMeta[] }>('/api/v1/quran/surahs');
+  if (localPayload && Array.isArray(localPayload.data) && localPayload.data.length === 114) {
+    cachedSurahList = localPayload.data;
+    void saveOfflineSurahList(localPayload.data);
+    return localPayload.data;
   }
+
+  const directPayload = await fetchSafeJson<{ data?: QuranSurahMeta[] }>(
+    `${DIRECT_QURAN_API_BASE}/surah`
+  );
+  if (directPayload && Array.isArray(directPayload.data) && directPayload.data.length === 114) {
+    cachedSurahList = directPayload.data;
+    void saveOfflineSurahList(directPayload.data);
+    return directPayload.data;
+  }
+
+  if (offlineList && offlineList.length > 0) {
+    cachedSurahList = offlineList;
+    return offlineList;
+  }
+
+  cachedSurahList = BUNDLED_SURAHS_META;
+  void saveOfflineSurahList(BUNDLED_SURAHS_META);
+  return BUNDLED_SURAHS_META;
 }
 
 export async function fetchSurahDetail(surahNumber: number): Promise<QuranSurahDetail> {
-  const res = await fetch(`/api/v1/quran/surah/${surahNumber}`);
-  if (!res.ok) {
-    throw new Error('تعذر تحميل بيانات السورة');
+  const localPayload = await fetchSafeJson<{ data?: QuranSurahDetail }>(
+    `/api/v1/quran/surah/${surahNumber}`
+  );
+  if (localPayload?.data && Array.isArray(localPayload.data.ayahs)) {
+    return localPayload.data;
   }
-  const payload = (await res.json()) as { data?: QuranSurahDetail };
-  if (!payload.data || !Array.isArray(payload.data.ayahs)) {
-    throw new Error('صيغة غير متوقعة لبيانات السورة');
+
+  const directPayload = await fetchSafeJson<{ data?: QuranSurahDetail }>(
+    `${DIRECT_QURAN_API_BASE}/surah/${surahNumber}/quran-uthmani`
+  );
+  if (directPayload?.data && Array.isArray(directPayload.data.ayahs)) {
+    return directPayload.data;
   }
-  return payload.data;
+
+  throw new Error('تعذر تحميل بيانات السورة، تأكد من الاتصال بالإنترنت');
 }
 
 export async function fetchMushafPage(pageNumber: number): Promise<QuranPageData> {
@@ -219,17 +252,25 @@ export async function fetchMushafPage(pageNumber: number): Promise<QuranPageData
       return offlinePage;
     }
 
-    const res = await fetch(`/api/v1/quran/page/${pageNumber}`);
-    if (!res.ok) {
-      throw new Error('تعذر تحميل صفحة المصحف');
+    const localPayload = await fetchSafeJson<{ data?: QuranPageData }>(
+      `/api/v1/quran/page/${pageNumber}`
+    );
+    if (localPayload?.data && Array.isArray(localPayload.data.ayahs)) {
+      pageCache.set(pageNumber, localPayload.data);
+      void saveOfflineMushafPage(localPayload.data);
+      return localPayload.data;
     }
-    const payload = (await res.json()) as { data?: QuranPageData };
-    if (!payload.data || !Array.isArray(payload.data.ayahs)) {
-      throw new Error('صيغة غير متوقعة لصفحة المصحف');
+
+    const directPayload = await fetchSafeJson<{ data?: QuranPageData }>(
+      `${DIRECT_QURAN_API_BASE}/page/${pageNumber}/quran-uthmani`
+    );
+    if (directPayload?.data && Array.isArray(directPayload.data.ayahs)) {
+      pageCache.set(pageNumber, directPayload.data);
+      void saveOfflineMushafPage(directPayload.data);
+      return directPayload.data;
     }
-    pageCache.set(pageNumber, payload.data);
-    void saveOfflineMushafPage(payload.data);
-    return payload.data;
+
+    throw new Error('تعذر تحميل صفحة المصحف، تأكد من الاتصال بالإنترنت');
   })();
 
   inflightPages.set(pageNumber, promise);

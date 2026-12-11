@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { CITIES, CityLocation, DEFAULT_CITY } from './data/cities';
 import { getDailyHadithIndex, HADITHS } from './data/hadiths';
 import { calculateDailySchedule, PrayerEntry, PrayerId } from './utils/prayerService';
@@ -1220,35 +1221,59 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleSelectTab('home')}
-              className={`py-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'home'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] border-b-2 border-[#F4B858]'
+                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
                   : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
               }`}
             >
-              الرئيسية
+              <span>الرئيسية</span>
+              {activeTab === 'home' && (
+                <motion.span
+                  layoutId="app-desktop-nav-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
+                />
+              )}
             </button>
             <button
               type="button"
               onClick={() => handleSelectTab('adhkar')}
-              className={`py-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'adhkar'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] border-b-2 border-[#F4B858]'
+                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
                   : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
               }`}
             >
-              الأذكار
+              <span>الأذكار</span>
+              {activeTab === 'adhkar' && (
+                <motion.span
+                  layoutId="app-desktop-nav-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
+                />
+              )}
             </button>
             <button
               type="button"
               onClick={() => handleSelectTab('quran')}
-              className={`py-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'quran'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] border-b-2 border-[#F4B858]'
+                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
                   : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
               }`}
             >
-              القرآن
+              <span>القرآن</span>
+              {activeTab === 'quran' && (
+                <motion.span
+                  layoutId="app-desktop-nav-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
+                />
+              )}
             </button>
             <button
               type="button"
@@ -1267,13 +1292,21 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleSelectTab('settings')}
-              className={`py-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'settings'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] border-b-2 border-[#F4B858]'
+                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
                   : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
               }`}
             >
-              الإعدادات
+              <span>الإعدادات</span>
+              {activeTab === 'settings' && (
+                <motion.span
+                  layoutId="app-desktop-nav-underline"
+                  transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
+                />
+              )}
             </button>
           </nav>
 

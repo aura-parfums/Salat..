@@ -615,6 +615,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val cacheDir = File(cacheDir, "api_cache").apply { mkdirs() }
         val cacheFile = File(cacheDir, "${upstreamUrl.hashCode()}.json")
 
+        fun isValidJsonPayload(raw: ByteArray): Boolean {
+            val text = raw.toString(Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            return text.startsWith("{") || text.startsWith("[")
+        }
+
         try {
             val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
@@ -623,29 +628,35 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             if (conn.responseCode in 200..299) {
                 val bytes = conn.inputStream.readBytes()
-                cacheFile.writeBytes(bytes)
-                return WebResourceResponse(
-                    "application/json",
-                    "UTF-8",
-                    200,
-                    "OK",
-                    mapOf("Content-Type" to "application/json; charset=utf-8"),
-                    ByteArrayInputStream(bytes)
-                )
+                if (isValidJsonPayload(bytes)) {
+                    cacheFile.writeBytes(bytes)
+                    return WebResourceResponse(
+                        "application/json",
+                        "UTF-8",
+                        200,
+                        "OK",
+                        mapOf("Content-Type" to "application/json; charset=utf-8"),
+                        ByteArrayInputStream(bytes)
+                    )
+                }
             }
         } catch (_: Exception) {
         }
 
         if (cacheFile.exists()) {
             val cachedBytes = cacheFile.readBytes()
-            return WebResourceResponse(
-                "application/json",
-                "UTF-8",
-                200,
-                "OK",
-                mapOf("Content-Type" to "application/json; charset=utf-8"),
-                ByteArrayInputStream(cachedBytes)
-            )
+            if (isValidJsonPayload(cachedBytes)) {
+                return WebResourceResponse(
+                    "application/json",
+                    "UTF-8",
+                    200,
+                    "OK",
+                    mapOf("Content-Type" to "application/json; charset=utf-8"),
+                    ByteArrayInputStream(cachedBytes)
+                )
+            } else {
+                cacheFile.delete()
+            }
         }
 
         return WebResourceResponse(

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   BellRing,
   ChevronLeft,
@@ -26,7 +27,7 @@ import { ShareCardModal } from './ShareCardModal';
 
 function getPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean): React.ReactNode {
   const cls = `w-4 h-4 shrink-0 ${
-    isNext ? 'text-[#F4B858]' : 'text-[#805600]/70 dark:text-[#A9ABB4]/70'
+    isNext ? 'text-[#F4B858] dark:text-[#805600]' : 'text-[#805600]/70 dark:text-[#A9ABB4]/70'
   }`;
   switch (prayerId) {
     case 'fajr':
@@ -147,12 +148,13 @@ export const WebPrayersView: React.FC<WebPrayersViewProps> = ({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover brightness-[0.95] contrast-[1.06]"
+                className="absolute inset-0 w-full h-full object-cover brightness-[0.95] contrast-[1.06] animate-celestial-kenburns"
               />
             ) : (
               <div className="absolute inset-0 bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-[#091626]/60 via-[#10131A]/55 to-[#10131A]/92" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(244,184,88,0.14),transparent_65%)] animate-soft-breathe" />
 
             <div className="relative z-10 flex flex-col items-center text-center gap-3 py-4">
               <span className="text-xs font-medium text-[#FFD9A3]">الصلاة القادمة</span>
@@ -190,63 +192,78 @@ export const WebPrayersView: React.FC<WebPrayersViewProps> = ({
                 </button>
               </div>
 
-              {(qibla.active || qibla.permissionError) && (
-                <div className="mt-2 w-full rounded-2xl bg-[#10131A]/90 border border-[#F4B858]/40 px-3.5 py-3 flex items-center gap-3 text-start">
-                  <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0" aria-hidden="true">
-                    <circle
-                      cx="24"
-                      cy="24"
-                      r="21"
-                      fill="#141822"
-                      stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
-                      strokeOpacity="0.45"
-                      strokeWidth="1.5"
-                    />
-                    <polygon points="24,2 21,7 27,7" fill={qibla.isAligned ? '#34D399' : '#A9ABB4'} />
-                    <g transform={`rotate(${Math.round(qibla.deltaDeg ?? 0)} 24 24)`}>
-                      <line
-                        x1="24"
-                        y1="28"
-                        x2="24"
-                        y2="12"
-                        stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                      <polygon
-                        points="24,7 19.5,15 28.5,15"
-                        fill={qibla.isAligned ? '#34D399' : '#FFD9A3'}
-                      />
-                    </g>
-                  </svg>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-[#F5F6FA]">
-                      {qibla.permissionError
-                        ? qibla.permissionError
-                        : qibla.noSensorDetected
-                        ? `باتجاه ${getArabicCardinalDirection(qibla.qiblaDeg)} (${qibla.qiblaDeg.toFixed(1)}°)`
-                        : qibla.deltaDeg === null
-                        ? 'جارٍ قراءة البوصلة...'
-                        : qibla.isAligned
-                        ? 'أنت باتجاه القبلة تماماً'
-                        : qibla.deltaDeg > 0
-                        ? `أدر الهاتف يميناً ${Math.abs(Math.round(qibla.deltaDeg))}°`
-                        : `أدر الهاتف يساراً ${Math.abs(Math.round(qibla.deltaDeg))}°`}
-                    </p>
-                    <p className="text-[11px] text-[#A9ABB4] tabular-nums">
-                      زاوية الكعبة {qibla.qiblaDeg.toFixed(1)}°
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={qibla.stopCompass}
-                    aria-label="إغلاق البوصلة"
-                    className="w-8 h-8 rounded-full text-[#A9ABB4] hover:text-[#F5F6FA] inline-flex items-center justify-center"
+              <AnimatePresence>
+                {(qibla.active || qibla.permissionError) && (
+                  <motion.div
+                    key="web-qibla-panel"
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="mt-2 w-full rounded-2xl bg-[#10131A]/90 border border-[#F4B858]/40 px-3.5 py-3 flex items-center gap-3 text-start"
                   >
-                    <X className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+                    <svg viewBox="0 0 48 48" className="w-11 h-11 shrink-0" aria-hidden="true">
+                      <circle
+                        cx="24"
+                        cy="24"
+                        r="21"
+                        fill="#141822"
+                        stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                        strokeOpacity="0.45"
+                        strokeWidth="1.5"
+                      />
+                      <polygon points="24,2 21,7 27,7" fill={qibla.isAligned ? '#34D399' : '#A9ABB4'} />
+                      <g
+                        style={{
+                          transform: `rotate(${Math.round(qibla.deltaDeg ?? 0)}deg)`,
+                          transformOrigin: '24px 24px',
+                          transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        }}
+                      >
+                        <line
+                          x1="24"
+                          y1="28"
+                          x2="24"
+                          y2="12"
+                          stroke={qibla.isAligned ? '#34D399' : '#F4B858'}
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        />
+                        <polygon
+                          points="24,7 19.5,15 28.5,15"
+                          fill={qibla.isAligned ? '#34D399' : '#FFD9A3'}
+                        />
+                      </g>
+                    </svg>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-[#F5F6FA]">
+                        {qibla.permissionError
+                          ? qibla.permissionError
+                          : qibla.noSensorDetected
+                          ? `باتجاه ${getArabicCardinalDirection(qibla.qiblaDeg)} (${qibla.qiblaDeg.toFixed(1)}°)`
+                          : qibla.deltaDeg === null
+                          ? 'جارٍ قراءة البوصلة...'
+                          : qibla.isAligned
+                          ? 'أنت باتجاه القبلة تماماً'
+                          : qibla.deltaDeg > 0
+                          ? `أدر الهاتف يميناً ${Math.abs(Math.round(qibla.deltaDeg))}°`
+                          : `أدر الهاتف يساراً ${Math.abs(Math.round(qibla.deltaDeg))}°`}
+                      </p>
+                      <p className="text-[11px] text-[#A9ABB4] tabular-nums">
+                        زاوية الكعبة {qibla.qiblaDeg.toFixed(1)}°
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={qibla.stopCompass}
+                      aria-label="إغلاق البوصلة"
+                      className="w-8 h-8 rounded-full text-[#A9ABB4] hover:text-[#F5F6FA] inline-flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </section>
 
@@ -314,12 +331,16 @@ export const WebPrayersView: React.FC<WebPrayersViewProps> = ({
             </div>
 
             <ul className="flex flex-col divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37]/60">
-              {schedule.prayers.map((prayer) => {
+              {schedule.prayers.map((prayer, idx) => {
                 const isNext = prayer.id === schedule.nextPrayer.id;
                 return (
-                  <li key={prayer.id} className={isNext ? 'my-1.5 border-none' : ''}>
+                  <li
+                    key={prayer.id}
+                    style={{ '--stagger-index': idx } as React.CSSProperties}
+                    className={`animate-stagger-rise ${isNext ? 'my-1.5 border-none' : ''}`}
+                  >
                     <div
-                      className={`flex items-center justify-between px-4 py-3.5 ${
+                      className={`flex items-center justify-between px-4 py-3.5 transition-[transform,background-color] duration-200 ${
                         isNext
                           ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.14)]'
                           : 'rounded-xl'

@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import { Check, Sparkles } from 'lucide-react';
 import { PrayerId } from '../utils/prayerService';
 
@@ -181,13 +182,18 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
         {/* Soft warm sanctuary glow at top of the reward card */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.22),transparent_72%)]"
+          className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.24),transparent_72%)] animate-soft-breathe"
         />
 
         {/* Classic Reward Crest */}
-        <div className="relative z-10 flex items-center justify-center pt-1">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.72, y: 8 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 24, delay: 0.05 }}
+          className="relative z-10 flex items-center justify-center pt-1"
+        >
           <PrayerRewardCrest isFullDay={isFullDay} streakDays={reward.streakDays} />
-        </div>
+        </motion.div>
 
         {/* Titles & Spiritual Blessing */}
         {isFullDay ? (
@@ -228,12 +234,13 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
         {/* 5-Prayer Daily Journey Strip */}
         <div className="relative z-10 w-full flex flex-col gap-2">
           <div className="grid grid-cols-5 gap-1.5">
-            {DAILY_PRAYER_LABELS.map((item) => {
+            {DAILY_PRAYER_LABELS.map((item, idx) => {
               const done = isFullDay || Boolean(completedPrayers[item.id]);
               return (
                 <div
                   key={item.id}
-                  className={`flex flex-col items-center gap-1 rounded-xl py-2 px-1 border transition-colors ${
+                  style={{ '--stagger-index': idx } as React.CSSProperties}
+                  className={`animate-stagger-rise flex flex-col items-center gap-1 rounded-xl py-2 px-1 border transition-colors ${
                     done
                       ? 'bg-[#F4B858]/16 border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]'
                       : 'bg-[#ECEDF8]/50 dark:bg-[#10131A]/70 border-[#D4C4B1]/45 dark:border-[#2A2E37] text-[#504537]/70 dark:text-[#A9ABB4]/60'
@@ -242,7 +249,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                   <span
                     className={`w-4 h-4 rounded-full flex items-center justify-center ${
                       done
-                        ? 'bg-[#805600] dark:bg-[#F4B858] text-white dark:text-[#281800]'
+                        ? 'bg-[#805600] dark:bg-[#F4B858] text-white dark:text-[#281800] animate-check-pop'
                         : 'border border-current opacity-40'
                     }`}
                   >

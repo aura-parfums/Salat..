@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -9,6 +9,8 @@ const APP_ICON_SRC = '/src/assets/images/salat_app_icon_1796955927758.jpg';
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
   const [fadingOut, setFadingOut] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const prefersReduced =
@@ -19,13 +21,13 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
     const endDelay = prefersReduced ? 700 : 2350;
 
     const fadeTimer = window.setTimeout(() => setFadingOut(true), fadeDelay);
-    const doneTimer = window.setTimeout(() => onComplete(), endDelay);
+    const doneTimer = window.setTimeout(() => onCompleteRef.current(), endDelay);
 
     return () => {
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [onComplete]);
+  }, []);
 
   return (
     <div

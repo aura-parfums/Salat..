@@ -18160,17 +18160,19 @@ var APP_ICON_SRC = "/src/assets/images/salat_app_icon_1796955927758.jpg";
 var SplashScreen = ({ onComplete }) => {
 	const [fadingOut, setFadingOut] = (0, import_react.useState)(false);
 	const [imgFailed, setImgFailed] = (0, import_react.useState)(false);
+	const onCompleteRef = (0, import_react.useRef)(onComplete);
+	onCompleteRef.current = onComplete;
 	(0, import_react.useEffect)(() => {
 		const prefersReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const fadeDelay = prefersReduced ? 500 : 1850;
 		const endDelay = prefersReduced ? 700 : 2350;
 		const fadeTimer = window.setTimeout(() => setFadingOut(true), fadeDelay);
-		const doneTimer = window.setTimeout(() => onComplete(), endDelay);
+		const doneTimer = window.setTimeout(() => onCompleteRef.current(), endDelay);
 		return () => {
 			window.clearTimeout(fadeTimer);
 			window.clearTimeout(doneTimer);
 		};
-	}, [onComplete]);
+	}, []);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		role: "presentation",
 		onClick: () => {
@@ -18921,6 +18923,9 @@ function App() {
 	const [activeReward, setActiveReward] = (0, import_react.useState)(null);
 	const [showSplash, setShowSplash] = (0, import_react.useState)(true);
 	const [completedByDate, setCompletedByDate] = (0, import_react.useState)(loadSavedLogs);
+	const handleSplashComplete = (0, import_react.useCallback)(() => {
+		setShowSplash(false);
+	}, []);
 	const handleUpdateSettings = (0, import_react.useCallback)((next) => {
 		setSettings(next);
 		saveSalatSettings(next);
@@ -19242,7 +19247,7 @@ function App() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col",
 		children: [
-			showSplash && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SplashScreen, { onComplete: () => setShowSplash(false) }),
+			showSplash && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SplashScreen, { onComplete: handleSplashComplete }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfflineIndicator, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("header", {
 				className: "hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/90 dark:bg-[#10131A]/90 backdrop-blur-md sticky top-0 z-30",

@@ -173,6 +173,10 @@ export default function App() {
     loadSavedLogs
   );
 
+  const handleSplashComplete = useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
   const handleUpdateSettings = useCallback((next: SalatSettings) => {
     setSettings(next);
     saveSalatSettings(next);
@@ -592,7 +596,7 @@ export default function App() {
   // Clean Home Screen (Focus Lock runs silently in the background)
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
       <OfflineIndicator />
       {/* Desktop Top Bar (3-zone contract: Brand — Nav Links — Primary Action) */}
       <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/90 dark:bg-[#10131A]/90 backdrop-blur-md sticky top-0 z-30">

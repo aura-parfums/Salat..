@@ -89,6 +89,13 @@ class PrayerLockActivity : AppCompatActivity() {
         btnCloseAdhan.setOnClickListener {
             adhanContainer.visibility = View.GONE
             reminderContainer.visibility = View.VISIBLE
+            try {
+                startService(
+                    Intent(this, PrayerOverlayService::class.java)
+                        .setAction(PrayerOverlayService.ACTION_STOP_AUDIO_ONLY)
+                )
+            } catch (_: Exception) {
+            }
         }
 
         btnConfirmPrayer.setOnClickListener {

@@ -7,7 +7,7 @@
 
     <style name="Theme.Salat.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/salat_bg_splash</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_img</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/transparent_splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.Salat</item>
     </style>
 

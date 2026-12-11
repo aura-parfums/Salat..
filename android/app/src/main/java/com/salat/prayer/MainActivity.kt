@@ -15,6 +15,8 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Base64
@@ -49,10 +51,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private var sensorManager: SensorManager? = null
     private var rotationSensor: Sensor? = null
+    private var accelSensor: Sensor? = null
+    private var magSensor: Sensor? = null
+    private val lastAccel = FloatArray(3)
+    private val lastMag = FloatArray(3)
+    private var hasAccel = false
+    private var hasMag = false
     private var compassActive = false
     private var compassDeclination = 0f
     private var lastCompassDispatchMs = 0L
     private var currentSensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+    private var promptedOverlayThisSession = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -214,6 +223,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (sensorManager == null) {
             sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
             rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            if (rotationSensor == null) {
+                accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+                magSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+            }
         }
         compassDeclination = try {
             GeomagneticField(
@@ -231,12 +244,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun stopNativeCompass() {
         compassActive = false
+        hasAccel = false
+        hasMag = false
         runOnUiThread { unregisterCompassSensor() }
     }
 
     private fun registerCompassSensor() {
-        val sensor = rotationSensor ?: return
-        sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        val rot = rotationSensor
+        if (rot != null) {
+            sensorManager?.registerListener(this, rot, SensorManager.SENSOR_DELAY_UI)
+        } else {
+            accelSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+            magSensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+        }
     }
 
     private fun unregisterCompassSensor() {
@@ -244,15 +264,66 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (!compassActive || event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        if (!compassActive) return
+
+        val rotationMatrix = FloatArray(9)
+        var ready = false
+
+        when (event.sensor.type) {
+            Sensor.TYPE_ROTATION_VECTOR -> {
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                ready = true
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                val alpha = 0.22f
+                if (!hasAccel) {
+                    System.arraycopy(event.values, 0, lastAccel, 0, 3)
+                    hasAccel = true
+                } else {
+                    for (i in 0..2) {
+                        lastAccel[i] = lastAccel[i] + alpha * (event.values[i] - lastAccel[i])
+                    }
+                }
+                if (hasAccel && hasMag) {
+                    ready = SensorManager.getRotationMatrix(rotationMatrix, null, lastAccel, lastMag)
+                }
+            }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                val alpha = 0.22f
+                if (!hasMag) {
+                    System.arraycopy(event.values, 0, lastMag, 0, 3)
+                    hasMag = true
+                } else {
+                    for (i in 0..2) {
+                        lastMag[i] = lastMag[i] + alpha * (event.values[i] - lastMag[i])
+                    }
+                }
+                if (hasAccel && hasMag) {
+                    ready = SensorManager.getRotationMatrix(rotationMatrix, null, lastAccel, lastMag)
+                }
+            }
+        }
+
+        if (!ready) return
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastCompassDispatchMs < 50L) return
         lastCompassDispatchMs = nowMs
 
-        val rotationMatrix = FloatArray(9)
-        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+        // Remap coordinate axes when device is held upright (> ~48 deg tilt) to prevent gimbal lock
+        val adjustedMatrix = FloatArray(9)
+        if (kotlin.math.abs(rotationMatrix[7]) > 0.74f) {
+            SensorManager.remapCoordinateSystem(
+                rotationMatrix,
+                SensorManager.AXIS_X,
+                SensorManager.AXIS_Z,
+                adjustedMatrix
+            )
+        } else {
+            System.arraycopy(rotationMatrix, 0, adjustedMatrix, 0, 9)
+        }
+
         val orientation = FloatArray(3)
-        SensorManager.getOrientation(rotationMatrix, orientation)
+        SensorManager.getOrientation(adjustedMatrix, orientation)
 
         val magneticAzimuthDeg = Math.toDegrees(orientation[0].toDouble()).toFloat()
         val trueHeading = ((magneticAzimuthDeg + compassDeclination) % 360f + 360f) % 360f
@@ -269,7 +340,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        if (sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
+        if (sensor?.type == Sensor.TYPE_ROTATION_VECTOR || sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
             currentSensorAccuracy = accuracy
         }
     }
@@ -506,13 +577,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun promptOverlayPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            val prefs = getSharedPreferences("salat_ui_prefs", MODE_PRIVATE)
-            if (prefs.getBoolean("asked_overlay", false)) return
-            prefs.edit().putBoolean("asked_overlay", true).apply()
+            if (promptedOverlayThisSession) return
+            promptedOverlayThisSession = true
 
             AlertDialog.Builder(this)
                 .setTitle("تفعيل شاشة الأذان والتذكير فوق التطبيقات")
-                .setMessage("لتظهر شاشة الأذان وقفل التذكير تلقائياً فوق أي تطبيق أو أثناء سكون الهاتف، يُرجى تفعيل إذن «الظهور فوق التطبيقات الأخرى».")
+                .setMessage("لتظهر شاشة الأذان وقفل التذكير تلقائياً عندما تكون خارج التطبيق أو أثناء سكون الهاتف، يُرجى تفعيل إذن «الظهور فوق التطبيقات الأخرى».")
                 .setPositiveButton("تفعيل الآن") { _, _ ->
                     val intent = Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -622,6 +692,74 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 File(context.filesDir, "adhan_voices/custom.audio").delete()
             } catch (_: Exception) {
             }
+        }
+
+        @JavascriptInterface
+        fun hasOverlayAccess(): Boolean {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+        }
+
+        @JavascriptInterface
+        fun openOverlaySettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun hasFullScreenIntentAccess(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            return nm?.canUseFullScreenIntent() == true
+        }
+
+        @JavascriptInterface
+        fun openFullScreenIntentSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun testAdhanOverlay() {
+            val (cityNameAr, _, _) = PrayerScheduler.getCityInfo(context)
+            val settings = PrayerScheduler.getSettings(context)
+            val next = PrayerScheduler.computeUpcomingPrayers(context).firstOrNull()
+            val prayerId = next?.id ?: "maghrib"
+            val prayerNameAr = next?.nameAr ?: "المغرب"
+            val time24h = next?.time24h ?: "18:30"
+            val dateKey = next?.dateKey ?: ""
+
+            Handler(Looper.getMainLooper()).postDelayed({
+                val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {
+                    putExtra("prayerId", prayerId)
+                    putExtra("prayerNameAr", prayerNameAr)
+                    putExtra("cityNameAr", cityNameAr)
+                    putExtra("time24h", time24h)
+                    putExtra("dateKey", dateKey)
+                    putExtra("voiceId", settings.adhanVoiceId)
+                    putExtra("fadeIn", false)
+                }
+                ContextCompat.startForegroundService(context, serviceIntent)
+            }, 4000L)
         }
 
         @JavascriptInterface

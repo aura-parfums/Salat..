@@ -15,8 +15,8 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onComplete }) => {
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const fadeDelay = prefersReduced ? 450 : 1200;
-    const endDelay = prefersReduced ? 650 : 1650;
+    const fadeDelay = prefersReduced ? 500 : 1850;
+    const endDelay = prefersReduced ? 700 : 2350;
 
     const fadeTimer = window.setTimeout(() => setFadingOut(true), fadeDelay);
     const doneTimer = window.setTimeout(() => onComplete(), endDelay);

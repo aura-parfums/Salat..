@@ -1,5 +1,6 @@
 package com.salat.prayer
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -15,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -32,6 +34,7 @@ class PrayerOverlayService : Service() {
     companion object {
         const val NOTIFICATION_ID = 7001
         const val ACTION_DISMISS_LOCK_ACTIVITY = "com.salat.prayer.ACTION_DISMISS_LOCK_ACTIVITY"
+        const val ACTION_STOP_AUDIO_ONLY = "com.salat.prayer.ACTION_STOP_AUDIO_ONLY"
     }
 
     private var windowManager: WindowManager? = null
@@ -39,7 +42,7 @@ class PrayerOverlayService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var isInReminderMode = false
 
-    private val fadeHandler = Handler(Looper.getMainLooper())
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var fadeRunnable: Runnable? = null
 
     private var currentPrayerId = "maghrib"
@@ -53,6 +56,13 @@ class PrayerOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_AUDIO_ONLY) {
+            stopAudioOnly()
+            switchToReminderMode()
+            return START_NOT_STICKY
+        }
+
+        isInReminderMode = false
         currentPrayerId = intent?.getStringExtra("prayerId") ?: currentPrayerId
         currentPrayerNameAr = intent?.getStringExtra("prayerNameAr") ?: currentPrayerNameAr
         currentCityNameAr = intent?.getStringExtra("cityNameAr") ?: currentCityNameAr
@@ -64,18 +74,35 @@ class PrayerOverlayService : Service() {
         startForegroundNotification()
         startAzanAudio()
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) {
-            showSystemOverlay()
-        } else {
-            launchLockActivity()
+        mainHandler.post {
+            displayOverAppsAndLockScreen()
         }
 
         return START_NOT_STICKY
     }
 
+    private fun displayOverAppsAndLockScreen() {
+        val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val isLocked = km?.isKeyguardLocked == true
+
+        if (canOverlay) {
+            val shown = showSystemOverlay()
+            if (!shown || isLocked) {
+                launchLockActivity()
+            }
+        } else {
+            launchLockActivity()
+        }
+    }
+
     private fun startForegroundNotification() {
         val lockIntent = Intent(this, PrayerLockActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra("prayerId", currentPrayerId)
             putExtra("prayerNameAr", currentPrayerNameAr)
             putExtra("cityNameAr", currentCityNameAr)
@@ -100,7 +127,7 @@ class PrayerOverlayService : Service() {
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
             .setContentTitle("حان الآن موعد صلاة $currentPrayerNameAr")
-            .setContentText("$currentCityNameAr · $currentTime24h — حيّ على الصلاة، حيّ على الفلاح")
+            .setContentText("$currentCityNameAr · $currentTime24h — اضغط لفتح شاشة الأذان والتأكيد")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -130,7 +157,6 @@ class PrayerOverlayService : Service() {
 
         var mp: MediaPlayer? = null
 
-        // Try custom device voice or cached Muezzin voice file first (offline-safe)
         if (currentVoiceId == "custom") {
             val customVoice = File(filesDir, "adhan_voices/custom.audio")
             if (customVoice.exists() && customVoice.length() > 1024L) {
@@ -220,16 +246,16 @@ class PrayerOverlayService : Service() {
                     return
                 }
                 if (progress < 1f) {
-                    fadeHandler.postDelayed(this, 150L)
+                    mainHandler.postDelayed(this, 150L)
                 }
             }
         }
         fadeRunnable = runnable
-        fadeHandler.postDelayed(runnable, 150L)
+        mainHandler.postDelayed(runnable, 150L)
     }
 
     private fun cancelFadeTimer() {
-        fadeRunnable?.let { fadeHandler.removeCallbacks(it) }
+        fadeRunnable?.let { mainHandler.removeCallbacks(it) }
         fadeRunnable = null
     }
 
@@ -246,56 +272,66 @@ class PrayerOverlayService : Service() {
         }
     }
 
-    private fun showSystemOverlay() {
+    private fun showSystemOverlay(): Boolean {
         removeOverlayOnly()
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val wm = getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return false
+        windowManager = wm
 
-        val wrapper = object : FrameLayout(this) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                // Block Back key completely so user cannot exit until confirming prayer
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                    return true
+        return try {
+            val themedContext = ContextThemeWrapper(this, R.style.Theme_Salat_LockScreen)
+            val wrapper = object : FrameLayout(themedContext) {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    // Block Back key completely so user cannot exit until confirming prayer
+                    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                        return true
+                    }
+                    return super.dispatchKeyEvent(event)
                 }
-                return super.dispatchKeyEvent(event)
+            }.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocus()
             }
-        }.apply {
-            isFocusableInTouchMode = true
-            requestFocus()
-        }
 
-        val content = LayoutInflater.from(this).inflate(R.layout.overlay_prayer_lock, wrapper, false)
-        wrapper.addView(content)
+            val content = LayoutInflater.from(themedContext)
+                .inflate(R.layout.overlay_prayer_lock, wrapper, false)
+            wrapper.addView(content)
+            bindLockViews(content)
 
-        bindLockViews(content)
+            val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
+            }
 
-        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
             @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
-        }
+            val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
 
-        @Suppress("DEPRECATION")
-        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                overlayType,
+                flags,
+                PixelFormat.OPAQUE
+            ).apply {
+                gravity = Gravity.CENTER
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            overlayType,
-            flags,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.CENTER
-        }
-
-        try {
-            windowManager?.addView(wrapper, params)
+            wm.addView(wrapper, params)
             overlayWrapper = wrapper
+            true
         } catch (_: Exception) {
-            launchLockActivity()
+            false
         }
     }
 
@@ -341,23 +377,32 @@ class PrayerOverlayService : Service() {
 
     private fun switchToReminderMode() {
         isInReminderMode = true
-        overlayWrapper?.let { wrapper ->
-            wrapper.findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
-            wrapper.findViewById<View>(R.id.reminderContainer)?.visibility = View.VISIBLE
+        mainHandler.post {
+            overlayWrapper?.let { wrapper ->
+                wrapper.findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
+                wrapper.findViewById<View>(R.id.reminderContainer)?.visibility = View.VISIBLE
+            }
         }
     }
 
     private fun launchLockActivity() {
-        val intent = Intent(this, PrayerLockActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("prayerId", currentPrayerId)
-            putExtra("prayerNameAr", currentPrayerNameAr)
-            putExtra("cityNameAr", currentCityNameAr)
-            putExtra("time24h", currentTime24h)
-            putExtra("dateKey", currentDateKey)
-            putExtra("reminderMode", isInReminderMode)
+        try {
+            val intent = Intent(this, PrayerLockActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                )
+                putExtra("prayerId", currentPrayerId)
+                putExtra("prayerNameAr", currentPrayerNameAr)
+                putExtra("cityNameAr", currentCityNameAr)
+                putExtra("time24h", currentTime24h)
+                putExtra("dateKey", currentDateKey)
+                putExtra("reminderMode", isInReminderMode)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
         }
-        startActivity(intent)
     }
 
     private fun getMosqueDrawableForPrayer(prayerId: String): Int {

@@ -41,10 +41,7 @@ class SalatApplication : Application() {
             vibrationPattern = longArrayOf(0, 450, 180, 450, 180, 650)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setBypassDnd(true)
-            setSound(
-                Uri.parse("android.resource://$packageName/${R.raw.azan}"),
-                audioAttrs
-            )
+            setSound(null, null)
         }
 
         val serviceChannel = NotificationChannel(

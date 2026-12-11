@@ -240,9 +240,6 @@ export function useInlineQiblaCompass({
       if (event.absolute && typeof event.alpha === 'number') {
         receivedSample = true;
         pushHeadingSample(360 - event.alpha + getScreenOffset(), 'absolute', 'high');
-      } else if (typeof event.alpha === 'number' && !receivedSample) {
-        // Relative gyro fallback only if no absolute sample has arrived
-        pushHeadingSample(360 - event.alpha + getScreenOffset(), 'relative', 'medium');
       }
     };
 

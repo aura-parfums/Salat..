@@ -6,6 +6,7 @@ import {
   Moon,
   Pause,
   Play,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
@@ -43,6 +44,11 @@ interface AndroidBridgeWindow extends Window {
   SalatNative?: {
     hasDndAccess?: () => boolean;
     openDndSettings?: () => void;
+    hasOverlayAccess?: () => boolean;
+    openOverlaySettings?: () => void;
+    hasFullScreenIntentAccess?: () => boolean;
+    openFullScreenIntentSettings?: () => void;
+    testAdhanOverlay?: () => void;
     saveCustomVoiceBase64?: (base64Data: string, fileName: string) => boolean;
     clearCustomVoice?: () => void;
   };
@@ -61,6 +67,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const [previewingId, setPreviewingId] = useState<AdhanVoiceId | null>(null);
   const [hasNativeDndAccess, setHasNativeDndAccess] = useState<boolean>(false);
+  const [hasNativeOverlayAccess, setHasNativeOverlayAccess] = useState<boolean>(true);
+  const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = useState<boolean>(true);
+  const [testCountdownActive, setTestCountdownActive] = useState<boolean>(false);
   const [hasCustomFile, setHasCustomFile] = useState<boolean>(Boolean(settings.customVoiceName));
   const [customStatusMsg, setCustomStatusMsg] = useState<string | null>(null);
   const [isSavingCustom, setIsSavingCustom] = useState(false);
@@ -70,20 +79,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     typeof window !== 'undefined' && Boolean((window as AndroidBridgeWindow).SalatNative);
 
   useEffect(() => {
-    const native = (window as AndroidBridgeWindow).SalatNative;
-    if (native?.hasDndAccess) {
+    const refreshNativePermissions = () => {
+      const native = (window as AndroidBridgeWindow).SalatNative;
+      if (!native) return;
       try {
-        setHasNativeDndAccess(Boolean(native.hasDndAccess()));
+        if (native.hasDndAccess) {
+          setHasNativeDndAccess(Boolean(native.hasDndAccess()));
+        }
+        if (native.hasOverlayAccess) {
+          setHasNativeOverlayAccess(Boolean(native.hasOverlayAccess()));
+        }
+        if (native.hasFullScreenIntentAccess) {
+          setHasNativeFullScreenAccess(Boolean(native.hasFullScreenIntentAccess()));
+        }
       } catch {
-        setHasNativeDndAccess(false);
+        // Ignore bridge read failure
       }
-    }
+    };
+
+    refreshNativePermissions();
+    window.addEventListener('focus', refreshNativePermissions);
+    document.addEventListener('visibilitychange', refreshNativePermissions);
 
     void loadCustomAdhanRecord().then((rec) => {
       setHasCustomFile(Boolean(rec?.blob));
     });
 
     return () => {
+      window.removeEventListener('focus', refreshNativePermissions);
+      document.removeEventListener('visibilitychange', refreshNativePermissions);
       adhanAudio.stop();
     };
   }, []);
@@ -578,7 +602,74 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
       </section>
 
-      {/* 5. City & Appearance Shortcut */}
+      {/* 5. Android Background Overlay & Lock Screen Permissions */}
+      {isAndroidNative && (
+        <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex flex-col gap-0.5">
+              <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                ظهور شاشة الأذان والتذكير خارج التطبيق
+              </h2>
+              <p className="text-xs text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
+                لتنبثق شاشة الأذان وقفل التذكير تلقائياً فوق أي تطبيق آخر وأثناء قفل الشاشة
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+              <span className="text-xs font-semibold">إذن الظهور فوق التطبيقات</span>
+              {hasNativeOverlayAccess ? (
+                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                  مفعّل ✓
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                >
+                  تفعيل الآن
+                </button>
+              )}
+            </div>
+
+            {!hasNativeFullScreenAccess && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                <span className="text-xs font-semibold">إذن الظهور على شاشة القفل</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                >
+                  تفعيل الآن
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setTestCountdownActive(true);
+                (window as AndroidBridgeWindow).SalatNative?.testAdhanOverlay?.();
+                window.setTimeout(() => setTestCountdownActive(false), 4500);
+              }}
+              className="w-full py-2.5 px-3 rounded-xl bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] text-xs font-semibold transition-opacity hover:opacity-90"
+            >
+              {testCountdownActive
+                ? 'اخرج من التطبيق الآن — سيظهر الأذان بعد 4 ثوانٍ...'
+                : 'تجربة ظهور الأذان فوق التطبيقات (بعد 4 ثوانٍ)'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* 6. City & Appearance Shortcut */}
       <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37] overflow-hidden">
         <button
           type="button"

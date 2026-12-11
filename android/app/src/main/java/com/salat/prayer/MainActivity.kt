@@ -4,9 +4,12 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -29,6 +32,9 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -45,6 +51,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var webView: WebView
     private lateinit var assetLoader: WebViewAssetLoader
+    private var nativeSplashOverlay: View? = null
+    private var splashMinElapsed = false
+    private var webPageFinished = false
     private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private var pendingGeolocationOrigin: String? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -62,6 +71,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var lastCompassDispatchMs = 0L
     private var currentSensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
     private var promptedOverlayThisSession = false
+
+    private val nativeConfirmReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (::webView.isInitialized) {
+                injectNativeSyncBridge(webView)
+            }
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -91,10 +108,49 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         installSplashScreen()
         super.onCreate(savedInstanceState)
 
+        val rootContainer = FrameLayout(this)
         webView = WebView(this).apply {
-            setBackgroundColor(android.graphics.Color.parseColor("#0D1522"))
+            setBackgroundColor(Color.parseColor("#0D1522"))
         }
-        setContentView(webView)
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val app = applicationContext as? SalatApplication
+        if (app != null && !app.splashConsumedThisProcess) {
+            app.splashConsumedThisProcess = true
+            val splash = layoutInflater.inflate(R.layout.splash_overlay, rootContainer, false)
+            splash.setOnClickListener { dismissNativeSplashNow() }
+            rootContainer.addView(
+                splash,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            nativeSplashOverlay = splash
+            val splashHandler = Handler(Looper.getMainLooper())
+            splashHandler.postDelayed({
+                splashMinElapsed = true
+                dismissNativeSplashIfReady()
+            }, 1350L)
+            splashHandler.postDelayed({
+                dismissNativeSplashNow()
+            }, 2400L)
+        }
+
+        setContentView(rootContainer)
+
+        ContextCompat.registerReceiver(
+            this,
+            nativeConfirmReceiver,
+            IntentFilter(PrayerOverlayService.ACTION_PRAYER_CONFIRMED_LOCALLY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -187,6 +243,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                webPageFinished = true
+                dismissNativeSplashIfReady()
                 injectNativeSyncBridge(view)
             }
         }
@@ -206,6 +264,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         requestInitialPermissions()
     }
 
+    private fun dismissNativeSplashIfReady() {
+        if (splashMinElapsed && webPageFinished) {
+            dismissNativeSplashNow()
+        }
+    }
+
+    private fun dismissNativeSplashNow() {
+        val splash = nativeSplashOverlay ?: return
+        nativeSplashOverlay = null
+        splash.animate()
+            .alpha(0f)
+            .setDuration(280L)
+            .withEndAction {
+                (splash.parent as? ViewGroup)?.removeView(splash)
+            }
+            .start()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::webView.isInitialized) {
@@ -220,6 +296,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         unregisterCompassSensor()
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(nativeConfirmReceiver)
+        } catch (_: Exception) {
+        }
+        super.onDestroy()
     }
 
     private fun startNativeCompass(lat: Double, lng: Double) {
@@ -540,7 +624,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     });
                     localStorage.setItem('prayer_app_completed_v1', JSON.stringify(logs));
                     localStorage.setItem('prayer_app_pending_locks_v1', JSON.stringify(locks));
-                    window.dispatchEvent(new CustomEvent('salat-native-synced'));
+                    var existingQueue = Array.isArray(window.__salatPendingRewardConfirmations)
+                      ? window.__salatPendingRewardConfirmations
+                      : [];
+                    window.__salatPendingRewardConfirmations = existingQueue.concat(list);
+                    window.dispatchEvent(new CustomEvent('salat-native-synced', { detail: list }));
                   }
                 }
                 if (!window.__salatNativeHooked) {
@@ -632,10 +720,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     inner class SalatJsBridge(private val context: Context) {
         @JavascriptInterface
         fun consumeShouldShowSplash(): Boolean {
-            val app = context.applicationContext as? SalatApplication ?: return false
-            if (app.splashConsumedThisProcess) return false
-            app.splashConsumedThisProcess = true
-            return true
+            // Native MainActivity splash_overlay already handles the single seamless cold-start splash
+            return false
         }
 
         @JavascriptInterface
@@ -800,63 +886,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 } catch (_: Exception) {
                 }
             }
-        }
-
-        @JavascriptInterface
-        fun testAdhanOverlay() {
-            val (cityNameAr, _, _) = PrayerScheduler.getCityInfo(context)
-            val settings = PrayerScheduler.getSettings(context)
-            val next = PrayerScheduler.computeUpcomingPrayers(context).firstOrNull()
-            val prayerId = next?.id ?: "maghrib"
-            val prayerNameAr = next?.nameAr ?: "المغرب"
-            val time24h = next?.time24h ?: "18:30"
-            val dateKey = next?.dateKey ?: ""
-
-            val receiverIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                putExtra("alarmType", "adhan")
-                putExtra("prayerId", prayerId)
-                putExtra("prayerNameAr", prayerNameAr)
-                putExtra("cityNameAr", cityNameAr)
-                putExtra("time24h", time24h)
-                putExtra("dateKey", dateKey)
-                putExtra("voiceId", settings.adhanVoiceId)
-                putExtra("fadeIn", false)
-            }
-
-            try {
-                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                val triggerAt = System.currentTimeMillis() + 4000L
-                val pi = android.app.PendingIntent.getBroadcast(
-                    context,
-                    9999,
-                    receiverIntent,
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-                )
-                val showIntent = android.app.PendingIntent.getActivity(
-                    context,
-                    9998,
-                    Intent(context, MainActivity::class.java),
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-                )
-                if (am != null) {
-                    am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), pi)
-                    return
-                }
-            } catch (_: Exception) {
-            }
-
-            Handler(Looper.getMainLooper()).postDelayed({
-                val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {
-                    putExtra("prayerId", prayerId)
-                    putExtra("prayerNameAr", prayerNameAr)
-                    putExtra("cityNameAr", cityNameAr)
-                    putExtra("time24h", time24h)
-                    putExtra("dateKey", dateKey)
-                    putExtra("voiceId", settings.adhanVoiceId)
-                    putExtra("fadeIn", false)
-                }
-                ContextCompat.startForegroundService(context, serviceIntent)
-            }, 4000L)
         }
 
         @JavascriptInterface

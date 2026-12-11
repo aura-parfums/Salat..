@@ -18,6 +18,9 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 
 class PrayerLockActivity : AppCompatActivity() {
@@ -53,8 +56,9 @@ class PrayerLockActivity : AppCompatActivity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.overlay_prayer_lock)
+        hideSystemBars()
 
         prayerId = intent.getStringExtra("prayerId") ?: "maghrib"
         val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "المغرب"
@@ -118,6 +122,9 @@ class PrayerLockActivity : AppCompatActivity() {
             isConfirmed = true
             stopLocalPlayer()
             PrayerScheduler.markPrayerConfirmedNatively(this, dateKey, prayerId)
+            sendBroadcast(
+                Intent(PrayerOverlayService.ACTION_PRAYER_CONFIRMED_LOCALLY).setPackage(packageName)
+            )
             try {
                 stopService(Intent(this, PrayerOverlayService::class.java))
             } catch (_: Exception) {
@@ -143,6 +150,23 @@ class PrayerLockActivity : AppCompatActivity() {
             IntentFilter(PrayerOverlayService.ACTION_DISMISS_LOCK_ACTIVITY),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemBars()
+        }
+    }
+
+    private fun hideSystemBars() {
+        try {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } catch (_: Exception) {
+        }
     }
 
     private fun startLocalAudio(voiceId: String, onFinished: () -> Unit) {

@@ -18257,7 +18257,6 @@ var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted
 	const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = (0, import_react.useState)(true);
 	const [hasExactAlarmAccess, setHasExactAlarmAccess] = (0, import_react.useState)(true);
 	const [hasBatteryExemption, setHasBatteryExemption] = (0, import_react.useState)(true);
-	const [testCountdownActive, setTestCountdownActive] = (0, import_react.useState)(false);
 	const [hasCustomFile, setHasCustomFile] = (0, import_react.useState)(Boolean(settings.customVoiceName));
 	const [customStatusMsg, setCustomStatusMsg] = (0, import_react.useState)(null);
 	const [isSavingCustom, setIsSavingCustom] = (0, import_react.useState)(false);
@@ -18787,16 +18786,6 @@ var SettingsScreen = ({ settings, cityNameAr, theme, lastThirdNightTimeFormatted
 								className: "px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold",
 								children: "تفعيل الآن"
 							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => {
-								setTestCountdownActive(true);
-								window.SalatNative?.testAdhanOverlay?.();
-								window.setTimeout(() => setTestCountdownActive(false), 4500);
-							},
-							className: "w-full py-2.5 px-3 rounded-xl bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] text-xs font-semibold transition-opacity hover:opacity-90",
-							children: testCountdownActive ? "اخرج من التطبيق الآن — سيظهر الأذان بعد 4 ثوانٍ..." : "تجربة ظهور الأذان فوق التطبيقات (بعد 4 ثوانٍ)"
 						})
 					]
 				})]
@@ -18987,16 +18976,55 @@ function App() {
 		window.SalatNative?.syncSettings?.(JSON.stringify(next));
 	}, []);
 	const isAndroidNativeShell = typeof window !== "undefined" && Boolean(window.SalatNative);
-	(0, import_react.useEffect)(() => {
-		const syncFromStorage = () => {
-			setCompletedByDate(loadSavedLogs());
-			setPendingLocks(loadSavedPendingLocks());
-		};
-		window.addEventListener("salat-native-synced", syncFromStorage);
-		return () => {
-			window.removeEventListener("salat-native-synced", syncFromStorage);
-		};
+	const scheduleDateKeyRef = (0, import_react.useRef)("");
+	const syncFromNativeConfirmations = (0, import_react.useCallback)((confirmedItems) => {
+		const win = window;
+		const items = confirmedItems && confirmedItems.length > 0 ? confirmedItems : Array.isArray(win.__salatPendingRewardConfirmations) ? win.__salatPendingRewardConfirmations : [];
+		win.__salatPendingRewardConfirmations = [];
+		const freshLogs = loadSavedLogs();
+		setCompletedByDate(freshLogs);
+		setPendingLocks(loadSavedPendingLocks());
+		if (items.length === 0) return;
+		const latest = items[items.length - 1];
+		const targetDateKey = scheduleDateKeyRef.current || latest.dateKey;
+		const nextCount = countDayCompleted(freshLogs[targetDateKey] ?? {});
+		const nextStats = computeStreakStats(freshLogs, targetDateKey);
+		const prayerNameAr = {
+			fajr: "الفجر",
+			sunrise: "الشروق",
+			dhuhr: "الظهر",
+			asr: "العصر",
+			maghrib: "المغرب",
+			isha: "العشاء"
+		}[latest.prayerId] ?? "الصلاة";
+		if (nextCount === 5) setActiveReward({
+			type: "full-day",
+			prayerId: latest.prayerId,
+			prayerNameAr,
+			completedCount: 5,
+			streakDays: nextStats.streakDays,
+			totalFullDays: nextStats.totalFullDays
+		});
+		else setActiveReward({
+			type: "single",
+			prayerId: latest.prayerId,
+			prayerNameAr,
+			completedCount: nextCount,
+			streakDays: nextStats.streakDays,
+			totalFullDays: nextStats.totalFullDays
+		});
 	}, []);
+	(0, import_react.useEffect)(() => {
+		syncFromNativeConfirmations();
+		const handleNativeSynced = (e) => {
+			const detail = e.detail;
+			syncFromNativeConfirmations(Array.isArray(detail) ? detail : void 0);
+		};
+		window.addEventListener("salat-native-synced", handleNativeSynced);
+		return () => {
+			window.removeEventListener("salat-native-synced", handleNativeSynced);
+		};
+	}, [syncFromNativeConfirmations]);
 	(0, import_react.useEffect)(() => {
 		const handleKeyDown = (e) => {
 			if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "t") {
@@ -19069,6 +19097,7 @@ function App() {
 		now,
 		apiTimings
 	]);
+	scheduleDateKeyRef.current = schedule.localDateKey;
 	(0, import_react.useEffect)(() => {
 		const native = window.SalatNative;
 		if (!native) return;

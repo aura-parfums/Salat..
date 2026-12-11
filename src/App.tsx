@@ -209,17 +209,75 @@ export default function App() {
   const isAndroidNativeShell =
     typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
 
-  // Listen for native Android prayer confirmation syncs on resume
-  useEffect(() => {
-    const syncFromStorage = () => {
-      setCompletedByDate(loadSavedLogs());
-      setPendingLocks(loadSavedPendingLocks());
+  // Sync native Android confirmations and display PrayerRewardModal immediately
+  const scheduleDateKeyRef = useRef<string>('');
+  const syncFromNativeConfirmations = useCallback((confirmedItems?: Array<{ dateKey: string; prayerId: PrayerId }>) => {
+    const win = window as {
+      __salatPendingRewardConfirmations?: Array<{ dateKey: string; prayerId: PrayerId }>;
     };
-    window.addEventListener('salat-native-synced', syncFromStorage);
-    return () => {
-      window.removeEventListener('salat-native-synced', syncFromStorage);
+    const items =
+      confirmedItems && confirmedItems.length > 0
+        ? confirmedItems
+        : Array.isArray(win.__salatPendingRewardConfirmations)
+        ? win.__salatPendingRewardConfirmations
+        : [];
+    win.__salatPendingRewardConfirmations = [];
+
+    const freshLogs = loadSavedLogs();
+    setCompletedByDate(freshLogs);
+    setPendingLocks(loadSavedPendingLocks());
+
+    if (items.length === 0) return;
+    const latest = items[items.length - 1];
+    const targetDateKey = scheduleDateKeyRef.current || latest.dateKey;
+    const dayMap = freshLogs[targetDateKey] ?? {};
+    const nextCount = countDayCompleted(dayMap);
+    const nextStats = computeStreakStats(freshLogs, targetDateKey);
+
+    const prayerNames: Record<PrayerId, string> = {
+      fajr: 'الفجر',
+      sunrise: 'الشروق',
+      dhuhr: 'الظهر',
+      asr: 'العصر',
+      maghrib: 'المغرب',
+      isha: 'العشاء',
     };
+    const prayerNameAr = prayerNames[latest.prayerId] ?? 'الصلاة';
+
+    if (nextCount === 5) {
+      setActiveReward({
+        type: 'full-day',
+        prayerId: latest.prayerId,
+        prayerNameAr,
+        completedCount: 5,
+        streakDays: nextStats.streakDays,
+        totalFullDays: nextStats.totalFullDays,
+      });
+    } else {
+      setActiveReward({
+        type: 'single',
+        prayerId: latest.prayerId,
+        prayerNameAr,
+        completedCount: nextCount,
+        streakDays: nextStats.streakDays,
+        totalFullDays: nextStats.totalFullDays,
+      });
+    }
   }, []);
+
+  useEffect(() => {
+    // Consume any native confirmation that arrived right before React mounted
+    syncFromNativeConfirmations();
+
+    const handleNativeSynced = (e: Event) => {
+      const detail = (e as CustomEvent<Array<{ dateKey: string; prayerId: PrayerId }>>).detail;
+      syncFromNativeConfirmations(Array.isArray(detail) ? detail : undefined);
+    };
+    window.addEventListener('salat-native-synced', handleNativeSynced);
+    return () => {
+      window.removeEventListener('salat-native-synced', handleNativeSynced);
+    };
+  }, [syncFromNativeConfirmations]);
 
   // Secret keyboard shortcut Ctrl+Shift+T (or Cmd+Shift+T) to open private developer test panel
   useEffect(() => {
@@ -319,6 +377,7 @@ export default function App() {
     () => calculateDailySchedule(city, now, apiTimings),
     [city, now, apiTimings]
   );
+  scheduleDateKeyRef.current = schedule.localDateKey;
 
   // Sync exact calculated/Habous prayer times & city to Android native alarms + home widget
   useEffect(() => {

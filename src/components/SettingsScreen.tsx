@@ -52,7 +52,6 @@ interface AndroidBridgeWindow extends Window {
     openExactAlarmSettings?: () => void;
     hasBatteryOptimizationExemption?: () => boolean;
     openBatteryOptimizationSettings?: () => void;
-    testAdhanOverlay?: () => void;
     saveCustomVoiceBase64?: (base64Data: string, fileName: string) => boolean;
     clearCustomVoice?: () => void;
   };
@@ -75,7 +74,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = useState<boolean>(true);
   const [hasExactAlarmAccess, setHasExactAlarmAccess] = useState<boolean>(true);
   const [hasBatteryExemption, setHasBatteryExemption] = useState<boolean>(true);
-  const [testCountdownActive, setTestCountdownActive] = useState<boolean>(false);
   const [hasCustomFile, setHasCustomFile] = useState<boolean>(Boolean(settings.customVoiceName));
   const [customStatusMsg, setCustomStatusMsg] = useState<string | null>(null);
   const [isSavingCustom, setIsSavingCustom] = useState(false);
@@ -701,20 +699,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 </button>
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setTestCountdownActive(true);
-                (window as AndroidBridgeWindow).SalatNative?.testAdhanOverlay?.();
-                window.setTimeout(() => setTestCountdownActive(false), 4500);
-              }}
-              className="w-full py-2.5 px-3 rounded-xl bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] text-xs font-semibold transition-opacity hover:opacity-90"
-            >
-              {testCountdownActive
-                ? 'اخرج من التطبيق الآن — سيظهر الأذان بعد 4 ثوانٍ...'
-                : 'تجربة ظهور الأذان فوق التطبيقات (بعد 4 ثوانٍ)'}
-            </button>
           </div>
         </section>
       )}

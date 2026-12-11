@@ -173,17 +173,17 @@ class PrayerOverlayService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val largeIcon = try {
-            BitmapFactory.decodeResource(resources, R.drawable.app_logo)
-        } catch (_: Exception) {
-            null
-        }
+        val largeIcon = SalatApplication.decodeRoundedLargeIcon(this)
+        val bodyText = "حيّ على الصلاة، حيّ على الفلاح ($currentCityNameAr · $currentTime24h) — اضغط لفتح شاشة الأذان والتأكيد."
 
         return NotificationCompat.Builder(this, SalatApplication.CHANNEL_ADHAN)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
+            .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
+            .setSubText("مواقيت الصلاة · $currentCityNameAr")
             .setContentTitle("حان الآن موعد صلاة $currentPrayerNameAr")
-            .setContentText("$currentCityNameAr · $currentTime24h — اضغط لفتح شاشة الأذان والتأكيد")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -219,6 +219,13 @@ class PrayerOverlayService : Service() {
 
     private fun startAzanAudio() {
         stopAudioOnly()
+        try {
+            sendBroadcast(
+                Intent(QuranPlaybackService.ACTION_PAUSE_FOR_ADHAN)
+                    .setPackage(packageName)
+            )
+        } catch (_: Exception) {
+        }
         val alarmAttrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)

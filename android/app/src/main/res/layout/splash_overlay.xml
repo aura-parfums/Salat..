@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0A0D14"
+    android:background="#091626"
     android:clickable="true"
     android:focusable="true"
     android:layoutDirection="rtl">
@@ -17,8 +17,8 @@
 
         <ImageView
             android:id="@+id/splashLogoImage"
-            android:layout_width="68dp"
-            android:layout_height="68dp"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
             android:contentDescription="شعار تطبيق صلاتك"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_splash_crescent" />

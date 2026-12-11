@@ -1,7 +1,7 @@
 <resources>
-    <color name="ic_launcher_background">#0B121E</color>
+    <color name="ic_launcher_background">#091626</color>
     <color name="salat_bg_dark">#10131A</color>
-    <color name="salat_bg_splash">#0B121E</color>
+    <color name="salat_bg_splash">#091626</color>
     <color name="salat_surface_card">#191C23</color>
     <color name="salat_gold">#F4B858</color>
     <color name="salat_gold_soft">#FFD9A3</color>

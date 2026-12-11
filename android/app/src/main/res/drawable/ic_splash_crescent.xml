@@ -1,20 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="72dp"
-    android:height="72dp"
-    android:viewportWidth="72"
-    android:viewportHeight="72">
+    android:width="104dp"
+    android:height="104dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <!-- Subtle halo circle -->
+    <path
+        android:strokeColor="#22F4B858"
+        android:strokeWidth="1"
+        android:pathData="M64,6 A56,56 0 1,0 64,118 A56,56 0 1,0 64,6 Z" />
+
+    <!-- Outer Mihrab Archway -->
+    <path
+        android:strokeColor="#F4B858"
+        android:strokeWidth="3.2"
+        android:strokeLineJoin="round"
+        android:pathData="M34,103 L34,58 L38.5,53 L34,48 C35.5,33 47,22.5 64,16 C81,22.5 92.5,33 94,48 L89.5,53 L94,58 L94,103 Z" />
+
+    <!-- Inner Mihrab Archway -->
+    <path
+        android:strokeColor="#FFD9A3"
+        android:strokeWidth="2.1"
+        android:strokeLineJoin="round"
+        android:pathData="M41.5,95.5 L41.5,58.5 L45.8,53 L41.5,47.5 C43,36 51.5,28 64,23 C76.5,28 85,36 86.5,47.5 L82.2,53 L86.5,58.5 L86.5,95.5 Z" />
+
+    <!-- Miter Corners & Apex Joint -->
+    <path
+        android:strokeColor="#F4B858"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M64,16 L64,23 M34,103 L41.5,95.5 M94,103 L86.5,95.5" />
+
+    <!-- Soft Lantern Aura -->
+    <path
+        android:fillColor="#26FFD992"
+        android:pathData="M65,53 A14,14 0 1,0 65,81 A14,14 0 1,0 65,53 Z" />
+
+    <!-- Sculpted Crescent Moon -->
     <path
         android:fillColor="#F4B858"
-        android:pathData="M41.5,14C29.6,14 20,23.6 20,35.5C20,47.4 29.6,57 41.5,57C46.3,57 50.8,55.4 54.4,52.7C47.7,53.7 41.2,49.4 39.2,42.6C37.2,35.8 40.3,28.5 46.5,24.8C48.8,23.4 51.5,22.8 54,23C50.6,17.5 46.4,14 41.5,14Z" />
+        android:pathData="M67,48.5 A17.5,17.5 0 1,0 81.5,74.5 A14.2,14.2 0 0,1 67,48.5 Z" />
+
+    <!-- Hanging Sanctuary Lantern -->
     <path
-        android:strokeColor="#FFD9A3"
-        android:strokeWidth="1.6"
-        android:strokeLineJoin="round"
-        android:pathData="M42.7,29.5L49.8,29.5A1.2,1.2 0 0,1 51,30.7L51,37.8A1.2,1.2 0 0,1 49.8,39L42.7,39A1.2,1.2 0 0,1 41.5,37.8L41.5,30.7A1.2,1.2 0 0,1 42.7,29.5Z" />
+        android:strokeColor="#FFE9BA"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M65.5,49.5 L65.5,58.5" />
     <path
-        android:strokeColor="#FFD9A3"
-        android:strokeWidth="1.6"
-        android:strokeLineJoin="round"
-        android:pathData="M46.25,27.5L53,34.25L46.25,41L39.5,34.25Z" />
+        android:fillColor="#FFD9A3"
+        android:pathData="M62,61 C62,59.2 63.5,58 65.5,58 C67.5,58 69,59.2 69,61 L69,70 L65.5,73.5 L62,70 Z" />
+    <path
+        android:fillColor="#FFF9E8"
+        android:pathData="M64.3,65.5 A1.2,2.2 0 1,0 66.7,65.5 A1.2,2.2 0 1,0 64.3,65.5 Z" />
 </vector>

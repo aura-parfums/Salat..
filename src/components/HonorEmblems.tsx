@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Check, ChevronLeft, Crown, Lock, X } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
@@ -66,6 +66,7 @@ export interface HonorStatus {
   streakDays: number;
   honorMeterPercent: number;
   progressToNextPercent: number;
+  remainingToNextPrayers: number;
 }
 
 export function computeHonorStatus(
@@ -98,19 +99,24 @@ export function computeHonorStatus(
       : null;
 
   let progressToNextPercent = 100;
+  let remainingToNextPrayers = 0;
+
   if (nextRank) {
     const prayerSpan = Math.max(1, nextRank.minPrayers - currentRank.minPrayers);
-    const prayerPct = ((totalPrayers - currentRank.minPrayers) / prayerSpan) * 100;
+    const prayerPct = Math.max(0, ((totalPrayers - currentRank.minPrayers) / prayerSpan) * 100);
     const streakSpan = Math.max(1, nextRank.minStreak - currentRank.minStreak);
-    const streakPct = ((streakDays - currentRank.minStreak) / streakSpan) * 100;
-    progressToNextPercent = Math.min(99, Math.max(4, Math.round(Math.max(prayerPct, streakPct))));
+    const streakPct = Math.max(0, ((streakDays - currentRank.minStreak) / streakSpan) * 100);
+    progressToNextPercent = Math.min(99, Math.max(0, Math.round(Math.max(prayerPct, streakPct))));
+    remainingToNextPrayers = Math.max(1, nextRank.minPrayers - totalPrayers);
   }
 
-  const baseBand = 16 + (currentRank.rank - 1) * 16;
-  const honorMeterPercent = Math.min(
-    98,
-    Math.max(18, Math.round(baseBand + (progressToNextPercent / 100) * 16))
-  );
+  // 0..19% = violet shadow drop zone; 20..100% = Rank 1..5 in equal 20% bands so every single prayer moves the thumb clearly
+  const honorMeterPercent = nextRank
+    ? Math.min(
+        99,
+        Math.max(20, Math.round(20 + (currentRank.rank - 1) * 20 + (progressToNextPercent / 100) * 20))
+      )
+    : 100;
 
   return {
     currentRank,
@@ -120,6 +126,7 @@ export function computeHonorStatus(
     streakDays,
     honorMeterPercent,
     progressToNextPercent,
+    remainingToNextPrayers,
   };
 }
 
@@ -131,12 +138,13 @@ interface HonorEmblemIconProps {
 
 /**
  * Clean, sharp, high-contrast sculpted gradient vector medallions:
- * rank 0 = moody amethyst-violet shadow crest (inspired by sleek morality HUD glyphs);
+ * rank 0 = moody amethyst-violet shadow crest;
  * ranks 1..5 = pewter -> bronze -> satin gold -> dawn platinum-gold -> royal gold crest.
  */
 export const HonorEmblemIcon: React.FC<HonorEmblemIconProps> = React.memo(
   ({ rank, locked = false, sizeClass = 'w-11 h-11' }) => {
-    const uid = `emblem-${rank}-${locked ? 'lk' : 'op'}`;
+    const uniqueSuffix = useId().replace(/:/g, '');
+    const uid = `emblem-${rank}-${locked ? 'lk' : 'op'}-${uniqueSuffix}`;
 
     const palette = useMemo(() => {
       if (locked) {
@@ -258,7 +266,6 @@ export const HonorEmblemIcon: React.FC<HonorEmblemIconProps> = React.memo(
                 fill={`url(#${uid}-ac)`}
                 fillOpacity="0.92"
               />
-              {/* Expressive dark negative-space eyes & downward arc */}
               <path d="M24 31 L29.5 33.5 L24.5 35 Z" fill="#180B2E" />
               <path d="M40 31 L34.5 33.5 L39.5 35 Z" fill="#180B2E" />
               <path
@@ -374,7 +381,7 @@ export const HonorEmblemIcon: React.FC<HonorEmblemIconProps> = React.memo(
 HonorEmblemIcon.displayName = 'HonorEmblemIcon';
 
 // ---------------------------------------------------------------------------
-// Live Floating HUD Emblem Pop-up (GTA 6 / RDR2 style pop-up during activity)
+// Live Floating HUD Emblem Pop-up + Live Meter Strip Reaction Bus
 // ---------------------------------------------------------------------------
 
 export interface HonorHudEvent {
@@ -405,7 +412,7 @@ export const HonorHudOverlay: React.FC = () => {
       setActiveEvent(evt);
       hideTimer = window.setTimeout(() => {
         setActiveEvent((curr) => (curr?.id === evt.id ? null : curr));
-      }, 2600);
+      }, 2700);
     };
     hudListeners.add(onEvent);
     return () => {
@@ -422,15 +429,15 @@ export const HonorHudOverlay: React.FC = () => {
   return createPortal(
     <div
       aria-live="polite"
-      className="pointer-events-none fixed top-16 sm:top-20 inset-x-0 z-[95] flex justify-center px-4"
+      className="pointer-events-none fixed top-14 sm:top-20 inset-x-0 z-[130] flex justify-center px-4"
     >
       <div
         key={activeEvent.id}
-        className={`animate-honor-hud flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] backdrop-blur-md max-w-[330px] w-auto ${
+        className={`animate-honor-hud flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 shadow-[0_14px_34px_rgba(0,0,0,0.32)] backdrop-blur-md max-w-[340px] w-auto ${
           isShadow
-            ? 'bg-[#1A1228]/95 border-[#9D6BFF]/55 text-[#F2EAFF]'
+            ? 'bg-[#1A1228]/95 border-[#9D6BFF]/60 text-[#F2EAFF]'
             : isRankUp
-            ? 'bg-[#1D170B]/95 border-[#F4B858]/80 text-[#FFF5DD]'
+            ? 'bg-[#1D170B]/95 border-[#F4B858]/85 text-[#FFF5DD]'
             : 'bg-[#F9F9FF]/95 dark:bg-[#161923]/95 border-[#D4C4B1] dark:border-[#2E3440] text-[#191C23] dark:text-[#F5F6FA]'
         }`}
       >
@@ -440,7 +447,7 @@ export const HonorHudOverlay: React.FC = () => {
             sizeClass="w-11 h-11"
           />
           <span
-            className={`absolute -bottom-0.5 -end-0.5 w-4.5 h-4.5 rounded-full flex items-center justify-center border border-black/25 shadow-sm ${
+            className={`absolute -bottom-0.5 -end-0.5 w-[18px] h-[18px] rounded-full flex items-center justify-center border border-black/25 shadow-sm ${
               isShadow
                 ? 'bg-[#8E56FF] text-white'
                 : 'bg-[#F4B858] text-[#281800]'
@@ -520,13 +527,43 @@ export const HonorMeterStrip: React.FC<HonorMeterStripProps> = React.memo(
   ({ completedByDate, todayDateKey, streakDays }) => {
     const [modalOpen, setModalOpen] = useState(false);
     const [crownFinishEnabled, setCrownFinishEnabled] = useState<boolean>(loadCrownFinishPreference);
+    const [transientPulse, setTransientPulse] = useState<{
+      tone: 'honor' | 'rank-up' | 'shadow';
+      overridePercent?: number;
+      rank?: HonorRankLevel;
+      label: string;
+    } | null>(null);
+
+    useEffect(() => {
+      let clearTimer: number | null = null;
+      const onHudEvent: HonorHudListener = (evt) => {
+        if (clearTimer) window.clearTimeout(clearTimer);
+        setTransientPulse({
+          tone: evt.tone,
+          overridePercent: evt.meterPercent,
+          rank: evt.rank,
+          label: evt.tone === 'shadow' ? 'تراجع' : evt.tone === 'rank-up' ? 'وسام جديد!' : '+ثبات',
+        });
+        clearTimer = window.setTimeout(() => {
+          setTransientPulse(null);
+        }, 2500);
+      };
+      hudListeners.add(onHudEvent);
+      return () => {
+        hudListeners.delete(onHudEvent);
+        if (clearTimer) window.clearTimeout(clearTimer);
+      };
+    }, []);
 
     const honor = useMemo(
       () => computeHonorStatus(completedByDate, todayDateKey, streakDays),
       [completedByDate, todayDateKey, streakDays]
     );
-    const isMaxHonor = honor.currentRank.rank === 5;
+    const activeRank = transientPulse?.rank ?? honor.currentRank.rank;
+    const isMaxHonor = activeRank === 5;
     const showRoyalGold = isMaxHonor && crownFinishEnabled;
+    const displayedMeterPercent =
+      transientPulse?.overridePercent ?? honor.honorMeterPercent;
 
     const handleToggleCrownFinish = () => {
       const next = !crownFinishEnabled;
@@ -549,47 +586,88 @@ export const HonorMeterStrip: React.FC<HonorMeterStripProps> = React.memo(
             uiSounds.playSoftTap();
             setModalOpen(true);
           }}
-          className={`w-full rounded-2xl border p-4 flex flex-col gap-3 text-start transition-[transform,border-color,background-color] duration-150 active:scale-[0.985] ${
-            showRoyalGold
-              ? 'bg-gradient-to-br from-[#FFF9EB] via-[#F2F3FD] to-[#FFF4D6] dark:from-[#231B0E] dark:via-[#191C23] dark:to-[#1F180D] border-[#F4B858]/80 shadow-[0_8px_24px_rgba(244,184,88,0.14)]'
+          className={`w-full rounded-2xl border p-4 flex flex-col gap-3 text-start transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-[0.985] ${
+            transientPulse?.tone === 'shadow'
+              ? 'bg-[#1D1430]/90 dark:bg-[#1B122C] border-[#9D6BFF]/75 shadow-[0_8px_24px_rgba(142,86,255,0.2)]'
+              : showRoyalGold || transientPulse?.tone === 'rank-up'
+              ? 'bg-gradient-to-br from-[#FFF9EB] via-[#F2F3FD] to-[#FFF4D6] dark:from-[#231B0E] dark:via-[#191C23] dark:to-[#1F180D] border-[#F4B858]/85 shadow-[0_8px_24px_rgba(244,184,88,0.18)]'
+              : transientPulse?.tone === 'honor'
+              ? 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#F4B858]/70 shadow-[0_6px_18px_rgba(244,184,88,0.12)]'
               : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60'
           }`}
         >
           {/* Header Row: Crisp Vector Crest + Title + Prayer Count */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <HonorEmblemIcon rank={honor.currentRank.rank} sizeClass="w-11 h-11" />
+              <div className={`transition-transform duration-200 ${transientPulse ? 'scale-110' : ''}`}>
+                <HonorEmblemIcon
+                  rank={transientPulse?.tone === 'shadow' ? 0 : activeRank}
+                  sizeClass="w-11 h-11"
+                />
+              </div>
               <div className="flex flex-col gap-0.5 min-w-0">
                 <span className="text-[11px] font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
-                  وسام الثبات · المرتبة {honor.currentRank.rank} من 5
+                  ميزان الثبات · المرتبة {activeRank} من 5
                 </span>
                 <span className="font-title text-[15px] font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
-                  {honor.currentRank.titleAr}
+                  {transientPulse?.tone === 'shadow'
+                    ? 'تراجع مؤقت في الثبات'
+                    : HONOR_RANKS.find((r) => r.rank === activeRank)?.titleAr ??
+                      honor.currentRank.titleAr}
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
-              <span>{honor.totalPrayers} صلاة</span>
+            <div className="flex items-center gap-1.5 shrink-0 text-xs tabular-nums">
+              {transientPulse ? (
+                <span
+                  className={`font-bold px-2 py-0.5 rounded-lg ${
+                    transientPulse.tone === 'shadow'
+                      ? 'bg-[#8E56FF]/25 text-[#D8C0FF]'
+                      : 'bg-[#F4B858]/22 text-[#805600] dark:text-[#FFD9A3]'
+                  }`}
+                >
+                  {transientPulse.label}
+                </span>
+              ) : (
+                <span className="text-[#504537] dark:text-[#A9ABB4]">
+                  {honor.totalPrayers} صلاة
+                </span>
+              )}
               <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
             </div>
           </div>
 
-          {/* Clean Graduated Honor Bar */}
+          {/* Clean Graduated Honor Bar (Left 0..19% = Violet Warning Zone, 20..100% = Ranks 1..5 Gold) */}
           <div className="flex flex-col gap-1.5">
             <div dir="ltr" className="flex items-center gap-2.5">
               <HonorEmblemIcon rank={0} sizeClass="w-5 h-5" />
 
-              <div className="relative flex-1 h-2 rounded-full bg-[#E3E5F0] dark:bg-[#10131A]">
+              <div className="relative flex-1 h-2.5 rounded-full bg-[#E3E5F0] dark:bg-[#10131A]">
+                {/* Neutral boundary marker at 20% separating Shadow Zone from Rank 1 */}
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 left-[20%] w-[1.5px] bg-[#504537]/25 dark:bg-white/15 z-10"
+                />
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#8E56FF] via-[#A9B0BE] to-[#F4B858] transition-[width] duration-300 ease-out"
-                  style={{ width: `${honor.honorMeterPercent}%` }}
+                  className={`h-full rounded-full transition-[width] duration-300 ease-out ${
+                    transientPulse?.tone === 'shadow'
+                      ? 'bg-gradient-to-r from-[#8E56FF] to-[#B794FF]'
+                      : 'bg-gradient-to-r from-[#8E56FF] via-[#A9B0BE] to-[#F4B858]'
+                  }`}
+                  style={{ width: `${displayedMeterPercent}%` }}
                 />
                 {/* Crisp Illuminated Thumb Ring */}
                 <span
                   aria-hidden="true"
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#F9F9FF] dark:bg-[#191C23] border-[2.5px] border-[#F4B858] shadow-sm transition-[left] duration-300 ease-out"
-                  style={{ left: `${honor.honorMeterPercent}%` }}
+                  className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[#F9F9FF] dark:bg-[#191C23] border-[2.5px] shadow-sm transition-[left,transform,border-color] duration-300 ease-out z-20 ${
+                    transientPulse?.tone === 'shadow'
+                      ? 'border-[#9D6BFF] scale-125'
+                      : transientPulse
+                      ? 'border-[#F4B858] scale-125'
+                      : 'border-[#F4B858]'
+                  }`}
+                  style={{ left: `${displayedMeterPercent}%` }}
                 />
               </div>
 
@@ -599,7 +677,13 @@ export const HonorMeterStrip: React.FC<HonorMeterStripProps> = React.memo(
             <div className="flex items-center justify-between text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
               <span>
                 {honor.nextRank
-                  ? `التالي: ${honor.nextRank.titleAr} (${honor.progressToNextPercent}%)`
+                  ? `التالي: ${honor.nextRank.titleAr} (متبقي ${honor.remainingToNextPrayers} ${
+                      honor.remainingToNextPrayers === 1
+                        ? 'صلاة'
+                        : honor.remainingToNextPrayers <= 10
+                        ? 'صلوات'
+                        : 'صلاة'
+                    })`
                   : 'بلغت قمة الثبات'}
               </span>
               <span className="text-[#805600] dark:text-[#FFD9A3]">عرض الأوسمة</span>
@@ -647,8 +731,8 @@ export const HonorMeterStrip: React.FC<HonorMeterStripProps> = React.memo(
 
                 <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-3">
                   <p className="text-xs leading-relaxed text-[#504537] dark:text-[#A9ABB4]">
-                    يظهر وسامك طائراً أعلى الشاشة كلما أتممت صلاةً أو ذكراً ليرتقي ميزانك، بينما
-                    يظهر الوسام البنفسجي عند التراجع عن صلاة مسجلة لتذكيرك بالثبات.
+                    يظهر وسامك أعلى الشاشة كلما أتممت صلاةً أو ذكراً ليرتقي ميزانك نحو المرتبة
+                    التالية، بينما يظهر الوسام البنفسجي عند إلغاء صلاة مسجلة لتشجيعك على الاستدراك.
                   </p>
 
                   {/* What Happens When Completing Honor (Rank 5 Reward & Status) */}

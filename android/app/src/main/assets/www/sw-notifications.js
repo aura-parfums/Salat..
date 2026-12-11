@@ -1,4 +1,4 @@
-// Custom Service Worker handlers for Adhan notifications & focus activation
+// Custom Service Worker handlers for Adhan & Reminder notifications
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 

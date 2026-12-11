@@ -43,7 +43,6 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
             "pre_adhan" -> {
                 val prayerTriggerAtMs = intent.getLongExtra("prayerTriggerAtMs", 0L)
-                // Never fire delayed "prepare for Wudu" alert right when Adhan time arrives
                 if (prayerTriggerAtMs > 0L && System.currentTimeMillis() >= prayerTriggerAtMs - 60_000L) {
                     return
                 }
@@ -53,8 +52,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8101,
+                    subText = if (cityNameAr.isNotBlank()) "استعداد للوضوء · $cityNameAr" else "استعداد للوضوء",
                     title = "اقترب موعد صلاة $prayerNameAr",
-                    body = "متبقي $leadMinutes دقيقة · استعد للوضوء والصلاة ($cityNameAr)"
+                    body = "تبقّت $leadMinutes دقيقة على الأذان — استعدّ للوضوء والصلاة بقلب حاضر."
                 )
                 SalatCircularWidgetProvider.updateAllWidgets(context)
                 return
@@ -65,8 +65,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8102,
+                    subText = if (time24h.isNotBlank()) "قيام الليل · $time24h" else "قيام الليل",
                     title = "دخل الثلث الأخير من الليل",
-                    body = "وقت مبارك للدعاء والوتر والاستغفار ($time24h)"
+                    body = "ساعة إجابة ومناجاة — اغتنمها بركعتَي وترٍ ودعاءٍ صادقٍ واستغفار."
                 )
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
@@ -76,8 +77,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8103,
+                    subText = "سنن يوم الجمعة",
                     title = "جمعة مباركة · تذكير سورة الكهف",
-                    body = "لا تنس قراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ"
+                    body = "لا تنسَ قراءة سورة الكهف والإكثار من الصلاة والسلام على النبي ﷺ."
                 )
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
@@ -87,8 +89,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8104,
+                    subText = "سنن يوم الجمعة",
                     title = "ساعة الاستجابة يوم الجمعة",
-                    body = "أوشكت الشمس على الغروب · اغتنم هذه الساعة بالدعاء"
+                    body = "أوشكت الشمس على الغروب — لا يوافقها عبدٌ مسلمٌ يسأل الله خيراً إلا أعطاه."
                 )
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
@@ -99,8 +102,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8105,
+                    subText = "صيام التطوّع",
                     title = "تذكير بصيام الغد · $labelAr",
-                    body = "اعقد النية لصيام غد وجهّز السحور قبل الفجر بإذن الله"
+                    body = "اعقد النية لصيام غدٍ وتجهّز للسحور قبل أذان الفجر بإذن الله."
                 )
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
@@ -112,8 +116,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 postReminderNotification(
                     context = context,
                     notificationId = 8106,
+                    subText = if (cityNameAr.isNotBlank()) "السحور · $cityNameAr" else "السحور",
                     title = "وقت السحور · $labelAr",
-                    body = "متبقي نحو ٤٠ دقيقة على أذان الفجر ($cityNameAr)"
+                    body = "متبقٍّ نحو ٤٠ دقيقة على أذان الفجر — «تسحّروا فإنّ في السحور بركة»."
                 )
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
@@ -141,9 +146,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     context = context,
                     prayerId = prayerId,
                     prayerNameAr = prayerNameAr,
+                    cityNameAr = cityNameAr,
+                    time24h = time24h,
                     dateKey = dateKey,
                     title = "تذكير: صلاة $prayerNameAr",
-                    body = "مرّ $elapsedMins دقيقة على الأذان ($time24h) · اضغط «صلّيت ✓» عند الانتهاء"
+                    body = "مرّ $elapsedMins دقيقة على أذان $prayerNameAr ($time24h) — اضغط «صلّيت ✓» عند الانتهاء."
                 )
                 if (repeatCount < 24) {
                     PrayerScheduler.scheduleRepeatReminder(
@@ -166,6 +173,10 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.cancel(8101)
+            context.sendBroadcast(
+                Intent(QuranPlaybackService.ACTION_PAUSE_FOR_ADHAN)
+                    .setPackage(context.packageName)
+            )
         } catch (_: Exception) {
         }
         PrayerScheduler.cancelRepeatReminder(context)
@@ -210,9 +221,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 context = context,
                 prayerId = prayerId,
                 prayerNameAr = prayerNameAr,
+                cityNameAr = cityNameAr,
+                time24h = time24h,
                 dateKey = dateKey,
                 title = "حان الآن موعد صلاة $prayerNameAr",
-                body = "$cityNameAr · $time24h — سيُعاد تذكيرك كل ${settings.repeatReminderMinutes} دقائق حتى تؤكد «صلّيت ✓»"
+                body = "حيّ على الصلاة، حيّ على الفلاح ($time24h) — سيُعاد تذكيرك كل ${settings.repeatReminderMinutes} دقائق حتى تؤكد «صلّيت ✓»."
             )
             PrayerScheduler.scheduleRepeatReminder(
                 context = context,
@@ -322,16 +335,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         )
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        val largeIcon = try {
-            BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
-        } catch (_: Exception) {
-            null
-        }
+        val largeIcon = SalatApplication.decodeRoundedLargeIcon(context)
+        val body = "حيّ على الصلاة، حيّ على الفلاح ($cityNameAr · $time24h) — اضغط لفتح شاشة الأذان والتأكيد"
         val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_ADHAN)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
+            .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
+            .setSubText("مواقيت الصلاة · $cityNameAr")
             .setContentTitle("حان الآن موعد صلاة $prayerNameAr")
-            .setContentText("$cityNameAr · $time24h — اضغط لفتح شاشة الأذان والتأكيد")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -374,6 +387,8 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         context: Context,
         prayerId: String,
         prayerNameAr: String,
+        cityNameAr: String,
+        time24h: String,
         dateKey: String,
         title: String,
         body: String
@@ -402,15 +417,14 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val largeIcon = try {
-            BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
-        } catch (_: Exception) {
-            null
-        }
+        val largeIcon = SalatApplication.decodeRoundedLargeIcon(context)
+        val sub = listOf(cityNameAr, time24h).filter { it.isNotBlank() }.joinToString(" · ")
 
         val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
+            .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
+            .setSubText(if (sub.isNotBlank()) sub else "تذكير الصلاة")
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -420,6 +434,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .addAction(0, "صلّيت ✓", confirmPendingIntent)
+            .addAction(0, "فتح التطبيق", contentIntent)
             .build()
 
         nm.notify(REPEAT_NOTIFICATION_ID, notification)
@@ -428,6 +443,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     private fun postReminderNotification(
         context: Context,
         notificationId: Int,
+        subText: String,
         title: String,
         body: String
     ) {
@@ -442,19 +458,18 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val largeIcon = try {
-            BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
-        } catch (_: Exception) {
-            null
-        }
+        val largeIcon = SalatApplication.decodeRoundedLargeIcon(context)
 
         val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
+            .setColor(SalatApplication.NOTIFICATION_GOLD_COLOR)
+            .setSubText(subText)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)

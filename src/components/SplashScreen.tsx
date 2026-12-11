@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
 interface SplashScreenProps {
   onComplete: () => void;
@@ -8,6 +8,7 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
   const [fadingOut, setFadingOut] = useState(false);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const uid = useId().replace(/:/g, '');
 
   useEffect(() => {
     const prefersReduced =
@@ -33,64 +34,85 @@ export const SplashScreen: React.FC<SplashScreenProps> = React.memo(({ onComplet
         setFadingOut(true);
         window.setTimeout(() => onCompleteRef.current(), 180);
       }}
-      className={`fixed inset-0 z-[1000] bg-[#0A0D14] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[1000] bg-[#091626] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Bare whisper of warm ambient gold behind the mark */}
+      {/* Soft warm sanctuary glow behind the Mihrab */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(244,184,88,0.08)_0%,rgba(10,13,20,0)_56%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.13)_0%,rgba(9,22,38,0)_56%)]"
       />
 
       <div className="relative z-10 flex flex-col items-center text-center gap-5 animate-sheet-enter">
-        {/* Clean, minimal vector crescent & 8-pointed star mark */}
-        <svg viewBox="0 0 72 72" className="w-16 h-16" fill="none" aria-hidden="true">
+        {/* Crisp Architectural Mihrab, Crescent & Lantern Emblem */}
+        <svg viewBox="0 0 128 128" className="w-24 h-24 drop-shadow-[0_10px_28px_rgba(244,184,88,0.22)]" fill="none" aria-hidden="true">
           <defs>
-            <linearGradient id="splashGoldGrad" x1="14" y1="10" x2="58" y2="62" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#FFE6BA" />
-              <stop offset="55%" stopColor="#F4B858" />
-              <stop offset="100%" stopColor="#B87E1E" />
+            <linearGradient id={`${uid}-gold`} x1="28" y1="14" x2="98" y2="108" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFF0CE" />
+              <stop offset="50%" stopColor="#F4B858" />
+              <stop offset="100%" stopColor="#C88823" />
             </linearGradient>
+            <radialGradient id={`${uid}-glow`} cx="65" cy="67" r="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFD992" stopOpacity="0.48" />
+              <stop offset="100%" stopColor="#FFD992" stopOpacity="0" />
+            </radialGradient>
           </defs>
-          {/* Slender Crescent */}
+
+          {/* Subtle Celestial Halo Ring */}
+          <circle cx="64" cy="62" r="56" stroke="#F4B858" strokeOpacity="0.12" strokeWidth="1" />
+
+          {/* Outer Mihrab Pointed Archway */}
           <path
-            d="M41.5 14C29.6 14 20 23.6 20 35.5C20 47.4 29.6 57 41.5 57C46.3 57 50.8 55.4 54.4 52.7C47.7 53.7 41.2 49.4 39.2 42.6C37.2 35.8 40.3 28.5 46.5 24.8C48.8 23.4 51.5 22.8 54 23C50.6 17.5 46.4 14 41.5 14Z"
-            fill="url(#splashGoldGrad)"
+            d="M34 103 V58 L38.5 53 L34 48 C35.5 33 47 22.5 64 16 C81 22.5 92.5 33 94 48 L89.5 53 L94 58 V103 Z"
+            stroke={`url(#${uid}-gold)`}
+            strokeWidth="3.2"
+            strokeLinejoin="round"
           />
-          {/* Minimal 8-point Khatam Star */}
-          <rect
-            x="41.5"
-            y="29.5"
-            width="9.5"
-            height="9.5"
-            rx="1.2"
-            stroke="#FFD9A3"
-            strokeWidth="1.6"
+          {/* Inner Mihrab Archway */}
+          <path
+            d="M41.5 95.5 V58.5 L45.8 53 L41.5 47.5 C43 36 51.5 28 64 23 C76.5 28 85 36 86.5 47.5 L82.2 53 L86.5 58.5 V95.5 Z"
+            stroke={`url(#${uid}-gold)`}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
           />
-          <rect
-            x="41.5"
-            y="29.5"
-            width="9.5"
-            height="9.5"
-            rx="1.2"
-            transform="rotate(45 46.25 34.25)"
-            stroke="#FFD9A3"
-            strokeWidth="1.6"
+          {/* Miter Lines & Apex Detail */}
+          <path
+            d="M64 16 V23 M34 103 L41.5 95.5 M94 103 L86.5 95.5"
+            stroke={`url(#${uid}-gold)`}
+            strokeWidth="2.1"
+            strokeLinecap="round"
           />
+
+          {/* Warm Lantern Bloom */}
+          <circle cx="65" cy="67" r="18" fill={`url(#${uid}-glow)`} />
+
+          {/* Crescent Moon */}
+          <path
+            d="M67 48.5 A17.5 17.5 0 1 0 81.5 74.5 A14.2 14.2 0 0 1 67 48.5 Z"
+            fill={`url(#${uid}-gold)`}
+          />
+
+          {/* Suspended Sanctuary Lantern */}
+          <line x1="65.5" y1="49.5" x2="65.5" y2="58.5" stroke="#FFE9BA" strokeWidth="1.4" strokeLinecap="round" />
+          <path
+            d="M62 61 C62 59.2 63.5 58 65.5 58 C67.5 58 69 59.2 69 61 V70 L65.5 73.5 L62 70 Z"
+            fill={`url(#${uid}-gold)`}
+          />
+          <ellipse cx="65.5" cy="65.5" rx="1.2" ry="2.2" fill="#FFF9E8" />
         </svg>
 
         <div className="flex flex-col items-center gap-1.5">
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F5F6FA]">
             صلاتك
           </h1>
-          <p className="font-body text-[13px] text-[#A9ABB4]">
+          <p className="font-body text-[13px] text-[#C8D0DF]">
             بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
           </p>
         </div>
 
         {/* Ultra-slim minimalist progress hairline */}
-        <div className="relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/10">
+        <div className="relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/12">
           <div className="absolute inset-0 bg-gradient-to-l from-[#FFE3B3] to-[#F4B858] animate-splash-fill" />
         </div>
       </div>

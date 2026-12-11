@@ -23,6 +23,12 @@ import { SplashScreen } from './components/SplashScreen';
 import { OfflineIndicator } from './components/PWAInstallBanner';
 import { SettingsScreen } from './components/SettingsScreen';
 import { AdhkarScreen } from './components/AdhkarScreen';
+import { QuranRewardModal } from './components/QuranRewardModal';
+import {
+  getKhatmahRewardState,
+  getSurahRewardState,
+  QuranRewardState,
+} from './data/quranRewards';
 import { getSunnahFastingStatus } from './utils/sunnahFasting';
 import {
   showAdhanNotification,
@@ -230,6 +236,8 @@ export default function App() {
   });
   const [hadithIndex, setHadithIndex] = useState(0);
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
+  const [devQuranReward, setDevQuranReward] = useState<QuranRewardState | null>(null);
+  const [devForceLockPreview, setDevForceLockPreview] = useState(false);
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const native = (
@@ -1074,6 +1082,9 @@ export default function App() {
   const handleConfirmCurrentLock = (lockItem: PendingPrayerLock) => {
     const remaining = pendingLocks.filter((item) => item.key !== lockItem.key);
     const willUnlockScreen = remaining.length === 0;
+    if (willUnlockScreen) {
+      setDevForceLockPreview(false);
+    }
 
     setPendingLocks(remaining);
     markPrayerCompleted(
@@ -1098,8 +1109,8 @@ export default function App() {
     setActiveAdhanPrayer(null);
   }, []);
 
-  // Focus Interrupt 1 (Strict Lock only): Adhan Screen
-  if (settings.reminderMode === 'strict_lock' && activeAdhanPrayer) {
+  // Focus Interrupt 1 (Strict Lock or Dev Preview): Adhan Screen
+  if ((settings.reminderMode === 'strict_lock' || devForceLockPreview) && activeAdhanPrayer) {
     const shouldFadeIn =
       settings.fadeInMode === 'all' ||
       (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
@@ -1116,8 +1127,8 @@ export default function App() {
     );
   }
 
-  // Focus Interrupt 2 (Strict Lock only): Inescapable Reminder Lock Screen
-  if (settings.reminderMode === 'strict_lock' && pendingLocks.length > 0) {
+  // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen
+  if ((settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
     return (
       <ReminderScreen
         pendingQueue={pendingLocks}
@@ -1318,11 +1329,21 @@ export default function App() {
         onClose={() => setActiveReward(null)}
       />
 
+      <QuranRewardModal
+        reward={devQuranReward}
+        onStartNewKhatmah={() => setDevQuranReward(null)}
+        onClose={() => setDevQuranReward(null)}
+      />
+
       <DevPreviewModal
         isOpen={devPreviewOpen}
         prayers={schedule.prayers}
-        onTriggerAdhanFlow={triggerPrayerArrival}
+        onTriggerAdhanFlow={(prayer) => {
+          setDevForceLockPreview(true);
+          triggerPrayerArrival(prayer, { forceLock: true });
+        }}
         onTriggerReminderDirect={(prayer) => {
+          setDevForceLockPreview(true);
           enqueueLock({
             key: `${schedule.localDateKey}-${prayer.id}`,
             dateKey: schedule.localDateKey,
@@ -1336,6 +1357,7 @@ export default function App() {
           const maghrib = schedule.prayers.find((p) => p.id === 'maghrib');
           const isha = schedule.prayers.find((p) => p.id === 'isha');
           if (!maghrib || !isha) return;
+          setDevForceLockPreview(true);
           const mLock: PendingPrayerLock = {
             key: `${schedule.localDateKey}-maghrib`,
             dateKey: schedule.localDateKey,
@@ -1356,7 +1378,173 @@ export default function App() {
           enqueueLock(iLock);
           setActiveAdhanPrayer(iLock);
         }}
+        onTriggerRepeatReminderTest={() => {
+          const targetPrayer =
+            (schedule.nextPrayer.isObligatory && !todayCompleted[schedule.nextPrayer.id]
+              ? schedule.nextPrayer
+              : schedule.prayers.find((p) => p.isObligatory && !todayCompleted[p.id])) ??
+            schedule.prayers.find((p) => p.isObligatory) ??
+            schedule.nextPrayer;
+          if (todayCompleted[targetPrayer.id]) {
+            setCompletedByDate((prev) => {
+              const prevDay = prev[schedule.localDateKey] ?? {};
+              const updatedDay = { ...prevDay, [targetPrayer.id]: false };
+              return pruneOldLogs({ ...prev, [schedule.localDateKey]: updatedDay });
+            });
+          }
+          const nowTs = Date.now();
+          setActiveTab('home');
+          setActiveRepeatPrayer({
+            key: `${schedule.localDateKey}-${targetPrayer.id}`,
+            dateKey: schedule.localDateKey,
+            prayerId: targetPrayer.id,
+            prayerNameAr: targetPrayer.nameAr,
+            time24h: targetPrayer.formatted24h,
+            triggeredAt: nowTs,
+            lastNotifiedAt: nowTs,
+            repeatCount: 1,
+          });
+          void showAdhanNotification({
+            prayerId: targetPrayer.id,
+            prayerNameAr: targetPrayer.nameAr,
+            cityNameAr: city.nameAr,
+            time24h: targetPrayer.formatted24h,
+            dateKey: schedule.localDateKey,
+          });
+        }}
+        onTriggerTestNotification={() => {
+          const target = schedule.nextPrayer;
+          void (async () => {
+            if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+              await Notification.requestPermission();
+            }
+            await showAdhanNotification({
+              prayerId: target.id,
+              prayerNameAr: target.nameAr,
+              cityNameAr: city.nameAr,
+              time24h: target.formatted24h,
+              dateKey: schedule.localDateKey,
+            });
+          })();
+        }}
+        onTestHonorGain={() => {
+          const nextUnchecked = schedule.prayers.find(
+            (p) => p.isObligatory && !todayCompleted[p.id]
+          );
+          if (nextUnchecked) {
+            markPrayerCompleted(
+              schedule.localDateKey,
+              nextUnchecked.id,
+              true,
+              nextUnchecked.nameAr,
+              false
+            );
+          } else {
+            const currentHonor = computeHonorStatus(
+              completedByDate,
+              schedule.localDateKey,
+              streakStats.streakDays
+            );
+            triggerHaptic('success');
+            uiSounds.playHonorGainSound();
+            emitHonorHud({
+              tone: 'honor',
+              rank: currentHonor.currentRank.rank,
+              titleAr: 'ارتفع الثبات · تجربة الميزان',
+              subtitleAr: `${currentHonor.currentRank.titleAr} · ${currentHonor.totalPrayers} صلاة`,
+              meterPercent: currentHonor.honorMeterPercent,
+            });
+          }
+        }}
+        onTestHonorShadow={() => {
+          const anyCompleted = [...schedule.prayers]
+            .reverse()
+            .find((p) => p.isObligatory && todayCompleted[p.id]);
+          if (anyCompleted) {
+            markPrayerCompleted(
+              schedule.localDateKey,
+              anyCompleted.id,
+              false,
+              anyCompleted.nameAr,
+              false
+            );
+          } else {
+            triggerHaptic('tap');
+            uiSounds.playHonorDropSound();
+            emitHonorHud({
+              tone: 'shadow',
+              rank: 0,
+              titleAr: 'تراجع في الثبات · تجربة',
+              subtitleAr: 'تنبيه وسام الغفلة عند التفويت',
+              meterPercent: 12,
+            });
+          }
+        }}
+        onTestHonorRankUp={() => {
+          triggerHaptic('celebrate');
+          uiSounds.playHonorRankUpSound();
+          emitHonorHud({
+            tone: 'rank-up',
+            rank: 3,
+            titleAr: 'وسام جديد · الحافظ على وقتها',
+            subtitleAr: 'تجربة الترقية في ميزان الثبات',
+            meterPercent: 68,
+          });
+        }}
+        onTestHonorCrown={() => {
+          triggerHaptic('celebrate');
+          uiSounds.playHonorRankUpSound();
+          emitHonorHud({
+            tone: 'rank-up',
+            rank: 5,
+            titleAr: 'التتويج · إمام المحراب (المرتبة 5)',
+            subtitleAr: 'بلغت قمة الثبات والشرف على الصلاة',
+            meterPercent: 100,
+          });
+        }}
+        onCompleteAllTodayPrayers={() => {
+          setCompletedByDate((prev) => {
+            const updatedDay: Record<string, boolean> = {
+              fajr: true,
+              dhuhr: true,
+              asr: true,
+              maghrib: true,
+              isha: true,
+            };
+            const updated = pruneOldLogs({
+              ...prev,
+              [schedule.localDateKey]: updatedDay,
+            });
+            try {
+              localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
+            } catch {
+              // Ignore storage error
+            }
+            const nextStats = computeStreakStats(updated, schedule.localDateKey);
+            setActiveReward({
+              type: 'full-day',
+              prayerId: 'isha',
+              prayerNameAr: 'العشاء',
+              completedCount: 5,
+              streakDays: nextStats.streakDays,
+              totalFullDays: nextStats.totalFullDays,
+            });
+            return updated;
+          });
+          triggerHaptic('celebrate');
+          uiSounds.playSuccessChime();
+          emitHonorHud({
+            tone: 'rank-up',
+            rank: 4,
+            titleAr: 'أتممت صلوات اليوم كاملة 5/5',
+            subtitleAr: 'بارك الله لك في ثباتك واستقامتك',
+            meterPercent: 86,
+          });
+        }}
         onResetTodayCompleted={() => {
+          setActiveRepeatPrayer(null);
+          setPendingLocks([]);
+          setDevForceLockPreview(false);
           setCompletedByDate((prev) => {
             const updated = { ...prev, [schedule.localDateKey]: {} };
             try {
@@ -1366,6 +1554,34 @@ export default function App() {
             }
             return updated;
           });
+          uiSounds.playSoftTap();
+        }}
+        onPreviewSurahReward={() => {
+          triggerHaptic('celebrate');
+          uiSounds.playSuccessChime();
+          setDevQuranReward(
+            getSurahRewardState({
+              surahNumber: 18,
+              surahName: 'سُورَةُ ٱلْكَهْفِ',
+              completedSurahsCount: 18,
+              readPagesCount: 304,
+              khatmahCount: 1,
+            })
+          );
+        }}
+        onPreviewKhatmahReward={() => {
+          triggerHaptic('celebrate');
+          uiSounds.playSuccessChime();
+          setDevQuranReward(
+            getKhatmahRewardState({
+              completedSurahsCount: 114,
+              readPagesCount: 604,
+              khatmahCount: 1,
+            })
+          );
+        }}
+        onReplaySplash={() => {
+          setShowSplash(true);
         }}
         onClose={() => setDevPreviewOpen(false)}
       />

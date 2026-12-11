@@ -84,6 +84,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private val quranMediaReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val command = intent?.getStringExtra("command") ?: return
+            val safeCmd = command.replace("'", "")
+            if (::webView.isInitialized) {
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.__onSalatQuranMediaAction && window.__onSalatQuranMediaAction('$safeCmd');",
+                        null
+                    )
+                }
+            }
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -168,6 +183,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             this,
             nativeConfirmReceiver,
             IntentFilter(PrayerOverlayService.ACTION_PRAYER_CONFIRMED_LOCALLY),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            quranMediaReceiver,
+            IntentFilter(QuranPlaybackService.ACTION_MEDIA_COMMAND),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
@@ -323,6 +344,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onDestroy() {
         try {
             unregisterReceiver(nativeConfirmReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            unregisterReceiver(quranMediaReceiver)
+        } catch (_: Exception) {
+        }
+        try {
+            stopService(Intent(this, QuranPlaybackService::class.java))
         } catch (_: Exception) {
         }
         super.onDestroy()
@@ -948,6 +977,45 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         @JavascriptInterface
         fun consumeConfirmedPrayers(): String {
             return PrayerScheduler.consumePendingNativeConfirmations(context)
+        }
+
+        @JavascriptInterface
+        fun syncQuranPlayback(
+            surahName: String,
+            reciterName: String,
+            subtitle: String,
+            isPlaying: Boolean
+        ) {
+            try {
+                val intent = Intent(context, QuranPlaybackService::class.java).apply {
+                    action = QuranPlaybackService.ACTION_UPDATE_STATE
+                    putExtra("surahName", surahName)
+                    putExtra("reciterName", reciterName)
+                    putExtra("subtitle", subtitle)
+                    putExtra("isPlaying", isPlaying)
+                }
+                if (isPlaying) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun stopQuranPlayback() {
+            try {
+                val intent = Intent(context, QuranPlaybackService::class.java).apply {
+                    action = QuranPlaybackService.ACTION_STOP_SERVICE
+                }
+                context.startService(intent)
+            } catch (_: Exception) {
+                try {
+                    context.stopService(Intent(context, QuranPlaybackService::class.java))
+                } catch (_: Exception) {
+                }
+            }
         }
 
         @JavascriptInterface

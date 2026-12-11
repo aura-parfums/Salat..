@@ -13628,6 +13628,41 @@ function formatQuranPluralAyahs(count) {
 }
 // src/utils/quranAudio.ts
 /**
+* Creates a tiny valid 1-second 8kHz mono PCM WAV Blob with minimal non-zero energy
+* so mobile browsers & Android Chrome treat the session as active media playback
+* and display Lock Screen / Notification controls immediately.
+*/
+function createSilentKeepaliveWavUrl() {
+	if (typeof window === "undefined" || typeof URL === "undefined") return null;
+	try {
+		const sampleRate = 8e3;
+		const numSamples = sampleRate;
+		const dataBytes = numSamples * 2;
+		const buf = /* @__PURE__ */ new ArrayBuffer(16044);
+		const view = new DataView(buf);
+		const writeStr = (offset, s) => {
+			for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+		};
+		writeStr(0, "RIFF");
+		view.setUint32(4, 16036, true);
+		writeStr(8, "WAVE");
+		writeStr(12, "fmt ");
+		view.setUint32(16, 16, true);
+		view.setUint16(20, 1, true);
+		view.setUint16(22, 1, true);
+		view.setUint32(24, sampleRate, true);
+		view.setUint32(28, sampleRate * 2, true);
+		view.setUint16(32, 2, true);
+		view.setUint16(34, 16, true);
+		writeStr(36, "data");
+		view.setUint32(40, dataBytes, true);
+		for (let i = 0; i < numSamples; i++) view.setInt16(44 + i * 2, i % 2 === 0 ? 1 : -1, true);
+		return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+	} catch {
+		return null;
+	}
+}
+/**
 * Analyzes audio samples to trim dead studio silence at the beginning and end
 * of per-Ayah MP3 files so verses flow smoothly without awkward gaps, while
 * keeping natural pauses only at true stops (Surah ends / Sajda / Waqf).
@@ -13667,13 +13702,54 @@ function analyzeSpeechBounds(buffer) {
 var QuranAudioController = class {
 	constructor() {
 		this.ctx = null;
+		this.rawBufferCache = /* @__PURE__ */ new Map();
 		this.decodedCache = /* @__PURE__ */ new Map();
 		this.activeSources = /* @__PURE__ */ new Set();
 		this.timers = /* @__PURE__ */ new Set();
 		this.fallbackAudio = null;
 		this.fallbackCleanup = null;
 		this.fallbackBlobUrl = null;
+		this.keepaliveAudio = null;
+		this.keepaliveUrl = null;
 		this.playSeq = 0;
+		this.status = "idle";
+		this.activeSession = null;
+		this.stopListeners = /* @__PURE__ */ new Set();
+		this.usingFallbackMode = false;
+		this.handleVisibilityChange = () => {
+			if (typeof document === "undefined") return;
+			if (document.hidden && this.status === "playing" && !this.usingFallbackMode) {
+				const session = this.activeSession;
+				if (!session) return;
+				const elapsedSec = this.ctx && session.itemStartCtxTime > 0 ? Math.max(0, this.ctx.currentTime - session.itemStartCtxTime) : Math.max(0, (performance.now() - session.itemStartPerfMs) / 1e3);
+				const startAtFileSec = Math.max(0, session.currentSpeechStart + elapsedSec);
+				const seq = ++this.playSeq;
+				this.clearWebAudioOnly();
+				this.usingFallbackMode = true;
+				this.playFallbackQueue(session.reciterId, session.items, session.currentIndex, seq, session.callbacks, startAtFileSec);
+			}
+		};
+		if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.handleVisibilityChange);
+	}
+	startKeepalive() {
+		if (typeof window === "undefined") return;
+		try {
+			if (!this.keepaliveUrl) this.keepaliveUrl = createSilentKeepaliveWavUrl();
+			if (!this.keepaliveUrl) return;
+			if (!this.keepaliveAudio) {
+				const el = new Audio(this.keepaliveUrl);
+				el.loop = true;
+				el.preload = "auto";
+				el.volume = .05;
+				this.keepaliveAudio = el;
+			}
+			if (this.keepaliveAudio.paused) this.keepaliveAudio.play().catch(() => {});
+		} catch {}
+	}
+	pauseKeepalive() {
+		try {
+			this.keepaliveAudio?.pause();
+		} catch {}
 	}
 	ensureContext() {
 		if (typeof window === "undefined") return null;
@@ -13684,23 +13760,37 @@ var QuranAudioController = class {
 		}
 		return this.ctx;
 	}
-	getDecodedEntry(reciterId, target, ctx) {
+	getRawAudioBuffer(reciterId, target) {
 		const url = getAyahAudioUrl(reciterId, target);
 		const cacheKey = `${reciterId}:${url}`;
+		const existing = this.rawBufferCache.get(cacheKey);
+		if (existing) return existing;
+		const promise = (async () => {
+			if (typeof target !== "number" && target.surahNumber && target.numberInSurah) try {
+				const offlineBuf = await getOfflineAudioAyah(reciterId, target.surahNumber, target.numberInSurah);
+				if (offlineBuf) return offlineBuf.slice(0);
+			} catch {}
+			const res = await fetch(url, { mode: "cors" });
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			return res.arrayBuffer();
+		})();
+		if (this.rawBufferCache.size >= 36) {
+			const oldestKey = this.rawBufferCache.keys().next().value;
+			if (oldestKey) this.rawBufferCache.delete(oldestKey);
+		}
+		this.rawBufferCache.set(cacheKey, promise);
+		promise.catch(() => {
+			this.rawBufferCache.delete(cacheKey);
+		});
+		return promise;
+	}
+	getDecodedEntry(reciterId, target, ctx) {
+		const cacheKey = `${reciterId}:${getAyahAudioUrl(reciterId, target)}`;
 		const cached = this.decodedCache.get(cacheKey);
 		if (cached) return cached;
 		const promise = (async () => {
-			let arrayBuf = null;
-			if (typeof target !== "number" && target.surahNumber && target.numberInSurah) {
-				const offlineBuf = await getOfflineAudioAyah(reciterId, target.surahNumber, target.numberInSurah);
-				if (offlineBuf) arrayBuf = offlineBuf.slice(0);
-			}
-			if (!arrayBuf) {
-				const res = await fetch(url, { mode: "cors" });
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				arrayBuf = await res.arrayBuffer();
-			}
-			const buffer = await ctx.decodeAudioData(arrayBuf);
+			const rawBuf = await this.getRawAudioBuffer(reciterId, target);
+			const buffer = await ctx.decodeAudioData(rawBuf.slice(0));
 			const { speechStart, speechEnd } = analyzeSpeechBounds(buffer);
 			return {
 				buffer,
@@ -13719,36 +13809,73 @@ var QuranAudioController = class {
 		return promise;
 	}
 	preload(reciterId, target) {
+		this.getRawAudioBuffer(reciterId, target).catch(() => {});
 		const ctx = this.ensureContext();
-		if (!ctx) return;
-		this.getDecodedEntry(reciterId, target, ctx).catch(() => {});
+		if (ctx && (typeof document === "undefined" || !document.hidden)) this.getDecodedEntry(reciterId, target, ctx).catch(() => {});
+	}
+	onExternalStop(listener) {
+		this.stopListeners.add(listener);
+		return () => {
+			this.stopListeners.delete(listener);
+		};
+	}
+	getStatus() {
+		return this.status;
+	}
+	setStatus(next) {
+		if (this.status === next) return;
+		this.status = next;
+		this.activeSession?.callbacks?.onStatusChange?.(next);
 	}
 	/**
-	* Plays an entire list of Ayahs starting at `startIndex` using Web Audio
-	* sample-accurate lookahead scheduling & silence trimming so verses flow
-	* continuously without gaps, pausing gently only at true stops.
+	* Plays an entire list of Ayahs starting at `startIndex` using Web Audio in foreground
+	* and seamless background-resilient HTMLAudio chaining when minimized or screen-locked.
 	*/
-	async playQueue(reciterId, items, startIndex, callbacks) {
+	async playQueue(reciterId, items, startIndex, callbacks, startOffsetSec = 0) {
 		if (startIndex < 0 || startIndex >= items.length) {
+			this.activeSession = null;
+			this.setStatus("idle");
+			this.pauseKeepalive();
 			callbacks?.onQueueComplete?.();
 			return true;
 		}
 		const seq = ++this.playSeq;
 		this.clearScheduledResources();
+		this.activeSession = {
+			reciterId,
+			items,
+			currentIndex: startIndex,
+			currentSpeechStart: 0,
+			currentSpeechDuration: 0,
+			itemStartCtxTime: 0,
+			itemStartPerfMs: performance.now(),
+			pausedOffsetSec: 0,
+			callbacks
+		};
+		this.setStatus("playing");
+		this.startKeepalive();
+		if (typeof document !== "undefined" && document.hidden || !this.ensureContext()) {
+			this.usingFallbackMode = true;
+			return this.playFallbackQueue(reciterId, items, startIndex, seq, callbacks, startOffsetSec);
+		}
 		const ctx = this.ensureContext();
-		if (!ctx) return this.playFallbackQueue(reciterId, items, startIndex, seq, callbacks);
+		this.usingFallbackMode = false;
 		try {
 			if (ctx.state === "suspended") await ctx.resume();
 			if (seq !== this.playSeq) return false;
 			for (let k = startIndex; k < Math.min(items.length, startIndex + 3); k++) this.preload(reciterId, items[k].target);
 			let cursorTime = ctx.currentTime + .03;
 			let triggeredNearEnd = false;
-			const scheduleItem = async (idx) => {
+			const scheduleItem = async (idx, offsetInsideAyah = 0) => {
 				if (seq !== this.playSeq) return;
 				if (idx >= items.length) {
 					const msLeft = Math.max(0, (cursorTime - ctx.currentTime) * 1e3);
 					const endTimer = window.setTimeout(() => {
-						if (seq === this.playSeq) callbacks?.onQueueComplete?.();
+						if (seq === this.playSeq) {
+							this.pauseKeepalive();
+							this.setStatus("idle");
+							callbacks?.onQueueComplete?.();
+						}
 					}, msLeft);
 					this.timers.add(endTimer);
 					return;
@@ -13764,14 +13891,16 @@ var QuranAudioController = class {
 					entry = await this.getDecodedEntry(reciterId, item.target, ctx);
 				} catch {
 					if (seq !== this.playSeq) return;
-					await this.playFallbackQueue(reciterId, items, idx, seq, callbacks);
+					this.usingFallbackMode = true;
+					await this.playFallbackQueue(reciterId, items, idx, seq, callbacks, offsetInsideAyah);
 					return;
 				}
 				if (seq !== this.playSeq) return;
 				const { buffer, speechStart, speechEnd } = entry;
 				const tailBreath = Math.min(.45, Math.max(.025, item.tailPauseSec ?? .035));
 				const endPos = Math.min(buffer.duration, speechEnd + tailBreath);
-				const playDur = Math.max(.2, endPos - speechStart);
+				const startPos = Math.min(Math.max(0, speechStart + offsetInsideAyah), Math.max(0, endPos - .2));
+				const playDur = Math.max(.2, endPos - startPos);
 				const nowCtx = ctx.currentTime;
 				const startAt = Math.max(nowCtx + .015, cursorTime);
 				cursorTime = startAt + playDur;
@@ -13792,10 +13921,18 @@ var QuranAudioController = class {
 				source.onended = () => {
 					this.activeSources.delete(source);
 				};
-				source.start(startAt, speechStart, playDur);
+				source.start(startAt, startPos, playDur);
 				const startDelayMs = Math.max(0, (startAt - ctx.currentTime) * 1e3);
 				const startTimer = window.setTimeout(() => {
 					if (seq !== this.playSeq) return;
+					if (this.activeSession) {
+						this.activeSession.currentIndex = idx;
+						this.activeSession.currentSpeechStart = startPos;
+						this.activeSession.currentSpeechDuration = playDur;
+						this.activeSession.itemStartCtxTime = startAt;
+						this.activeSession.itemStartPerfMs = performance.now();
+						this.activeSession.pausedOffsetSec = 0;
+					}
 					callbacks?.onItemStart?.(idx);
 				}, startDelayMs);
 				this.timers.add(startTimer);
@@ -13807,20 +13944,23 @@ var QuranAudioController = class {
 				this.timers.add(endItemTimer);
 				const lookaheadMs = Math.max(20, (startAt + playDur - ctx.currentTime - .9) * 1e3);
 				const nextTimer = window.setTimeout(() => {
-					if (seq === this.playSeq) scheduleItem(idx + 1);
+					if (seq === this.playSeq) scheduleItem(idx + 1, 0);
 				}, lookaheadMs);
 				this.timers.add(nextTimer);
 			};
-			await scheduleItem(startIndex);
+			await scheduleItem(startIndex, startOffsetSec);
 			return seq === this.playSeq;
 		} catch {
 			if (seq !== this.playSeq) return false;
-			return this.playFallbackQueue(reciterId, items, startIndex, seq, callbacks);
+			this.usingFallbackMode = true;
+			return this.playFallbackQueue(reciterId, items, startIndex, seq, callbacks, startOffsetSec);
 		}
 	}
-	async playFallbackQueue(reciterId, items, startIndex, seq, callbacks) {
+	async playFallbackQueue(reciterId, items, startIndex, seq, callbacks, startOffsetSec = 0) {
 		if (seq !== this.playSeq) return false;
 		if (startIndex >= items.length) {
+			this.pauseKeepalive();
+			this.setStatus("idle");
 			callbacks?.onQueueComplete?.();
 			return true;
 		}
@@ -13832,23 +13972,28 @@ var QuranAudioController = class {
 		}
 		const audio = this.fallbackAudio;
 		this.clearFallbackListeners();
+		for (let ahead = startIndex + 1; ahead < Math.min(items.length, startIndex + 4); ahead++) this.preload(reciterId, items[ahead].target);
+		if (startIndex >= Math.max(0, items.length - 3)) callbacks?.onNearQueueEnd?.();
+		if (this.activeSession) {
+			this.activeSession.currentIndex = startIndex;
+			this.activeSession.currentSpeechStart = startOffsetSec;
+			this.activeSession.itemStartPerfMs = performance.now();
+		}
 		const item = items[startIndex];
 		let primaryUrl = getAyahAudioUrl(reciterId, item.target);
 		const fallbackUrl = getFallbackAyahAudioUrl(reciterId, item.target);
-		if (typeof item.target !== "number" && item.target.surahNumber && item.target.numberInSurah) try {
-			const offlineBuf = await getOfflineAudioAyah(reciterId, item.target.surahNumber, item.target.numberInSurah);
+		try {
+			const cachedOrFetched = await this.getRawAudioBuffer(reciterId, item.target);
 			if (seq !== this.playSeq) return false;
-			if (offlineBuf) {
-				this.fallbackBlobUrl = URL.createObjectURL(new Blob([offlineBuf], { type: "audio/mpeg" }));
-				primaryUrl = this.fallbackBlobUrl;
-			}
+			this.fallbackBlobUrl = URL.createObjectURL(new Blob([cachedOrFetched], { type: "audio/mpeg" }));
+			primaryUrl = this.fallbackBlobUrl;
 		} catch {}
 		let triedSecondary = false;
 		const onEnded = () => {
 			if (seq !== this.playSeq) return;
 			this.clearFallbackListeners();
 			callbacks?.onItemEnd?.(startIndex);
-			this.playFallbackQueue(reciterId, items, startIndex + 1, seq, callbacks);
+			this.playFallbackQueue(reciterId, items, startIndex + 1, seq, callbacks, 0);
 		};
 		const onError = () => {
 			if (seq !== this.playSeq) return;
@@ -13858,24 +14003,35 @@ var QuranAudioController = class {
 				audio.play().catch(() => {
 					if (seq === this.playSeq) {
 						this.clearFallbackListeners();
+						this.pauseKeepalive();
+						this.setStatus("idle");
 						callbacks?.onError?.();
 					}
 				});
 				return;
 			}
 			this.clearFallbackListeners();
+			this.pauseKeepalive();
+			this.setStatus("idle");
 			callbacks?.onError?.();
+		};
+		const onLoadedMeta = () => {
+			if (startOffsetSec > 0 && isFinite(audio.duration) && startOffsetSec < audio.duration - .25) try {
+				audio.currentTime = startOffsetSec;
+			} catch {}
 		};
 		audio.addEventListener("ended", onEnded);
 		audio.addEventListener("error", onError);
+		audio.addEventListener("loadedmetadata", onLoadedMeta);
 		this.fallbackCleanup = () => {
 			audio.removeEventListener("ended", onEnded);
 			audio.removeEventListener("error", onError);
+			audio.removeEventListener("loadedmetadata", onLoadedMeta);
 		};
 		try {
 			audio.pause();
 			audio.src = primaryUrl;
-			audio.currentTime = 0;
+			audio.currentTime = startOffsetSec > 0 ? startOffsetSec : 0;
 			await audio.play();
 			if (seq === this.playSeq) callbacks?.onItemStart?.(startIndex);
 			return seq === this.playSeq;
@@ -13891,10 +14047,31 @@ var QuranAudioController = class {
 			}
 			if (seq === this.playSeq) {
 				this.clearFallbackListeners();
+				this.pauseKeepalive();
+				this.setStatus("idle");
 				callbacks?.onError?.();
 			}
 			return false;
 		}
+	}
+	pause() {
+		if (this.status !== "playing" || !this.activeSession) return false;
+		const session = this.activeSession;
+		let offsetSec = 0;
+		if (this.usingFallbackMode && this.fallbackAudio) offsetSec = Math.max(0, this.fallbackAudio.currentTime - session.currentSpeechStart);
+		else if (this.ctx && session.itemStartCtxTime > 0) offsetSec = Math.max(0, this.ctx.currentTime - session.itemStartCtxTime);
+		else offsetSec = Math.max(0, (performance.now() - session.itemStartPerfMs) / 1e3);
+		session.pausedOffsetSec = offsetSec;
+		this.playSeq++;
+		this.clearScheduledResources();
+		this.pauseKeepalive();
+		this.setStatus("paused");
+		return true;
+	}
+	async resume() {
+		if (this.status !== "paused" || !this.activeSession) return false;
+		const session = this.activeSession;
+		return this.playQueue(session.reciterId, session.items, session.currentIndex, session.callbacks, session.pausedOffsetSec);
 	}
 	clearFallbackListeners() {
 		if (this.fallbackCleanup) {
@@ -13906,7 +14083,7 @@ var QuranAudioController = class {
 			this.fallbackBlobUrl = null;
 		}
 	}
-	clearScheduledResources() {
+	clearWebAudioOnly() {
 		for (const timer of this.timers) window.clearTimeout(timer);
 		this.timers.clear();
 		for (const src of this.activeSources) try {
@@ -13915,6 +14092,9 @@ var QuranAudioController = class {
 			src.disconnect();
 		} catch {}
 		this.activeSources.clear();
+	}
+	clearScheduledResources() {
+		this.clearWebAudioOnly();
 		this.clearFallbackListeners();
 		if (this.fallbackAudio) try {
 			this.fallbackAudio.pause();
@@ -13922,9 +14102,17 @@ var QuranAudioController = class {
 			this.fallbackAudio.load();
 		} catch {}
 	}
-	stop() {
+	stop(notifyExternal = true) {
 		this.playSeq++;
+		this.usingFallbackMode = false;
 		this.clearScheduledResources();
+		this.pauseKeepalive();
+		const hadSession = this.activeSession !== null || this.status !== "idle";
+		this.activeSession = null;
+		this.setStatus("idle");
+		if (notifyExternal && hadSession) for (const listener of this.stopListeners) try {
+			listener();
+		} catch {}
 	}
 };
 var quranAudio = new QuranAudioController();
@@ -14144,6 +14332,19 @@ var BookOpen = createLucideIcon("book-open", [["path", {
 var Bookmark = createLucideIcon("bookmark", [["path", {
 	d: "m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z",
 	key: "1fy3hk"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var CheckCheck = createLucideIcon("check-check", [["path", {
+	d: "M18 6 7 17l-5-5",
+	key: "116fxf"
+}], ["path", {
+	d: "m22 10-7.5 7.5L13 16",
+	key: "ke71qq"
 }]]);
 /**
 * @license lucide-react v0.546.0 - ISC
@@ -14455,30 +14656,6 @@ var RotateCcw = createLucideIcon("rotate-ccw", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var ScrollText = createLucideIcon("scroll-text", [
-	["path", {
-		d: "M15 12h-5",
-		key: "r7krc0"
-	}],
-	["path", {
-		d: "M15 8h-5",
-		key: "1khuty"
-	}],
-	["path", {
-		d: "M19 17V5a2 2 0 0 0-2-2H4",
-		key: "zz82l3"
-	}],
-	["path", {
-		d: "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
-		key: "1ph1d7"
-	}]
-]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var Search = createLucideIcon("search", [["path", {
 	d: "m21 21-4.34-4.34",
 	key: "14j7rj"
@@ -14694,6 +14871,32 @@ var Trash2 = createLucideIcon("trash-2", [
 		key: "e791ji"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var TrendingDown = createLucideIcon("trending-down", [["path", {
+	d: "M16 17h6v-6",
+	key: "t6n2it"
+}], ["path", {
+	d: "m22 17-8.5-8.5-5 5L2 7",
+	key: "x473p"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var TrendingUp = createLucideIcon("trending-up", [["path", {
+	d: "M16 7h6v6",
+	key: "box55l"
+}], ["path", {
+	d: "m22 7-8.5 8.5-5-5L2 17",
+	key: "1t1m79"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -15092,11 +15295,11 @@ async function showAdhanNotification(payload) {
 	if (typeof window === "undefined" || !("Notification" in window)) return false;
 	if (Notification.permission !== "granted") return false;
 	const title = `حان الآن موعد صلاة ${payload.prayerNameAr}`;
-	const body = `${payload.cityNameAr} · ${payload.time24h} — حيّ على الصلاة، حيّ على الفلاح`;
+	const body = `${payload.cityNameAr} · ${payload.time24h}\nحيّ على الصلاة، حيّ على الفلاح`;
 	const options = {
 		body,
-		icon: "/pwa-192x192.png",
-		badge: "/pwa-192x192.png",
+		icon: "/pwa-512x512.png",
+		badge: "/notif-badge.svg",
 		tag: `adhan-${payload.prayerId}`,
 		renotify: true,
 		requireInteraction: true,
@@ -15112,11 +15315,11 @@ async function showAdhanNotification(payload) {
 		lang: "ar",
 		data: payload,
 		actions: [{
-			action: "open",
-			title: "فتح التطبيق"
-		}, {
 			action: "confirm",
 			title: "صلّيت ✓"
+		}, {
+			action: "open",
+			title: "فتح التطبيق"
 		}]
 	};
 	try {
@@ -15131,7 +15334,8 @@ async function showAdhanNotification(payload) {
 	try {
 		const notification = new Notification(title, {
 			body,
-			icon: "/pwa-192x192.png",
+			icon: "/pwa-512x512.png",
+			badge: "/notif-badge.svg",
 			tag: `adhan-${payload.prayerId}`,
 			requireInteraction: true,
 			dir: "rtl",
@@ -15151,8 +15355,8 @@ async function showReminderNotification(params) {
 	if (Notification.permission !== "granted") return false;
 	const options = {
 		body: params.body,
-		icon: "/pwa-192x192.png",
-		badge: "/pwa-192x192.png",
+		icon: "/pwa-512x512.png",
+		badge: "/notif-badge.svg",
 		tag: params.tag,
 		renotify: params.renotify ?? false,
 		vibrate: [
@@ -15202,6 +15406,7 @@ function setAdhanMediaSession(prayerNameAr, cityNameAr, onStop) {
 				type: "image/png"
 			}]
 		});
+		navigator.mediaSession.playbackState = "playing";
 		if (onStop) {
 			navigator.mediaSession.setActionHandler("stop", onStop);
 			navigator.mediaSession.setActionHandler("pause", onStop);
@@ -15212,8 +15417,60 @@ function clearAdhanMediaSession() {
 	if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
 	try {
 		navigator.mediaSession.metadata = null;
+		navigator.mediaSession.playbackState = "none";
 		navigator.mediaSession.setActionHandler("stop", null);
 		navigator.mediaSession.setActionHandler("pause", null);
+	} catch {}
+}
+function setQuranMediaSession(meta, handlers) {
+	const titleText = `${meta.surahName} · الآية ${meta.ayahNumber}`;
+	const subtitleText = `صفحة ${meta.pageNumber} · الآية ${meta.ayahNumber}`;
+	if (typeof window !== "undefined") {
+		const nativeBridge = window.SalatNative;
+		try {
+			nativeBridge?.syncQuranPlayback?.(meta.surahName, meta.reciterName, subtitleText, meta.isPlaying);
+		} catch {}
+	}
+	if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+	try {
+		navigator.mediaSession.metadata = new MediaMetadata({
+			title: titleText,
+			artist: meta.reciterName,
+			album: "المصحف الشريف · صلاتك",
+			artwork: [{
+				src: "/pwa-192x192.png",
+				sizes: "192x192",
+				type: "image/png"
+			}, {
+				src: "/pwa-512x512.png",
+				sizes: "512x512",
+				type: "image/png"
+			}]
+		});
+		navigator.mediaSession.playbackState = meta.isPlaying ? "playing" : "paused";
+		navigator.mediaSession.setActionHandler("play", handlers.onPlay ?? null);
+		navigator.mediaSession.setActionHandler("pause", handlers.onPause ?? null);
+		navigator.mediaSession.setActionHandler("previoustrack", handlers.onPrevious ?? null);
+		navigator.mediaSession.setActionHandler("nexttrack", handlers.onNext ?? null);
+		navigator.mediaSession.setActionHandler("stop", handlers.onStop ?? null);
+	} catch {}
+}
+function clearQuranMediaSession() {
+	if (typeof window !== "undefined") {
+		const nativeBridge = window.SalatNative;
+		try {
+			nativeBridge?.stopQuranPlayback?.();
+		} catch {}
+	}
+	if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+	try {
+		navigator.mediaSession.metadata = null;
+		navigator.mediaSession.playbackState = "none";
+		navigator.mediaSession.setActionHandler("play", null);
+		navigator.mediaSession.setActionHandler("pause", null);
+		navigator.mediaSession.setActionHandler("previoustrack", null);
+		navigator.mediaSession.setActionHandler("nexttrack", null);
+		navigator.mediaSession.setActionHandler("stop", null);
 	} catch {}
 }
 var activeWakeLock = null;
@@ -15752,15 +16009,16 @@ function computeHonorStatus(completedByDate, todayDateKey, streakDays) {
 	for (const rank of HONOR_RANKS) if (totalPrayers >= rank.minPrayers || streakDays >= rank.minStreak) currentRank = rank;
 	const nextRank = currentRank.rank < 5 ? HONOR_RANKS.find((r) => r.rank === currentRank.rank + 1) ?? null : null;
 	let progressToNextPercent = 100;
+	let remainingToNextPrayers = 0;
 	if (nextRank) {
 		const prayerSpan = Math.max(1, nextRank.minPrayers - currentRank.minPrayers);
-		const prayerPct = (totalPrayers - currentRank.minPrayers) / prayerSpan * 100;
+		const prayerPct = Math.max(0, (totalPrayers - currentRank.minPrayers) / prayerSpan * 100);
 		const streakSpan = Math.max(1, nextRank.minStreak - currentRank.minStreak);
-		const streakPct = (streakDays - currentRank.minStreak) / streakSpan * 100;
-		progressToNextPercent = Math.min(99, Math.max(4, Math.round(Math.max(prayerPct, streakPct))));
+		const streakPct = Math.max(0, (streakDays - currentRank.minStreak) / streakSpan * 100);
+		progressToNextPercent = Math.min(99, Math.max(0, Math.round(Math.max(prayerPct, streakPct))));
+		remainingToNextPrayers = Math.max(1, nextRank.minPrayers - totalPrayers);
 	}
-	const baseBand = 16 + (currentRank.rank - 1) * 16;
-	const honorMeterPercent = Math.min(98, Math.max(18, Math.round(baseBand + progressToNextPercent / 100 * 16)));
+	const honorMeterPercent = nextRank ? Math.min(99, Math.max(20, Math.round(20 + (currentRank.rank - 1) * 20 + progressToNextPercent / 100 * 20))) : 100;
 	return {
 		currentRank,
 		nextRank,
@@ -15768,16 +16026,18 @@ function computeHonorStatus(completedByDate, todayDateKey, streakDays) {
 		todayCount,
 		streakDays,
 		honorMeterPercent,
-		progressToNextPercent
+		progressToNextPercent,
+		remainingToNextPrayers
 	};
 }
 /**
 * Clean, sharp, high-contrast sculpted gradient vector medallions:
-* rank 0 = moody amethyst-violet shadow crest (inspired by sleek morality HUD glyphs);
+* rank 0 = moody amethyst-violet shadow crest;
 * ranks 1..5 = pewter -> bronze -> satin gold -> dawn platinum-gold -> royal gold crest.
 */
 var HonorEmblemIcon = import_react.memo(({ rank, locked = false, sizeClass = "w-11 h-11" }) => {
-	const uid = `emblem-${rank}-${locked ? "lk" : "op"}`;
+	const uniqueSuffix = (0, import_react.useId)().replace(/:/g, "");
+	const uid = `emblem-${rank}-${locked ? "lk" : "op"}-${uniqueSuffix}`;
 	const palette = (0, import_react.useMemo)(() => {
 		if (locked) return {
 			bgTop: "#242935",
@@ -16048,7 +16308,7 @@ var HonorHudOverlay = () => {
 			setActiveEvent(evt);
 			hideTimer = window.setTimeout(() => {
 				setActiveEvent((curr) => curr?.id === evt.id ? null : curr);
-			}, 2600);
+			}, 2700);
 		};
 		hudListeners.add(onEvent);
 		return () => {
@@ -16061,16 +16321,16 @@ var HonorHudOverlay = () => {
 	const isRankUp = activeEvent.tone === "rank-up";
 	return (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		"aria-live": "polite",
-		className: "pointer-events-none fixed top-16 sm:top-20 inset-x-0 z-[95] flex justify-center px-4",
+		className: "pointer-events-none fixed top-14 sm:top-20 inset-x-0 z-[130] flex justify-center px-4",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: `animate-honor-hud flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 shadow-[0_14px_34px_rgba(0,0,0,0.28)] backdrop-blur-md max-w-[330px] w-auto ${isShadow ? "bg-[#1A1228]/95 border-[#9D6BFF]/55 text-[#F2EAFF]" : isRankUp ? "bg-[#1D170B]/95 border-[#F4B858]/80 text-[#FFF5DD]" : "bg-[#F9F9FF]/95 dark:bg-[#161923]/95 border-[#D4C4B1] dark:border-[#2E3440] text-[#191C23] dark:text-[#F5F6FA]"}`,
+			className: `animate-honor-hud flex items-center gap-3 rounded-2xl border px-3.5 py-2.5 shadow-[0_14px_34px_rgba(0,0,0,0.32)] backdrop-blur-md max-w-[340px] w-auto ${isShadow ? "bg-[#1A1228]/95 border-[#9D6BFF]/60 text-[#F2EAFF]" : isRankUp ? "bg-[#1D170B]/95 border-[#F4B858]/85 text-[#FFF5DD]" : "bg-[#F9F9FF]/95 dark:bg-[#161923]/95 border-[#D4C4B1] dark:border-[#2E3440] text-[#191C23] dark:text-[#F5F6FA]"}`,
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "relative shrink-0",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HonorEmblemIcon, {
 					rank: isShadow ? 0 : activeEvent.rank,
 					sizeClass: "w-11 h-11"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: `absolute -bottom-0.5 -end-0.5 w-4.5 h-4.5 rounded-full flex items-center justify-center border border-black/25 shadow-sm ${isShadow ? "bg-[#8E56FF] text-white" : "bg-[#F4B858] text-[#281800]"}`,
+					className: `absolute -bottom-0.5 -end-0.5 w-[18px] h-[18px] rounded-full flex items-center justify-center border border-black/25 shadow-sm ${isShadow ? "bg-[#8E56FF] text-white" : "bg-[#F4B858] text-[#281800]"}`,
 					children: isShadow ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowDown, {
 						className: "w-2.5 h-2.5 stroke-[2.75]",
 						"aria-hidden": "true"
@@ -16114,13 +16374,36 @@ function loadCrownFinishPreference() {
 var HonorMeterStrip = import_react.memo(({ completedByDate, todayDateKey, streakDays }) => {
 	const [modalOpen, setModalOpen] = (0, import_react.useState)(false);
 	const [crownFinishEnabled, setCrownFinishEnabled] = (0, import_react.useState)(loadCrownFinishPreference);
+	const [transientPulse, setTransientPulse] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let clearTimer = null;
+		const onHudEvent = (evt) => {
+			if (clearTimer) window.clearTimeout(clearTimer);
+			setTransientPulse({
+				tone: evt.tone,
+				overridePercent: evt.meterPercent,
+				rank: evt.rank,
+				label: evt.tone === "shadow" ? "تراجع" : evt.tone === "rank-up" ? "وسام جديد!" : "+ثبات"
+			});
+			clearTimer = window.setTimeout(() => {
+				setTransientPulse(null);
+			}, 2500);
+		};
+		hudListeners.add(onHudEvent);
+		return () => {
+			hudListeners.delete(onHudEvent);
+			if (clearTimer) window.clearTimeout(clearTimer);
+		};
+	}, []);
 	const honor = (0, import_react.useMemo)(() => computeHonorStatus(completedByDate, todayDateKey, streakDays), [
 		completedByDate,
 		todayDateKey,
 		streakDays
 	]);
-	const isMaxHonor = honor.currentRank.rank === 5;
+	const activeRank = transientPulse?.rank ?? honor.currentRank.rank;
+	const isMaxHonor = activeRank === 5;
 	const showRoyalGold = isMaxHonor && crownFinishEnabled;
+	const displayedMeterPercent = transientPulse?.overridePercent ?? honor.honorMeterPercent;
 	const handleToggleCrownFinish = () => {
 		const next = !crownFinishEnabled;
 		setCrownFinishEnabled(next);
@@ -16137,31 +16420,40 @@ var HonorMeterStrip = import_react.memo(({ completedByDate, todayDateKey, streak
 			uiSounds.playSoftTap();
 			setModalOpen(true);
 		},
-		className: `w-full rounded-2xl border p-4 flex flex-col gap-3 text-start transition-[transform,border-color,background-color] duration-150 active:scale-[0.985] ${showRoyalGold ? "bg-gradient-to-br from-[#FFF9EB] via-[#F2F3FD] to-[#FFF4D6] dark:from-[#231B0E] dark:via-[#191C23] dark:to-[#1F180D] border-[#F4B858]/80 shadow-[0_8px_24px_rgba(244,184,88,0.14)]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60"}`,
+		className: `w-full rounded-2xl border p-4 flex flex-col gap-3 text-start transition-[transform,border-color,background-color,box-shadow] duration-200 active:scale-[0.985] ${transientPulse?.tone === "shadow" ? "bg-[#1D1430]/90 dark:bg-[#1B122C] border-[#9D6BFF]/75 shadow-[0_8px_24px_rgba(142,86,255,0.2)]" : showRoyalGold || transientPulse?.tone === "rank-up" ? "bg-gradient-to-br from-[#FFF9EB] via-[#F2F3FD] to-[#FFF4D6] dark:from-[#231B0E] dark:via-[#191C23] dark:to-[#1F180D] border-[#F4B858]/85 shadow-[0_8px_24px_rgba(244,184,88,0.18)]" : transientPulse?.tone === "honor" ? "bg-[#F2F3FD] dark:bg-[#191C23] border-[#F4B858]/70 shadow-[0_6px_18px_rgba(244,184,88,0.12)]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60"}`,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "flex items-center justify-between gap-3",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex items-center gap-3 min-w-0",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HonorEmblemIcon, {
-					rank: honor.currentRank.rank,
-					sizeClass: "w-11 h-11"
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: `transition-transform duration-200 ${transientPulse ? "scale-110" : ""}`,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HonorEmblemIcon, {
+						rank: transientPulse?.tone === "shadow" ? 0 : activeRank,
+						sizeClass: "w-11 h-11"
+					})
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex flex-col gap-0.5 min-w-0",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "text-[11px] font-medium text-[#805600] dark:text-[#F4B858] tabular-nums",
 						children: [
-							"وسام الثبات · المرتبة ",
-							honor.currentRank.rank,
+							"ميزان الثبات · المرتبة ",
+							activeRank,
 							" من 5"
 						]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "font-title text-[15px] font-bold text-[#191C23] dark:text-[#F5F6FA] truncate",
-						children: honor.currentRank.titleAr
+						children: transientPulse?.tone === "shadow" ? "تراجع مؤقت في الثبات" : HONOR_RANKS.find((r) => r.rank === activeRank)?.titleAr ?? honor.currentRank.titleAr
 					})]
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-center gap-1.5 shrink-0 text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [honor.totalPrayers, " صلاة"] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+				className: "flex items-center gap-1.5 shrink-0 text-xs tabular-nums",
+				children: [transientPulse ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: `font-bold px-2 py-0.5 rounded-lg ${transientPulse.tone === "shadow" ? "bg-[#8E56FF]/25 text-[#D8C0FF]" : "bg-[#F4B858]/22 text-[#805600] dark:text-[#FFD9A3]"}`,
+					children: transientPulse.label
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "text-[#504537] dark:text-[#A9ABB4]",
+					children: [honor.totalPrayers, " صلاة"]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
 					className: "w-4 h-4 text-[#805600] dark:text-[#F4B858]",
 					"aria-hidden": "true"
 				})]
@@ -16177,15 +16469,22 @@ var HonorMeterStrip = import_react.memo(({ completedByDate, todayDateKey, streak
 						sizeClass: "w-5 h-5"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "relative flex-1 h-2 rounded-full bg-[#E3E5F0] dark:bg-[#10131A]",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "h-full rounded-full bg-gradient-to-r from-[#8E56FF] via-[#A9B0BE] to-[#F4B858] transition-[width] duration-300 ease-out",
-							style: { width: `${honor.honorMeterPercent}%` }
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							"aria-hidden": "true",
-							className: "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#F9F9FF] dark:bg-[#191C23] border-[2.5px] border-[#F4B858] shadow-sm transition-[left] duration-300 ease-out",
-							style: { left: `${honor.honorMeterPercent}%` }
-						})]
+						className: "relative flex-1 h-2.5 rounded-full bg-[#E3E5F0] dark:bg-[#10131A]",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								"aria-hidden": "true",
+								className: "absolute top-0 bottom-0 left-[20%] w-[1.5px] bg-[#504537]/25 dark:bg-white/15 z-10"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: `h-full rounded-full transition-[width] duration-300 ease-out ${transientPulse?.tone === "shadow" ? "bg-gradient-to-r from-[#8E56FF] to-[#B794FF]" : "bg-gradient-to-r from-[#8E56FF] via-[#A9B0BE] to-[#F4B858]"}`,
+								style: { width: `${displayedMeterPercent}%` }
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								"aria-hidden": "true",
+								className: `absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-[#F9F9FF] dark:bg-[#191C23] border-[2.5px] shadow-sm transition-[left,transform,border-color] duration-300 ease-out z-20 ${transientPulse?.tone === "shadow" ? "border-[#9D6BFF] scale-125" : transientPulse ? "border-[#F4B858] scale-125" : "border-[#F4B858]"}`,
+								style: { left: `${displayedMeterPercent}%` }
+							})
+						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HonorEmblemIcon, {
 						rank: 5,
@@ -16194,7 +16493,7 @@ var HonorMeterStrip = import_react.memo(({ completedByDate, todayDateKey, streak
 				]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex items-center justify-between text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: honor.nextRank ? `التالي: ${honor.nextRank.titleAr} (${honor.progressToNextPercent}%)` : "بلغت قمة الثبات" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: honor.nextRank ? `التالي: ${honor.nextRank.titleAr} (متبقي ${honor.remainingToNextPrayers} ${honor.remainingToNextPrayers === 1 ? "صلاة" : honor.remainingToNextPrayers <= 10 ? "صلوات" : "صلاة"})` : "بلغت قمة الثبات" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "text-[#805600] dark:text-[#FFD9A3]",
 					children: "عرض الأوسمة"
 				})]
@@ -16247,7 +16546,7 @@ var HonorMeterStrip = import_react.memo(({ completedByDate, todayDateKey, streak
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "text-xs leading-relaxed text-[#504537] dark:text-[#A9ABB4]",
-						children: "يظهر وسامك طائراً أعلى الشاشة كلما أتممت صلاةً أو ذكراً ليرتقي ميزانك، بينما يظهر الوسام البنفسجي عند التراجع عن صلاة مسجلة لتذكيرك بالثبات."
+						children: "يظهر وسامك أعلى الشاشة كلما أتممت صلاةً أو ذكراً ليرتقي ميزانك نحو المرتبة التالية، بينما يظهر الوسام البنفسجي عند إلغاء صلاة مسجلة لتشجيعك على الاستدراك."
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: `rounded-2xl border p-4 flex flex-col gap-2.5 ${isMaxHonor ? "bg-[#F4B858]/16 border-[#F4B858]" : "bg-[#F2F3FD] dark:bg-[#161922] border-[#D4C4B1]/80 dark:border-[#2A2E37]"}`,
@@ -17846,17 +18145,17 @@ var HadithModal = ({ isOpen, hadith, currentIndex, totalCount, onPrev, onNext, o
 	});
 };
 // src/components/DevPreviewModal.tsx
-var DevPreviewModal = ({ isOpen, prayers, onTriggerAdhanFlow, onTriggerReminderDirect, onTriggerOverlapFlow, onResetTodayCompleted, onClose }) => {
+var DevPreviewModal = ({ isOpen, prayers, onTriggerAdhanFlow, onTriggerReminderDirect, onTriggerOverlapFlow, onTriggerRepeatReminderTest, onTriggerTestNotification, onTestHonorGain, onTestHonorShadow, onTestHonorRankUp, onTestHonorCrown, onCompleteAllTodayPrayers, onResetTodayCompleted, onPreviewSurahReward, onPreviewKhatmahReward, onReplaySplash, onClose }) => {
 	if (!isOpen) return null;
 	const obligatory = prayers.filter((p) => p.isObligatory);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4",
+		className: "fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4 animate-backdrop-enter",
 		role: "dialog",
 		"aria-modal": "true",
-		"aria-label": "أدوات تجربة النظام",
+		"aria-label": "لوحة تجربة المزايا السرية",
 		onClick: onClose,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#191C23] border-t sm:border border-[#2A2E37] p-5 text-[#F5F6FA] flex flex-col gap-4 max-h-[85vh]",
+			className: "w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#191C23] border-t sm:border border-[#2A2E37] p-5 text-[#F5F6FA] flex flex-col gap-4 max-h-[88dvh] animate-sheet-enter",
 			onClick: (e) => e.stopPropagation(),
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "flex items-center justify-between",
@@ -17864,10 +18163,10 @@ var DevPreviewModal = ({ isOpen, prayers, onTriggerAdhanFlow, onTriggerReminderD
 					className: "flex flex-col",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 						className: "font-title text-base font-bold text-[#F5F6FA]",
-						children: "وضع التجربة السري (للمطور فقط)"
+						children: "مختبر التجربة السري"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-xs text-[#A9ABB4]",
-						children: "لا يظهر هذا القسم للمستخدم العادي"
+						children: "جرّب كل المزايا والأوسمة والتنبيهات بضغطة واحدة"
 					})]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -17880,76 +18179,225 @@ var DevPreviewModal = ({ isOpen, prayers, onTriggerAdhanFlow, onTriggerReminderD
 					})
 				})]
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "overflow-y-auto flex flex-col gap-3",
+				className: "overflow-y-auto flex flex-col gap-5 pe-0.5",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "text-xs text-[#A9ABB4]",
-						children: "اختر صلاة لتجربة شاشة الأذان (مع الصوت والذبذبات) ثم الانتقال التلقائي لقفل التذكير:"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "flex flex-col divide-y divide-[#2A2E37] rounded-2xl bg-[#10131A] border border-[#2A2E37] overflow-hidden",
-						children: obligatory.map((prayer) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center justify-between px-3.5 py-2.5 gap-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-col",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "font-title text-sm font-semibold text-[#F5F6FA]",
-									children: ["صلاة ", prayer.nameAr]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "text-xs text-[#A9ABB4] tabular-nums",
-									children: prayer.formatted24h
-								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "flex flex-col gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+							className: "text-xs font-bold text-[#F4B858]",
+							children: "1. تجربة عداد الشرف والأوسمة (HUD والميزان)"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "grid grid-cols-2 gap-2",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => {
 										onClose();
-										onTriggerAdhanFlow(prayer);
+										onTestHonorGain();
 									},
-									className: "inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2 min-h-[38px] text-xs font-semibold hover:opacity-90",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, {
-										className: "w-3.5 h-3.5",
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2.5 min-h-[44px] text-xs font-bold hover:opacity-90",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrendingUp, {
+										className: "w-4 h-4 shrink-0",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "أذان + قفل" })]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "+1 صلاة ورفع العداد" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => {
 										onClose();
-										onTriggerReminderDirect(prayer);
+										onTestHonorShadow();
 									},
-									className: "inline-flex items-center gap-1.5 rounded-xl bg-[#272A31] text-[#F5F6FA] px-3 py-2 min-h-[38px] text-xs font-medium hover:bg-[#2A2E37]",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, {
-										className: "w-3.5 h-3.5 text-[#FFD9A3]",
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#2A1B47] border border-[#8E56FF]/60 text-[#E5D3FF] px-3 py-2.5 min-h-[44px] text-xs font-bold hover:opacity-90",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrendingDown, {
+										className: "w-4 h-4 shrink-0",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التذكير" })]
-								})]
-							})]
-						}, prayer.id))
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تنبيه التراجع البنفسجي" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										onClose();
+										onTestHonorRankUp();
+									},
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#F4B858]/40 text-[#FFD9A3] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, {
+										className: "w-4 h-4 shrink-0",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "ترقية وسام جديد" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										onClose();
+										onTestHonorCrown();
+									},
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#FFD46B]/60 text-[#FFF0C2] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Crown, {
+										className: "w-4 h-4 text-[#F4B858] shrink-0",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "معاينة التتويج (مرتبة 5)" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										onClose();
+										onCompleteAllTodayPrayers();
+									},
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#10131A] border border-[#F4B858]/45 text-[#FFD9A3] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#1E222C]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckCheck, {
+										className: "w-4 h-4 shrink-0",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إتمام اليوم (5/5)" })]
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => {
+										onResetTodayCompleted();
+										onClose();
+									},
+									className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#10131A] border border-[#2A2E37] text-[#A9ABB4] px-3 py-2.5 min-h-[44px] text-xs font-medium hover:text-[#F5F6FA]",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
+										className: "w-4 h-4 shrink-0",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تصفير سجل اليوم (0/5)" })]
+								})
+							]
+						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: () => {
-							onClose();
-							onTriggerOverlapFlow();
-						},
-						className: "w-full flex items-center justify-center gap-2 rounded-2xl bg-[#272A31] text-[#FFD9A3] border border-[#2A2E37] px-4 py-3 min-h-[44px] text-xs font-semibold hover:bg-[#2A2E37] transition-colors",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, {
-							className: "w-4 h-4",
-							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تجربة تداخل صلاتين (المغرب معلقة + دخول العشاء)" })]
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "flex flex-col gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "text-xs font-bold text-[#F4B858]",
+								children: "2. تجربة التذكير المتكرر والمكافآت والشاشات"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-2 gap-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											onClose();
+											onTriggerRepeatReminderTest();
+										},
+										className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#F4B858]/35 text-[#FFD9A3] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BellRing, {
+											className: "w-4 h-4 shrink-0",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التذكير المتكرر" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											onTriggerTestNotification();
+										},
+										className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#2A2E37] text-[#F5F6FA] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, {
+											className: "w-4 h-4 text-[#F4B858] shrink-0",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إشعار أذان تجريبي" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											onClose();
+											onPreviewSurahReward();
+										},
+										className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#2A2E37] text-[#F5F6FA] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BookOpen, {
+											className: "w-4 h-4 text-[#F4B858] shrink-0",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مكافأة سورة الكهف" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											onClose();
+											onPreviewKhatmahReward();
+										},
+										className: "flex items-center justify-center gap-1.5 rounded-xl bg-[#272A31] border border-[#F4B858]/45 text-[#FFD9A3] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:bg-[#2F333C]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, {
+											className: "w-4 h-4 text-[#F4B858] shrink-0",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "مكافأة ختم القرآن" })]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									onClose();
+									onReplaySplash();
+								},
+								className: "w-full flex items-center justify-center gap-2 rounded-xl bg-[#10131A] border border-[#2A2E37] text-[#F5F6FA] px-4 py-2.5 min-h-[44px] text-xs font-semibold hover:border-[#F4B858]/50 transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, {
+									className: "w-4 h-4 text-[#F4B858]",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "معاينة شاشة البداية والأيقونة الجديدة (Splash)" })]
+							})
+						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: () => {
-							onResetTodayCompleted();
-							onClose();
-						},
-						className: "w-full flex items-center justify-center gap-2 rounded-2xl bg-[#10131A] text-[#A9ABB4] border border-[#2A2E37] px-4 py-3 min-h-[44px] text-xs font-medium hover:text-[#F5F6FA] transition-colors",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
-							className: "w-4 h-4",
-							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تصفير سجل صلوات اليوم (0/5)" })]
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "flex flex-col gap-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+								className: "text-xs font-bold text-[#F4B858]",
+								children: "3. تجربة شاشة الأذان وقفل التركيز"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex flex-col divide-y divide-[#2A2E37] rounded-2xl bg-[#10131A] border border-[#2A2E37] overflow-hidden",
+								children: obligatory.map((prayer) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between px-3.5 py-2.5 gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-col",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "font-title text-sm font-semibold text-[#F5F6FA]",
+											children: ["صلاة ", prayer.nameAr]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-xs text-[#A9ABB4] tabular-nums",
+											children: prayer.formatted24h
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center gap-2",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => {
+												onClose();
+												onTriggerAdhanFlow(prayer);
+											},
+											className: "inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2 min-h-[38px] text-xs font-bold hover:opacity-90",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, {
+												className: "w-3.5 h-3.5",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "أذان + قفل" })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => {
+												onClose();
+												onTriggerReminderDirect(prayer);
+											},
+											className: "inline-flex items-center gap-1.5 rounded-xl bg-[#272A31] text-[#F5F6FA] px-3 py-2 min-h-[38px] text-xs font-medium hover:bg-[#2A2E37]",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, {
+												className: "w-3.5 h-3.5 text-[#FFD9A3]",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "القفل" })]
+										})]
+									})]
+								}, prayer.id))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									onClose();
+									onTriggerOverlapFlow();
+								},
+								className: "w-full flex items-center justify-center gap-2 rounded-2xl bg-[#272A31] text-[#FFD9A3] border border-[#2A2E37] px-4 py-3 min-h-[44px] text-xs font-semibold hover:bg-[#2A2E37] transition-colors",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, {
+									className: "w-4 h-4",
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تجربة تداخل صلاتين (المغرب + دخول العشاء)" })]
+							})
+						]
 					})
 				]
 			})]
@@ -19056,6 +19504,15 @@ var FONT_SIZE_STEPS = [
 	28,
 	32
 ];
+function getFontSizeLabel(size) {
+	switch (size) {
+		case 20: return "صغير";
+		case 22: return "متوسط";
+		case 28: return "كبير";
+		case 32: return "كبير جداً";
+		default: return "مريح";
+	}
+}
 function getFontSizeClass(size) {
 	switch (size) {
 		case 20: return "text-[20px] leading-[46px]";
@@ -19075,10 +19532,10 @@ var QuranScreen = import_react.memo(() => {
 	const [pageError, setPageError] = (0, import_react.useState)(null);
 	const [indexTab, setIndexTab] = (0, import_react.useState)("surahs");
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
-	const [revelationFilter, setRevelationFilter] = (0, import_react.useState)("all");
 	const [readerSettingsOpen, setReaderSettingsOpen] = (0, import_react.useState)(false);
 	const [pageJumpOpen, setPageJumpOpen] = (0, import_react.useState)(false);
 	const [jumpPageInput, setJumpPageInput] = (0, import_react.useState)("");
+	const [offlineSheetOpen, setOfflineSheetOpen] = (0, import_react.useState)(false);
 	const [offlinePagesCount, setOfflinePagesCount] = (0, import_react.useState)(0);
 	const [isDownloadingOffline, setIsDownloadingOffline] = (0, import_react.useState)(false);
 	const [audioDownloadModalOpen, setAudioDownloadModalOpen] = (0, import_react.useState)(false);
@@ -19092,9 +19549,14 @@ var QuranScreen = import_react.memo(() => {
 	const [pageTurnDir, setPageTurnDir] = (0, import_react.useState)("fade");
 	const [selectedAyah, setSelectedAyah] = (0, import_react.useState)(null);
 	const [playingGlobalAyah, setPlayingGlobalAyah] = (0, import_react.useState)(null);
+	const [audioPaused, setAudioPaused] = (0, import_react.useState)(false);
 	const [audioLoading, setAudioLoading] = (0, import_react.useState)(false);
 	const [audioError, setAudioError] = (0, import_react.useState)(null);
 	const autoContinueNextPageRef = (0, import_react.useRef)(false);
+	const autoContinuePrevPageLastRef = (0, import_react.useRef)(false);
+	const playingPageRef = (0, import_react.useRef)(null);
+	const playingPageAyahsRef = (0, import_react.useRef)(null);
+	const containerRef = (0, import_react.useRef)(null);
 	const reciterRef = (0, import_react.useRef)(reciterId);
 	reciterRef.current = reciterId;
 	const ayahElementRefs = (0, import_react.useRef)(/* @__PURE__ */ new Map());
@@ -19165,7 +19627,7 @@ var QuranScreen = import_react.memo(() => {
 		emitHonorHud({
 			tone: "honor",
 			rank: 3,
-			titleAr: `نور التلاوة · سورة ${surahName}`,
+			titleAr: `نور التلاوة · ${surahName}`,
 			subtitleAr: `${updated.completedSurahs.length} من 114 سورة مكتملة`
 		});
 		if (completedAll114) {
@@ -19249,21 +19711,66 @@ var QuranScreen = import_react.memo(() => {
 	};
 	(0, import_react.useEffect)(() => {
 		loadDirectory();
+		const unsubExternalStop = quranAudio.onExternalStop(() => {
+			playRequestSeqRef.current++;
+			autoContinueNextPageRef.current = false;
+			autoContinuePrevPageLastRef.current = false;
+			playingPageRef.current = null;
+			playingPageAyahsRef.current = null;
+			setPlayingGlobalAyah(null);
+			setAudioPaused(false);
+			setAudioLoading(false);
+			clearQuranMediaSession();
+		});
 		return () => {
-			quranAudio.stop();
+			unsubExternalStop();
+			quranAudio.stop(false);
+			clearQuranMediaSession();
 		};
 	}, []);
 	const stopAudio = (0, import_react.useCallback)(() => {
 		playRequestSeqRef.current++;
 		autoContinueNextPageRef.current = false;
-		quranAudio.stop();
+		autoContinuePrevPageLastRef.current = false;
+		playingPageRef.current = null;
+		playingPageAyahsRef.current = null;
+		quranAudio.stop(false);
 		setPlayingGlobalAyah(null);
+		setAudioPaused(false);
 		setAudioLoading(false);
+		clearQuranMediaSession();
+	}, []);
+	const syncAyahMediaSession = (0, import_react.useCallback)((ayah, pageNum, isPlayingState) => {
+		const reciterName = QURAN_RECITERS.find((r) => r.id === reciterRef.current)?.nameAr ?? "القارئ";
+		setQuranMediaSession({
+			surahName: ayah.surah?.name ?? "المصحف الشريف",
+			ayahNumber: ayah.numberInSurah,
+			pageNumber: pageNum,
+			reciterName,
+			isPlaying: isPlayingState
+		}, {
+			onPlay: () => {
+				mediaControlHandlerRef.current("play");
+			},
+			onPause: () => {
+				mediaControlHandlerRef.current("pause");
+			},
+			onPrevious: () => {
+				mediaControlHandlerRef.current("prev");
+			},
+			onNext: () => {
+				mediaControlHandlerRef.current("next");
+			},
+			onStop: () => {
+				mediaControlHandlerRef.current("stop");
+			}
+		});
 	}, []);
 	const playFromAyahOnPage = (0, import_react.useCallback)((ayahsOnPage, startIndex, currentPageNum) => {
 		if (startIndex < 0 || startIndex >= ayahsOnPage.length) {
 			if (currentPageNum < 604) {
 				autoContinueNextPageRef.current = true;
+				autoContinuePrevPageLastRef.current = false;
 				setPageTurnDir("next");
 				setActivePage(currentPageNum + 1);
 			} else stopAudio();
@@ -19284,18 +19791,24 @@ var QuranScreen = import_react.memo(() => {
 		});
 		const requestSeq = ++playRequestSeqRef.current;
 		const firstAyah = ayahsOnPage[startIndex];
+		playingPageRef.current = currentPageNum;
+		playingPageAyahsRef.current = ayahsOnPage;
 		setAudioError(null);
 		setAudioLoading(true);
+		setAudioPaused(false);
 		setPlayingGlobalAyah(firstAyah.number);
 		setSelectedAyah(firstAyah);
+		syncAyahMediaSession(firstAyah, currentPageNum, true);
 		quranAudio.playQueue(reciterRef.current, queueItems, startIndex, {
 			onItemStart: (idx) => {
 				if (requestSeq !== playRequestSeqRef.current) return;
 				const activeAyah = ayahsOnPage[idx];
 				if (!activeAyah) return;
 				setAudioLoading(false);
+				setAudioPaused(false);
 				setPlayingGlobalAyah(activeAyah.number);
 				setSelectedAyah(activeAyah);
+				syncAyahMediaSession(activeAyah, currentPageNum, true);
 				setProgress((prev) => {
 					const nextProg = {
 						pageNumber: currentPageNum,
@@ -19308,7 +19821,7 @@ var QuranScreen = import_react.memo(() => {
 					saveProgress(nextProg);
 					return nextProg;
 				});
-				ayahElementRefs.current.get(activeAyah.number)?.scrollIntoView({
+				if (typeof document !== "undefined" && !document.hidden && containerRef.current && containerRef.current.offsetParent !== null) ayahElementRefs.current.get(activeAyah.number)?.scrollIntoView({
 					behavior: "smooth",
 					block: "nearest"
 				});
@@ -19335,6 +19848,7 @@ var QuranScreen = import_react.memo(() => {
 				if (requestSeq !== playRequestSeqRef.current) return;
 				if (currentPageNum < 604) {
 					autoContinueNextPageRef.current = true;
+					autoContinuePrevPageLastRef.current = false;
 					setPageTurnDir("next");
 					setActivePage(currentPageNum + 1);
 				} else stopAudio();
@@ -19342,17 +19856,119 @@ var QuranScreen = import_react.memo(() => {
 			onError: () => {
 				if (requestSeq !== playRequestSeqRef.current) return;
 				setAudioLoading(false);
+				setAudioPaused(false);
 				setPlayingGlobalAyah(null);
-				setAudioError("تعذر تشغيل التلاوة الصوتية حالياً (تحقق من الاتصال)");
+				clearQuranMediaSession();
+				setAudioError("تعذر تشغيل التلاوة حالياً، تأكد من الاتصال بالإنترنت");
 			}
 		}).then((ok) => {
 			if (requestSeq !== playRequestSeqRef.current) return;
 			setAudioLoading(false);
-			if (!ok) setPlayingGlobalAyah(null);
+			if (!ok) {
+				setPlayingGlobalAyah(null);
+				setAudioPaused(false);
+				clearQuranMediaSession();
+			}
 		});
-	}, [stopAudio, handleCompleteSurah]);
+	}, [
+		stopAudio,
+		handleCompleteSurah,
+		syncAyahMediaSession
+	]);
 	const playFromAyahRef = (0, import_react.useRef)(playFromAyahOnPage);
 	playFromAyahRef.current = playFromAyahOnPage;
+	const pauseAudio = (0, import_react.useCallback)(() => {
+		if (playingGlobalAyah === null) return;
+		if (quranAudio.pause()) {
+			setAudioPaused(true);
+			const currentAyah = playingPageAyahsRef.current?.find((a) => a.number === playingGlobalAyah) ?? pageData?.ayahs.find((a) => a.number === playingGlobalAyah) ?? selectedAyah;
+			const pageNum = playingPageRef.current ?? activePage ?? progress.pageNumber;
+			if (currentAyah) syncAyahMediaSession(currentAyah, pageNum, false);
+		}
+	}, [
+		playingGlobalAyah,
+		pageData,
+		selectedAyah,
+		activePage,
+		progress.pageNumber,
+		syncAyahMediaSession
+	]);
+	const resumeAudio = (0, import_react.useCallback)(() => {
+		if (playingGlobalAyah === null) return;
+		setAudioPaused(false);
+		const currentAyah = playingPageAyahsRef.current?.find((a) => a.number === playingGlobalAyah) ?? pageData?.ayahs.find((a) => a.number === playingGlobalAyah) ?? selectedAyah;
+		const pageNum = playingPageRef.current ?? activePage ?? progress.pageNumber;
+		if (currentAyah) syncAyahMediaSession(currentAyah, pageNum, true);
+		quranAudio.resume();
+	}, [
+		playingGlobalAyah,
+		pageData,
+		selectedAyah,
+		activePage,
+		progress.pageNumber,
+		syncAyahMediaSession
+	]);
+	const handleMediaAction = (0, import_react.useCallback)((cmd) => {
+		if (cmd === "pause") {
+			pauseAudio();
+			return;
+		}
+		if (cmd === "play") {
+			if (audioPaused && playingGlobalAyah !== null) resumeAudio();
+			else if (pageData && activePage !== null && pageData.ayahs.length > 0) {
+				const idx = selectedAyah ? Math.max(0, pageData.ayahs.findIndex((a) => a.number === selectedAyah.number)) : 0;
+				playFromAyahRef.current(pageData.ayahs, idx, activePage);
+			}
+			return;
+		}
+		if (cmd === "stop") {
+			stopAudio();
+			return;
+		}
+		if (cmd === "next" || cmd === "prev") {
+			const activeAyahs = playingPageAyahsRef.current ?? pageData?.ayahs ?? null;
+			const pageNum = playingPageRef.current ?? activePage;
+			if (!activeAyahs || pageNum === null || activeAyahs.length === 0) return;
+			const currentIdx = playingGlobalAyah !== null ? activeAyahs.findIndex((a) => a.number === playingGlobalAyah) : -1;
+			const safeIdx = currentIdx === -1 ? 0 : currentIdx;
+			if (cmd === "next") {
+				if (safeIdx + 1 < activeAyahs.length) playFromAyahRef.current(activeAyahs, safeIdx + 1, pageNum);
+				else if (pageNum < 604) {
+					autoContinueNextPageRef.current = true;
+					autoContinuePrevPageLastRef.current = false;
+					setPageTurnDir("next");
+					setActivePage(pageNum + 1);
+				}
+			} else if (safeIdx > 0) playFromAyahRef.current(activeAyahs, safeIdx - 1, pageNum);
+			else if (pageNum > 1) {
+				autoContinuePrevPageLastRef.current = true;
+				autoContinueNextPageRef.current = false;
+				setPageTurnDir("prev");
+				setActivePage(pageNum - 1);
+			}
+		}
+	}, [
+		pauseAudio,
+		resumeAudio,
+		stopAudio,
+		audioPaused,
+		playingGlobalAyah,
+		pageData,
+		activePage,
+		selectedAyah
+	]);
+	const mediaControlHandlerRef = (0, import_react.useRef)(handleMediaAction);
+	mediaControlHandlerRef.current = handleMediaAction;
+	(0, import_react.useEffect)(() => {
+		if (typeof window === "undefined") return;
+		const win = window;
+		win.__onSalatQuranMediaAction = (cmd) => {
+			mediaControlHandlerRef.current(cmd);
+		};
+		return () => {
+			delete win.__onSalatQuranMediaAction;
+		};
+	}, []);
 	(0, import_react.useEffect)(() => {
 		if (activePage === null) {
 			setPageData(null);
@@ -19367,7 +19983,7 @@ var QuranScreen = import_react.memo(() => {
 		setAudioError(null);
 		setPageJumpOpen(false);
 		ayahElementRefs.current.clear();
-		window.scrollTo({
+		if (typeof document !== "undefined" && !document.hidden && containerRef.current && containerRef.current.offsetParent !== null) window.scrollTo({
 			top: 0,
 			behavior: "smooth"
 		});
@@ -19376,7 +19992,7 @@ var QuranScreen = import_react.memo(() => {
 			setPageData(data);
 			markPageRead(activePage);
 			const firstAyah = data.ayahs[0];
-			if (firstAyah && !autoContinueNextPageRef.current) setProgress((prev) => {
+			if (firstAyah && !autoContinueNextPageRef.current && !autoContinuePrevPageLastRef.current) setProgress((prev) => {
 				if (prev.hasExplicitPin && prev.pageNumber === activePage) return prev;
 				const updated = {
 					pageNumber: activePage,
@@ -19392,12 +20008,16 @@ var QuranScreen = import_react.memo(() => {
 			if (autoContinueNextPageRef.current && data.ayahs.length > 0) {
 				autoContinueNextPageRef.current = false;
 				playFromAyahRef.current(data.ayahs, 0, activePage);
+			} else if (autoContinuePrevPageLastRef.current && data.ayahs.length > 0) {
+				autoContinuePrevPageLastRef.current = false;
+				playFromAyahRef.current(data.ayahs, data.ayahs.length - 1, activePage);
 			}
 			prefetchMushafPage(activePage + 1);
 			prefetchMushafPage(activePage - 1);
 		}).catch((err) => {
 			if (!active) return;
 			autoContinueNextPageRef.current = false;
+			autoContinuePrevPageLastRef.current = false;
 			setPageError(err.message || "تعذر تحميل صفحة المصحف");
 		}).finally(() => {
 			if (active) setLoadingPage(false);
@@ -19491,22 +20111,14 @@ var QuranScreen = import_react.memo(() => {
 		const normQuery = normalizeArabicSearch(searchQuery);
 		const numQuery = Number(searchQuery.trim());
 		return surahs.filter((surah) => {
-			if (revelationFilter !== "all" && surah.revelationType !== revelationFilter) return false;
 			if (!searchQuery.trim()) return true;
 			if (Number.isInteger(numQuery) && numQuery > 0 && surah.number === numQuery) return true;
 			return normalizeArabicSearch(surah.name).includes(normQuery) || surah.englishName.toLowerCase().includes(searchQuery.trim().toLowerCase());
 		});
-	}, [
-		surahs,
-		searchQuery,
-		revelationFilter
-	]);
-	const khatmahPercent = Math.max(1, Math.round(progress.pageNumber / 604 * 100));
+	}, [surahs, searchQuery]);
 	if (activePage !== null) {
 		const ayahs = pageData?.ayahs ?? [];
-		const firstAyah = ayahs[0];
-		const juzNumber = firstAyah?.juz ?? 1;
-		const hizbNumber = firstAyah ? Math.ceil(firstAyah.hizbQuarter / 4) : 1;
+		const juzNumber = ayahs[0]?.juz ?? 1;
 		const pageSurahs = Array.from(new Map(ayahs.filter((a) => a.surah).map((a) => [a.surah.number, a.surah])).values());
 		const endingSurahsOnPage = ayahs.filter((a) => a.surah && a.numberInSurah === a.surah.numberOfAyahs).map((a) => a.surah);
 		const specialPassagesOnPage = BLESSED_PASSAGES.filter((p) => p.pageNumber === activePage && (p.id === "kursi" || p.id === "baqarah-end"));
@@ -19533,10 +20145,11 @@ var QuranScreen = import_react.memo(() => {
 			else if (dx < -65 && activePage > 1) handleChangePage(activePage - 1);
 		};
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			ref: containerRef,
 			className: "w-full max-w-4xl mx-auto px-4 sm:px-6 pt-3 pb-28 flex flex-col gap-3",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sticky top-2 z-30 rounded-2xl bg-[#F9F9FF]/92 dark:bg-[#191C23]/92 backdrop-blur-md border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2 flex flex-col gap-2 shadow-sm",
+					className: "sticky top-2 z-30 rounded-2xl bg-[#F9F9FF]/95 dark:bg-[#191C23]/95 backdrop-blur-md border border-[#D4C4B1]/75 dark:border-[#2A2E37] px-3 py-2.5 flex flex-col gap-2.5 shadow-sm",
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "flex items-center justify-between gap-2",
@@ -19544,12 +20157,11 @@ var QuranScreen = import_react.memo(() => {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => {
-										stopAudio();
 										setReaderSettingsOpen(false);
 										setPageTurnDir("fade");
 										setActivePage(null);
 									},
-									className: "inline-flex items-center gap-1 rounded-xl px-2.5 py-2 min-h-[42px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors shrink-0",
+									className: "inline-flex items-center gap-1 rounded-xl px-2.5 py-2 min-h-[44px] text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors shrink-0",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, {
 										className: "w-4 h-4",
 										"aria-hidden": "true"
@@ -19558,211 +20170,209 @@ var QuranScreen = import_react.memo(() => {
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex flex-col items-center text-center min-w-0",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-[165px] sm:max-w-xs",
-										children: pageSurahs.length > 0 ? pageSurahs.map((s) => s.name).join(" · ") : `صفحة ${activePage}`
+										className: "font-title text-sm sm:text-base font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-[140px] sm:max-w-xs",
+										children: pageSurahs[0]?.name ?? `صفحة ${activePage}`
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums",
+										className: "text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums",
 										children: [
 											"صفحة ",
 											activePage,
-											" / 604 · الجزء ",
+											" · الجزء ",
 											juzNumber
 										]
 									})]
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center gap-1.5 shrink-0",
-									children: [
-										playingGlobalAyah !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									children: [playingGlobalAyah !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex items-center gap-1",
+										children: [audioPaused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
-											onClick: stopAudio,
-											"aria-label": "إيقاف التلاوة",
-											className: "inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#F4B858] text-[#281800] hover:opacity-95 transition-opacity",
-											children: audioLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
+											onClick: resumeAudio,
+											className: "inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+												className: "w-3.5 h-3.5 fill-current",
+												"aria-hidden": "true"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "متابعة" })]
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: pauseAudio,
+											className: "inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold hover:opacity-95 transition-opacity",
+											children: [audioLoading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
 												className: "w-4 h-4 animate-spin",
 												"aria-hidden": "true"
 											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, {
 												className: "w-4 h-4",
 												"aria-hidden": "true"
-											})
-										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إيقاف مؤقت" })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
-											disabled: ayahs.length === 0,
-											onClick: () => {
-												const idx = selectedAyah ? Math.max(0, ayahs.findIndex((a) => a.number === selectedAyah.number)) : 0;
-												playFromAyahOnPage(ayahs, idx, activePage);
-											},
-											"aria-label": "تشغيل التلاوة",
-											className: "inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#F4B858] text-[#281800] disabled:opacity-45 hover:opacity-95 transition-opacity",
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
-												className: "w-4 h-4 fill-current",
-												"aria-hidden": "true"
-											})
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											onClick: () => handleSetPaperMode(isParchment ? "classic" : "parchment"),
-											"aria-pressed": isParchment,
-											"aria-label": isParchment ? "الرجوع إلى الورق القياسي" : "تفعيل وضع الرقّ للقراءة",
-											title: "وضع الرقّ",
-											className: `inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors ${isParchment ? "bg-[#F4B858]/22 border-[#C9B389] dark:border-[#F4B858]/55 text-[#805600] dark:text-[#FFD9A3]" : "bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]"}`,
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScrollText, {
+											onClick: stopAudio,
+											"aria-label": "إيقاف التلاوة نهائياً",
+											className: "inline-flex items-center justify-center w-10 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:opacity-85 transition-opacity",
+											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
 												className: "w-4 h-4",
 												"aria-hidden": "true"
 											})
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											onClick: () => {
-												triggerHaptic("tap");
-												setReaderSettingsOpen((prev) => !prev);
-											},
-											"aria-label": "إعدادات القراءة والصوت",
-											"aria-expanded": readerSettingsOpen,
-											className: `inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors ${readerSettingsOpen ? "bg-[#F4B858]/20 border-[#F4B858]/50 text-[#805600] dark:text-[#FFD9A3]" : "bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]"}`,
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, {
-												className: "w-4 h-4",
-												"aria-hidden": "true"
-											})
-										})
-									]
+										})]
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										disabled: ayahs.length === 0,
+										onClick: () => {
+											const idx = selectedAyah ? Math.max(0, ayahs.findIndex((a) => a.number === selectedAyah.number)) : 0;
+											playFromAyahOnPage(ayahs, idx, activePage);
+										},
+										className: "inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-bold disabled:opacity-45 hover:opacity-95 transition-opacity",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+											className: "w-3.5 h-3.5 fill-current",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استماع" })]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											triggerHaptic("tap");
+											setReaderSettingsOpen((prev) => !prev);
+										},
+										"aria-expanded": readerSettingsOpen,
+										className: `inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${readerSettingsOpen ? "bg-[#F4B858]/20 border-[#F4B858]/60 text-[#805600] dark:text-[#FFD9A3]" : "bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SlidersHorizontal, {
+											className: "w-3.5 h-3.5",
+											"aria-hidden": "true"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "hidden sm:inline",
+											children: "الخط والقارئ"
+										})]
+									})]
 								})
 							]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "w-full h-1 rounded-full overflow-hidden bg-[#D4C4B1]/40 dark:bg-[#2A2E37]",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-								viewBox: "0 0 604 4",
-								preserveAspectRatio: "none",
-								className: "w-full h-full block",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-									x: 604 - activePage,
-									y: 0,
-									width: activePage,
-									height: 4,
-									fill: "#F4B858"
-								})
-							})
-						}),
 						readerSettingsOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "pt-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-wrap items-center justify-between gap-3",
+							className: "pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-col gap-3",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-2 flex-1 min-w-[180px]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, {
-									className: "w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0",
-									"aria-hidden": "true"
+								className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, {
+										className: "w-4 h-4 text-[#805600] dark:text-[#F4B858]",
+										"aria-hidden": "true"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "القارئ:" })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
 									"aria-label": "اختيار القارئ",
 									value: reciterId,
 									onChange: (e) => handleReciterChange(e.target.value),
-									className: "w-full rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-2.5 py-2 min-h-[40px] text-xs font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]",
+									className: "sm:w-64 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2.5 min-h-[44px] text-sm font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]",
 									children: QURAN_RECITERS.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 										value: r.id,
 										children: r.nameAr
 									}, r.id))
 								})]
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-2",
+								className: "flex flex-wrap items-center justify-between gap-3",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									role: "group",
-									"aria-label": "نمط ورق المصحف",
-									className: "inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => handleSetPaperMode("classic"),
-										className: `px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${!isParchment ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4]"}`,
-										children: "قياسي"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => handleSetPaperMode("parchment"),
-										className: `px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${isParchment ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4]"}`,
-										children: "الرقّ"
-									})]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center gap-1.5",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "text-xs text-[#504537] dark:text-[#A9ABB4]",
-										children: "حجم الخط"
+									className: "flex items-center gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]",
+										children: [
+											"حجم الخط (",
+											getFontSizeLabel(fontSize),
+											"):"
+										]
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										className: "flex items-center gap-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											onClick: () => handleChangeFontSize(-1),
 											disabled: fontSize <= FONT_SIZE_STEPS[0],
-											"aria-label": "تصغير الخط",
-											className: "inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]",
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, {
+											className: "inline-flex items-center gap-1 px-3 py-2 min-h-[42px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, {
 												className: "w-3.5 h-3.5",
 												"aria-hidden": "true"
-											})
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تصغير" })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											onClick: () => handleChangeFontSize(1),
 											disabled: fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1],
-											"aria-label": "تكبير الخط",
-											className: "inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]",
-											children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
+											className: "inline-flex items-center gap-1 px-3 py-2 min-h-[42px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, {
 												className: "w-3.5 h-3.5",
 												"aria-hidden": "true"
-											})
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تكبير" })]
+										})]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]",
+										children: "لون الورق:"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleSetPaperMode("classic"),
+											className: `px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${!isParchment ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4]"}`,
+											children: "مريح"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => handleSetPaperMode("parchment"),
+											className: `px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-colors ${isParchment ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4]"}`,
+											children: "ورق مصحف"
 										})]
 									})]
 								})]
 							})]
 						}),
 						(selectedAyah || activeRecitingAyah || audioError) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ECEDF8]/90 dark:bg-[#10131A] px-3 py-2 text-xs",
+							className: "flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#ECEDF8]/95 dark:bg-[#10131A] px-3 py-2 text-xs sm:text-sm",
 							children: [audioError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "text-[#BA1A1A] dark:text-[#FFB4AB]",
+								className: "text-[#BA1A1A] dark:text-[#FFB4AB] font-medium",
 								children: audioError
 							}) : activeRecitingAyah ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "font-medium text-[#805600] dark:text-[#FFD9A3] tabular-nums",
+								className: "font-bold text-[#805600] dark:text-[#FFD9A3] tabular-nums",
 								children: [
-									"يُتلى الآن: ",
+									audioPaused ? "متوقف مؤقتاً: " : "يُتلى الآن: ",
 									activeRecitingAyah.surah?.name ?? "",
 									" · الآية",
 									" ",
 									activeRecitingAyah.numberInSurah
 								]
 							}) : selectedAyah ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "text-[#504537] dark:text-[#A9ABB4] tabular-nums",
+								className: "font-semibold text-[#191C23] dark:text-[#F5F6FA] tabular-nums",
 								children: [
 									"الآية ",
 									selectedAyah.numberInSurah,
-									" · ",
+									" من ",
 									selectedAyah.surah?.name ?? ""
 								]
 							}) : null, selectedAyah && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-1.5",
+								className: "flex items-center gap-2",
 								children: [playingGlobalAyah === null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => {
 										const idx = ayahs.findIndex((a) => a.number === selectedAyah.number);
 										if (idx !== -1) playFromAyahOnPage(ayahs, idx, activePage);
 									},
-									className: "inline-flex items-center gap-1 rounded-lg bg-[#2D3038] dark:bg-[#272A31] text-[#F5F6FA] px-2.5 py-1.5 min-h-[32px] font-semibold hover:opacity-90",
+									className: "inline-flex items-center gap-1.5 rounded-xl bg-[#2D3038] dark:bg-[#272A31] text-[#F5F6FA] px-3 py-2 min-h-[38px] text-xs font-bold hover:opacity-90",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
-										className: "w-3 h-3 fill-current",
+										className: "w-3.5 h-3.5 fill-current",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تشغيل من هنا" })]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "استمع من هنا" })]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => handleSaveBookmark(selectedAyah),
-									className: `inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 min-h-[32px] font-semibold transition-colors ${progress.hasExplicitPin && progress.globalAyahNumber === selectedAyah.number ? "bg-[#F4B858]/22 text-[#805600] dark:text-[#FFD9A3]" : "bg-[#F4B858] text-[#281800] hover:opacity-90"}`,
+									className: `inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[38px] text-xs font-bold transition-colors ${progress.hasExplicitPin && progress.globalAyahNumber === selectedAyah.number ? "bg-[#F4B858]/24 text-[#805600] dark:text-[#FFD9A3]" : "bg-[#F4B858] text-[#281800] hover:opacity-90"}`,
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, {
-										className: "w-3 h-3 fill-current",
+										className: "w-3.5 h-3.5 fill-current",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: progress.hasExplicitPin && progress.globalAyahNumber === selectedAyah.number ? "محفوظة" : "حفظ العلامة" })]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: progress.hasExplicitPin && progress.globalAyahNumber === selectedAyah.number ? "مكانك محفوظ ✓" : "احفظ مكاني هنا" })]
 								})]
 							})]
 						})
 					]
 				}),
 				loadingPage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "py-24 flex flex-col items-center justify-center gap-3 text-sm text-[#504537] dark:text-[#A9ABB4]",
+					className: "py-24 flex flex-col items-center justify-center gap-3 text-base text-[#504537] dark:text-[#A9ABB4]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
-						className: "w-6 h-6 animate-spin text-[#F4B858]",
+						className: "w-7 h-7 animate-spin text-[#F4B858]",
 						"aria-hidden": "true"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 						"جارٍ فتح الصفحة ",
@@ -19773,12 +20383,12 @@ var QuranScreen = import_react.memo(() => {
 				!loadingPage && pageError && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-8 flex flex-col items-center text-center gap-4",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "text-sm text-[#191C23] dark:text-[#F5F6FA]",
+						className: "text-base text-[#191C23] dark:text-[#F5F6FA]",
 						children: pageError
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: () => handleChangePage(activePage),
-						className: "inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2.5 min-h-[44px] text-xs font-semibold",
+						className: "inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-5 py-3 min-h-[48px] text-sm font-bold",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
 							className: "w-4 h-4",
 							"aria-hidden": "true"
@@ -19791,12 +20401,8 @@ var QuranScreen = import_react.memo(() => {
 					className: `rounded-3xl border px-5 py-6 sm:px-10 sm:py-9 flex flex-col gap-6 transition-colors duration-200 ${pageMotionClass} ${isParchment ? "bg-[#F4EAD2] dark:bg-[#191612] border-[#C9B389] dark:border-[#3B3226] shadow-[0_14px_38px_-16px_rgba(128,86,0,0.22)] dark:shadow-[0_18px_44px_-18px_rgba(0,0,0,0.78)]" : "bg-[#FAF7F0] dark:bg-[#141821] border-[#D4C4B1]/85 dark:border-[#2A2E37] shadow-[0_12px_36px_-18px_rgba(128,86,0,0.14)] dark:shadow-[0_16px_42px_-18px_rgba(0,0,0,0.72)]"}`,
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: `flex items-center justify-between text-xs font-medium text-[#805600] dark:text-[#F4B858] pb-3 border-b tabular-nums ${isParchment ? "border-[#C9B389]/60 dark:border-[#3B3226]" : "border-[#D4C4B1]/50 dark:border-[#2A2E37]"}`,
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["الجزء ", juzNumber] }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["الحزب ", hizbNumber] }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["صفحة ", activePage] })
-							]
+							className: `flex items-center justify-between text-xs sm:text-sm font-medium text-[#805600] dark:text-[#F4B858] pb-3 border-b tabular-nums ${isParchment ? "border-[#C9B389]/60 dark:border-[#3B3226]" : "border-[#D4C4B1]/50 dark:border-[#2A2E37]"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["الجزء ", juzNumber] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["صفحة ", activePage] })]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							dir: "rtl",
@@ -19812,89 +20418,13 @@ var QuranScreen = import_react.memo(() => {
 								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
 									startsSurahHere && ayah.surah && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: `my-6 first:mt-0 rounded-2xl border px-4 py-4 text-center flex flex-col items-center gap-1.5 select-none ${isParchment ? "bg-[#EAE0C4] dark:bg-[#221D16] border-[#C9B389]/80 dark:border-[#3D3326]" : "bg-[#F2ECE0] dark:bg-[#1B202B] border-[#D4C4B1]/75 dark:border-[#2E3440]"}`,
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-												viewBox: "0 0 220 22",
-												className: "w-48 h-5 text-[#805600] dark:text-[#F4B858] opacity-75",
-												"aria-hidden": "true",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-														x1: "12",
-														y1: "11",
-														x2: "88",
-														y2: "11",
-														stroke: "currentColor",
-														strokeOpacity: "0.45",
-														strokeWidth: "1"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
-														x1: "132",
-														y1: "11",
-														x2: "208",
-														y2: "11",
-														stroke: "currentColor",
-														strokeOpacity: "0.45",
-														strokeWidth: "1"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-														cx: "88",
-														cy: "11",
-														r: "1.5",
-														fill: "currentColor",
-														fillOpacity: "0.65"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-														cx: "132",
-														cy: "11",
-														r: "1.5",
-														fill: "currentColor",
-														fillOpacity: "0.65"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-														x: "104",
-														y: "5",
-														width: "12",
-														height: "12",
-														fill: "none",
-														stroke: "currentColor",
-														strokeWidth: "1.15"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-														x: "104",
-														y: "5",
-														width: "12",
-														height: "12",
-														fill: "none",
-														stroke: "currentColor",
-														strokeWidth: "1.15",
-														transform: "rotate(45 110 11)"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
-														cx: "110",
-														cy: "11",
-														r: "2.2",
-														fill: "currentColor"
-													})
-												]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: "text-xs font-body font-medium text-[#805600] dark:text-[#F4B858] tabular-nums",
-												children: [
-													ayah.surah.revelationType === "Meccan" ? "مكية" : "مدنية",
-													" ·",
-													" ",
-													formatQuranPluralAyahs(ayah.surah.numberOfAyahs)
-												]
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-												className: `text-2xl sm:text-[28px] leading-snug font-bold ${isParchment ? "text-[#2A1F14] dark:text-[#EDE2CE]" : "text-[#191C23] dark:text-[#F5F6FA]"}`,
-												children: ayah.surah.name
-											}),
-											showBasmalah && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "text-xl sm:text-2xl leading-relaxed text-[#805600] dark:text-[#FFD9A3]",
-												children: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
-											})
-										]
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+											className: `text-2xl sm:text-[28px] leading-snug font-bold ${isParchment ? "text-[#2A1F14] dark:text-[#EDE2CE]" : "text-[#191C23] dark:text-[#F5F6FA]"}`,
+											children: ayah.surah.name
+										}), showBasmalah && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xl sm:text-2xl leading-relaxed text-[#805600] dark:text-[#FFD9A3]",
+											children: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+										})]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										ref: (node) => {
@@ -19929,14 +20459,14 @@ var QuranScreen = import_react.memo(() => {
 							})
 						}),
 						(endingSurahsOnPage.length > 0 || specialPassagesOnPage.length > 0 || activePage === 604) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "pt-4 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-wrap items-center gap-2",
+							className: "pt-4 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-wrap items-center gap-2.5",
 							children: [
 								specialPassagesOnPage.map((passage) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => handleCompleteBlessedPassage(passage),
-									className: "inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] hover:bg-[#F4B858]/25 transition-colors",
+									className: "inline-flex items-center gap-2 rounded-xl bg-[#F4B858]/18 border border-[#F4B858]/45 px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-bold text-[#805600] dark:text-[#FFD9A3] hover:bg-[#F4B858]/28 transition-colors",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, {
-										className: "w-3.5 h-3.5 shrink-0",
+										className: "w-4 h-4 shrink-0",
 										"aria-hidden": "true"
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["أتممت قراءة ", passage.titleAr] })]
 								}, passage.id)),
@@ -19945,24 +20475,24 @@ var QuranScreen = import_react.memo(() => {
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => handleCompleteSurah(endedSurah.number, endedSurah.name),
-										className: `inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 min-h-[40px] text-xs font-semibold transition-colors ${alreadyDone ? "bg-[#805600]/12 dark:bg-[#F4B858]/16 border-[#805600]/35 dark:border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]" : "bg-gradient-to-b from-[#F7C266] to-[#E8A73B] border-transparent text-[#281800] shadow-sm hover:opacity-95"}`,
+										className: `inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-bold transition-colors ${alreadyDone ? "bg-[#805600]/12 dark:bg-[#F4B858]/16 border-[#805600]/35 dark:border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]" : "bg-gradient-to-b from-[#F7C266] to-[#E8A73B] border-transparent text-[#281800] shadow-sm hover:opacity-95"}`,
 										children: [alreadyDone ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
-											className: "w-3.5 h-3.5 shrink-0",
+											className: "w-4 h-4 shrink-0",
 											"aria-hidden": "true"
 										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, {
-											className: "w-3.5 h-3.5 shrink-0",
+											className: "w-4 h-4 shrink-0",
 											"aria-hidden": "true"
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: alreadyDone ? `مكتملة: ${endedSurah.name}` : `أتممت ${endedSurah.name}` })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: alreadyDone ? `تمّت قراءة ${endedSurah.name}` : `أتممت ${endedSurah.name}` })]
 									}, endedSurah.number);
 								}),
 								activePage === 604 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: handleCompleteKhatmah,
-									className: "inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] px-3.5 py-2 min-h-[40px] text-xs font-bold shadow-sm hover:opacity-95 transition-opacity",
+									className: "inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] px-4 py-2.5 min-h-[44px] text-sm font-bold shadow-sm hover:opacity-95 transition-opacity",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Award, {
-										className: "w-3.5 h-3.5 shrink-0",
+										className: "w-4 h-4 shrink-0",
 										"aria-hidden": "true"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "أتممت ختمة القرآن الكريم" })]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "أتممت ختم القرآن الكريم" })]
 								})
 							]
 						})
@@ -19975,11 +20505,11 @@ var QuranScreen = import_react.memo(() => {
 							type: "button",
 							disabled: activePage <= 1,
 							onClick: () => handleChangePage(activePage - 1),
-							className: "inline-flex items-center gap-1.5 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] px-4 py-3 min-h-[48px] text-xs sm:text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors",
+							className: "inline-flex items-center gap-1.5 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] px-4 py-3.5 min-h-[52px] text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, {
 								className: "w-4 h-4",
 								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "السابقة" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "الصفحة السابقة" })]
 						}),
 						pageJumpOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
 							onSubmit: handleJumpPageSubmit,
@@ -19994,18 +20524,18 @@ var QuranScreen = import_react.memo(() => {
 									value: jumpPageInput,
 									onChange: (e) => setJumpPageInput(e.target.value),
 									placeholder: "1-604",
-									"aria-label": "الانتقال إلى رقم صفحة",
-									className: "w-20 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#F4B858] px-2 py-2 min-h-[44px] text-center text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA] tabular-nums focus:outline-none"
+									"aria-label": "رقم الصفحة",
+									className: "w-20 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#F4B858] px-2 py-2.5 min-h-[46px] text-center text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums focus:outline-none"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "submit",
-									className: "rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2 min-h-[44px] text-xs font-semibold",
+									className: "rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2.5 min-h-[46px] text-xs font-bold",
 									children: "افتح"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									onClick: () => setPageJumpOpen(false),
-									"aria-label": "إلغاء",
+									"aria-label": "إغلاق",
 									className: "w-9 h-9 rounded-xl flex items-center justify-center text-[#504537] dark:text-[#A9ABB4]",
 									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
 										className: "w-4 h-4",
@@ -20016,19 +20546,15 @@ var QuranScreen = import_react.memo(() => {
 						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: () => setPageJumpOpen(true),
-							className: "rounded-xl px-3.5 py-2 min-h-[44px] text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] tabular-nums",
-							children: [
-								"صفحة ",
-								activePage,
-								" من 604"
-							]
+							className: "rounded-xl px-3 py-2.5 min-h-[48px] text-xs sm:text-sm font-bold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] tabular-nums",
+							children: [activePage, " / 604"]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							disabled: activePage >= 604,
 							onClick: () => handleChangePage(activePage + 1),
-							className: "inline-flex items-center gap-1.5 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[48px] text-xs sm:text-sm font-semibold disabled:opacity-40 hover:opacity-90 transition-opacity",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "التالية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+							className: "inline-flex items-center gap-1.5 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3.5 min-h-[52px] text-sm font-bold disabled:opacity-40 hover:opacity-90 transition-opacity",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "الصفحة التالية" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
 								className: "w-4 h-4",
 								"aria-hidden": "true"
 							})]
@@ -20045,165 +20571,138 @@ var QuranScreen = import_react.memo(() => {
 	const isFullQuranCached = offlinePagesCount >= 604;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "w-full max-w-6xl mx-auto px-5 lg:px-6 pt-6 pb-28 flex flex-col gap-6",
+			className: "w-full max-w-5xl mx-auto px-5 lg:px-6 pt-6 pb-28 flex flex-col gap-6",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-					className: "flex flex-col sm:flex-row sm:items-end justify-between gap-3",
+					className: "flex items-center justify-between gap-3",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "flex flex-col gap-1",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
 							className: "font-headline text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA]",
 							children: "المصحف الشريف"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-wrap items-center gap-2 text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [achievements.completedSurahs.length, " / 114 سورة مكتملة"] }),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									"aria-hidden": "true",
-									children: "·"
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [achievements.readPages.length, " / 604 صفحة مقروءة"] }),
-								achievements.khatmahCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									"aria-hidden": "true",
-									children: "·"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => setQuranReward(getKhatmahRewardState({
-										completedSurahsCount: achievements.completedSurahs.length,
-										readPagesCount: achievements.readPages.length,
-										khatmahCount: achievements.khatmahCount
-									})),
-									className: "font-semibold text-[#805600] dark:text-[#F4B858] hover:underline",
-									children: [achievements.khatmahCount, " ختمات"]
-								})] })
-							]
+							className: "flex items-center gap-2 text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4] tabular-nums",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+								"أنجزت ",
+								achievements.readPages.length,
+								" من 604 صفحة"
+							] }), achievements.khatmahCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								"aria-hidden": "true",
+								children: "·"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => setQuranReward(getKhatmahRewardState({
+									completedSurahsCount: achievements.completedSurahs.length,
+									readPagesCount: achievements.readPages.length,
+									khatmahCount: achievements.khatmahCount
+								})),
+								className: "font-bold text-[#805600] dark:text-[#F4B858] hover:underline",
+								children: [achievements.khatmahCount, " ختمات"]
+							})] })]
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setOfflineSheetOpen(true),
+						className: `inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 min-h-[46px] text-xs sm:text-sm font-bold border transition-colors shrink-0 ${isDownloadingOffline ? "bg-[#F4B858] border-transparent text-[#281800]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60"}`,
+						children: [isDownloadingOffline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
+							className: "w-4 h-4 animate-spin",
+							"aria-hidden": "true"
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, {
+							className: "w-4 h-4 text-[#805600] dark:text-[#F4B858]",
+							"aria-hidden": "true"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "دون إنترنت" })]
+					})]
+				}),
+				playingGlobalAyah !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rounded-2xl bg-[#10131A] dark:bg-[#191C23] border border-[#F4B858]/55 px-4 py-3 flex items-center justify-between gap-3 text-[#F5F6FA] shadow-md",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setActivePage(playingPageRef.current ?? progress.pageNumber),
+						className: "flex items-center gap-3 min-w-0 text-start flex-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "w-9 h-9 rounded-xl bg-[#F4B858]/20 text-[#F4B858] flex items-center justify-center shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, {
+								className: "w-4 h-4",
+								"aria-hidden": "true"
+							})
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-col min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[11px] font-bold text-[#F4B858]",
+								children: audioPaused ? "التلاوة متوقفة مؤقتاً" : "يُتلى الآن في الخلفية"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "font-title text-sm font-bold truncate tabular-nums",
+								children: [
+									progress.surahName,
+									" · الآية ",
+									progress.ayahNumber
+								]
+							})]
 						})]
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap items-center gap-2 self-start sm:self-auto",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						className: "flex items-center gap-1.5 shrink-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							onClick: () => setAudioDownloadModalOpen(true),
-							className: "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 min-h-[42px] text-xs font-semibold border bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/80 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60 transition-colors whitespace-nowrap",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
-								className: "w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0",
+							onClick: audioPaused ? resumeAudio : pauseAudio,
+							className: "inline-flex items-center gap-1 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2 min-h-[40px] text-xs font-bold",
+							children: audioPaused ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, {
+								className: "w-3.5 h-3.5 fill-current",
 								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "تحميل التلاوة (صوت)" })]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "متابعة" })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pause, {
+								className: "w-3.5 h-3.5",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "إيقاف مؤقت" })] })
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							onClick: handleToggleOfflineDownload,
-							disabled: isFullQuranCached && !isDownloadingOffline,
-							className: `inline-flex items-center gap-2 rounded-xl px-3.5 py-2 min-h-[42px] text-xs font-semibold border transition-colors whitespace-nowrap ${isFullQuranCached ? "bg-[#805600]/10 dark:bg-[#F4B858]/14 border-[#F4B858]/35 text-[#805600] dark:text-[#FFD9A3]" : isDownloadingOffline ? "bg-[#F4B858] border-transparent text-[#281800]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/80 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60"}`,
-							children: isFullQuranCached ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
-								className: "w-4 h-4 shrink-0",
+							onClick: stopAudio,
+							"aria-label": "إيقاف التلاوة",
+							className: "inline-flex items-center justify-center w-10 min-h-[40px] rounded-xl bg-[#272A31] text-[#F5F6FA] hover:opacity-85",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+								className: "w-4 h-4",
 								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "المصحف محفوظ بدون إنترنت" })] }) : isDownloadingOffline ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
-								className: "w-4 h-4 animate-spin shrink-0",
-								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "tabular-nums",
-								children: [
-									"جارٍ الحفظ ",
-									offlinePagesCount,
-									" / 604 (إيقاف)"
-								]
-							})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, {
-								className: "w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0",
-								"aria-hidden": "true"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "tabular-nums",
-								children: offlinePagesCount > 0 ? `استكمال الحفظ بدون إنترنت (${offlinePagesCount}/604)` : "حفظ المصحف للقراءة بدون إنترنت"
-							})] })
+							})
 						})]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					onClick: () => setActivePage(progress.pageNumber),
-					className: "relative overflow-hidden w-full rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#F4B858]/50 p-5 flex flex-col gap-3.5 text-start transition-colors hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027] active:scale-[0.99]",
+					className: "w-full rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#F4B858]/55 p-5 sm:p-6 flex items-center justify-between gap-4 text-start transition-colors hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027] active:scale-[0.99]",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center justify-between gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-3.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, {
-									className: "w-5 h-5 fill-current",
-									"aria-hidden": "true"
-								})
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-col gap-0.5",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "text-xs font-medium text-[#805600] dark:text-[#F4B858]",
-									children: "أين وصلت في الختمة"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "font-title text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums",
-									children: [
-										progress.surahName,
-										" · صفحة ",
-										progress.pageNumber,
-										" (الآية ",
-										progress.ayahNumber,
-										")"
-									]
-								})]
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "inline-flex items-center gap-1 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2 min-h-[42px] text-xs font-semibold shrink-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "متابعة" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
-								className: "w-4 h-4",
-								"aria-hidden": "true"
-							})]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center gap-3",
+						className: "flex items-center gap-4 min-w-0",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "flex-1 h-1.5 rounded-full overflow-hidden bg-[#D4C4B1]/50 dark:bg-[#2A2E37]",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-								viewBox: "0 0 604 4",
-								preserveAspectRatio: "none",
-								className: "w-full h-full block",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-									x: 604 - progress.pageNumber,
-									y: 0,
-									width: progress.pageNumber,
-									height: 4,
-									fill: "#F4B858"
-								})
+							className: "w-12 h-12 rounded-2xl bg-[#F4B858]/20 text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, {
+								className: "w-6 h-6 fill-current",
+								"aria-hidden": "true"
 							})
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] tabular-nums shrink-0",
-							children: [khatmahPercent, "%"]
-						})]
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-					"aria-label": "سور ومواضع مباركة",
-					className: "flex flex-col gap-2.5",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						className: "font-title text-sm font-semibold text-[#504537] dark:text-[#A9ABB4]",
-						children: "وصول سريع"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar",
-						children: BLESSED_PASSAGES.map((passage) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => setActivePage(passage.pageNumber),
-							className: "shrink-0 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/65 dark:border-[#2A2E37] hover:border-[#F4B858]/60 px-3.5 py-2.5 min-h-[44px] flex items-center gap-2 text-start transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]",
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex flex-col gap-1 min-w-0",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "font-title text-xs sm:text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap",
-								children: passage.titleAr
+								className: "text-xs font-bold text-[#805600] dark:text-[#F4B858]",
+								children: "واصل القراءة من حيث توقفت"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "text-[11px] text-[#805600] dark:text-[#F4B858] whitespace-nowrap",
-								children: ["· ", passage.subtitleAr]
+								className: "font-title text-lg sm:text-xl font-bold text-[#191C23] dark:text-[#F5F6FA] truncate tabular-nums",
+								children: [
+									progress.surahName,
+									" · صفحة ",
+									progress.pageNumber
+								]
 							})]
-						}, passage.id))
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "inline-flex items-center gap-1.5 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[48px] text-sm font-bold shrink-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "افتح" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+							className: "w-4 h-4",
+							"aria-hidden": "true"
+						})]
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					"aria-label": "فهرس المصحف",
 					className: "flex flex-col gap-4",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-col md:flex-row md:items-center justify-between gap-3",
+						className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "relative flex-1 flex items-center gap-2",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -20215,8 +20714,8 @@ var QuranScreen = import_react.memo(() => {
 									type: "search",
 									value: searchQuery,
 									onChange: (e) => setSearchQuery(e.target.value),
-									placeholder: "ابحث باسم السورة أو اكتب رقم الصفحة (1-604)...",
-									className: "w-full rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] pr-10 pl-4 py-2.5 min-h-[46px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/65 dark:placeholder:text-[#A9ABB4]/65 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+									placeholder: "اكتب اسم السورة أو رقم الصفحة...",
+									className: "w-full rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] pr-10 pl-4 py-3 min-h-[50px] text-sm sm:text-base text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/65 dark:placeholder:text-[#A9ABB4]/65 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
 								})]
 							}), parsedSearchPage !== null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
@@ -20224,45 +20723,21 @@ var QuranScreen = import_react.memo(() => {
 									setSearchQuery("");
 									setActivePage(parsedSearchPage);
 								},
-								className: "rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-2.5 min-h-[46px] text-xs font-bold whitespace-nowrap shrink-0 hover:opacity-90",
+								className: "rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[50px] text-sm font-bold whitespace-nowrap shrink-0 hover:opacity-90",
 								children: ["افتح صفحة ", parsedSearchPage]
 							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center justify-between gap-3 shrink-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37]",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setIndexTab("surahs"),
-									className: `px-4 py-2 min-h-[38px] rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${indexTab === "surahs" ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"}`,
-									children: "السور"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setIndexTab("juzs"),
-									className: `px-4 py-2 min-h-[38px] rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${indexTab === "juzs" ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"}`,
-									children: "الأجزاء"
-								})]
-							}), indexTab === "surahs" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "flex items-center gap-1 text-xs",
-								children: [
-									{
-										id: "all",
-										label: "الكل"
-									},
-									{
-										id: "Meccan",
-										label: "مكية"
-									},
-									{
-										id: "Medinan",
-										label: "مدنية"
-									}
-								].map((tab) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setRevelationFilter(tab.id),
-									className: `px-2.5 py-2 min-h-[38px] rounded-xl font-medium transition-colors whitespace-nowrap ${revelationFilter === tab.id ? "bg-[#ECEDF8] dark:bg-[#272A31] text-[#805600] dark:text-[#FFD9A3] font-semibold" : "text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"}`,
-									children: tab.label
-								}, tab.id))
+							className: "grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] shrink-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setIndexTab("surahs"),
+								className: `px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-colors whitespace-nowrap ${indexTab === "surahs" ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"}`,
+								children: "السور"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setIndexTab("juzs"),
+								className: `px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-bold transition-colors whitespace-nowrap ${indexTab === "juzs" ? "bg-[#F4B858] text-[#281800]" : "text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"}`,
+								children: "الأجزاء"
 							})]
 						})]
 					}), indexTab === "juzs" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -20274,22 +20749,22 @@ var QuranScreen = import_react.memo(() => {
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => setActivePage(startPage),
-								className: `rounded-2xl border px-4 py-3.5 min-h-[64px] flex flex-col items-start gap-1 text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${isCurrentJuz ? "bg-[#F4B858]/16 border-[#F4B858] text-[#191C23] dark:text-[#F5F6FA]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]"}`,
+								className: `rounded-2xl border px-4 py-4 min-h-[72px] flex flex-col items-start gap-1 text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${isCurrentJuz ? "bg-[#F4B858]/16 border-[#F4B858] text-[#191C23] dark:text-[#F5F6FA]" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/75 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]"}`,
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums",
+									className: "font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums",
 									children: ["الجزء ", juzNum]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums",
+									className: "text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4] tabular-nums",
 									children: ["صفحة ", startPage]
 								})]
 							}, juzNum);
 						})
 					}) : loadingList ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "py-20 flex flex-col items-center justify-center gap-3 text-sm text-[#504537] dark:text-[#A9ABB4]",
+						className: "py-20 flex flex-col items-center justify-center gap-3 text-base text-[#504537] dark:text-[#A9ABB4]",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
-							className: "w-6 h-6 animate-spin text-[#F4B858]",
+							className: "w-7 h-7 animate-spin text-[#F4B858]",
 							"aria-hidden": "true"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل فهرس السور..." })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "جارٍ تحميل السور..." })]
 					}) : listError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-8 flex flex-col items-center text-center gap-4",
 						children: [
@@ -20298,13 +20773,13 @@ var QuranScreen = import_react.memo(() => {
 								"aria-hidden": "true"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-sm text-[#191C23] dark:text-[#F5F6FA]",
+								className: "text-base text-[#191C23] dark:text-[#F5F6FA]",
 								children: listError
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: loadDirectory,
-								className: "inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2.5 min-h-[44px] text-xs font-semibold",
+								className: "inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-5 py-3 min-h-[48px] text-sm font-bold",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, {
 									className: "w-4 h-4",
 									"aria-hidden": "true"
@@ -20312,8 +20787,8 @@ var QuranScreen = import_react.memo(() => {
 							})
 						]
 					}) : filteredSurahs.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "py-16 text-center text-sm text-[#504537] dark:text-[#A9ABB4]",
-						children: "لا توجد سورة مطابقة لبحثك"
+						className: "py-16 text-center text-base text-[#504537] dark:text-[#A9ABB4]",
+						children: "لا توجد سورة بهذا الاسم"
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3",
 						children: filteredSurahs.map((surah) => {
@@ -20322,19 +20797,19 @@ var QuranScreen = import_react.memo(() => {
 							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => handleOpenSurah(surah),
-								className: `flex items-center justify-between rounded-2xl border px-4 py-3.5 min-h-[68px] text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${isCurrentSurah ? "bg-[#F4B858]/12 border-[#F4B858]/60 hover:bg-[#F4B858]/18" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]"}`,
+								className: `flex items-center justify-between rounded-2xl border px-4 py-4 min-h-[76px] text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${isCurrentSurah ? "bg-[#F4B858]/14 border-[#F4B858]/65 hover:bg-[#F4B858]/20" : "bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/75 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]"}`,
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center gap-3.5",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "w-9 h-9 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] font-display text-xs font-bold tabular-nums flex items-center justify-center shrink-0",
+										className: "w-10 h-10 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] font-display text-sm font-bold tabular-nums flex items-center justify-center shrink-0",
 										children: surah.number
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "flex flex-col gap-0.5",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "font-[var(--font-quran)] text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] leading-snug",
+											className: "font-[var(--font-quran)] text-xl font-bold text-[#191C23] dark:text-[#F5F6FA] leading-snug",
 											children: surah.name
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums",
+											className: "text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4] tabular-nums",
 											children: [
 												surah.revelationType === "Meccan" ? "مكية" : "مدنية",
 												" ·",
@@ -20349,10 +20824,10 @@ var QuranScreen = import_react.memo(() => {
 										className: "w-4 h-4 text-[#805600] dark:text-[#F4B858] stroke-[2.5]",
 										"aria-label": "سورة مكتملة"
 									}), isCurrentSurah ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bookmark, {
-										className: "w-4 h-4 text-[#805600] dark:text-[#F4B858] fill-current shrink-0",
+										className: "w-5 h-5 text-[#805600] dark:text-[#F4B858] fill-current shrink-0",
 										"aria-hidden": "true"
 									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
-										className: "w-4 h-4 text-[#504537]/60 dark:text-[#A9ABB4]/60 shrink-0",
+										className: "w-5 h-5 text-[#504537]/60 dark:text-[#A9ABB4]/60 shrink-0",
 										"aria-hidden": "true"
 									})]
 								})]
@@ -20362,6 +20837,91 @@ var QuranScreen = import_react.memo(() => {
 				})
 			]
 		}),
+		offlineSheetOpen && typeof document !== "undefined" && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			role: "dialog",
+			"aria-modal": "true",
+			"aria-label": "حفظ المصحف والتلاوة دون إنترنت",
+			className: "fixed inset-0 z-[85] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 animate-backdrop-enter",
+			onClick: (e) => {
+				if (e.target === e.currentTarget) setOfflineSheetOpen(false);
+			},
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] p-5 flex flex-col gap-4 shadow-2xl animate-sheet-enter text-[#191C23] dark:text-[#F5F6FA]",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "font-title text-base font-bold",
+							children: "القراءة والاستماع بدون إنترنت"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setOfflineSheetOpen(false),
+							"aria-label": "إغلاق",
+							className: "w-10 h-10 rounded-xl flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, {
+								className: "w-5 h-5",
+								"aria-hidden": "true"
+							})
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: handleToggleOfflineDownload,
+						disabled: isFullQuranCached && !isDownloadingOffline,
+						className: `w-full rounded-2xl border p-4 flex items-center justify-between gap-3 text-start transition-colors min-h-[68px] ${isFullQuranCached ? "bg-[#F4B858]/14 border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]" : isDownloadingOffline ? "bg-[#F4B858] border-transparent text-[#281800]" : "bg-[#F2F3FD] dark:bg-[#10131A] border-[#D4C4B1]/75 dark:border-[#2A2E37] hover:border-[#F4B858]"}`,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-3 min-w-0",
+							children: [isFullQuranCached ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+								className: "w-5 h-5 shrink-0",
+								"aria-hidden": "true"
+							}) : isDownloadingOffline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, {
+								className: "w-5 h-5 animate-spin shrink-0",
+								"aria-hidden": "true"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, {
+								className: "w-5 h-5 text-[#805600] dark:text-[#F4B858] shrink-0",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-col gap-0.5 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "font-title text-sm font-bold",
+									children: isFullQuranCached ? "صفحات المصحف محفوظة بالكامل" : isDownloadingOffline ? `جارٍ حفظ الصفحات (${offlinePagesCount}/604)` : "حفظ صفحات المصحف للقراءة"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs opacity-80 tabular-nums",
+									children: isFullQuranCached ? "يعمل المصحف كاملاً بدون اتصال (604 صفحات)" : offlinePagesCount > 0 ? `تم حفظ ${offlinePagesCount} من 604 صفحة · اضغط للاستكمال` : "احفظ 604 صفحة لقراءتها في أي وقت بدون إنترنت"
+								})]
+							})]
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => {
+							setOfflineSheetOpen(false);
+							setAudioDownloadModalOpen(true);
+						},
+						className: "w-full rounded-2xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#10131A] hover:border-[#F4B858] p-4 flex items-center justify-between gap-3 text-start min-h-[68px] transition-colors",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-3 min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Headphones, {
+								className: "w-5 h-5 text-[#805600] dark:text-[#F4B858] shrink-0",
+								"aria-hidden": "true"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-col gap-0.5 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "font-title text-sm font-bold",
+									children: "تحميل التلاوة الصوتية"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs text-[#504537] dark:text-[#A9ABB4]",
+									children: "اختر القارئ وحمّل سوراً محددة أو المصحف كاملاً"
+								})]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronLeft, {
+							className: "w-5 h-5 text-[#805600] dark:text-[#F4B858] shrink-0",
+							"aria-hidden": "true"
+						})]
+					})
+				]
+			})
+		}), document.body),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(QuranRewardModal, {
 			reward: quranReward,
 			onStartNewKhatmah: handleStartNewKhatmah,
@@ -20381,6 +20941,7 @@ var SplashScreen = import_react.memo(({ onComplete }) => {
 	const [fadingOut, setFadingOut] = (0, import_react.useState)(false);
 	const onCompleteRef = (0, import_react.useRef)(onComplete);
 	onCompleteRef.current = onComplete;
+	const uid = (0, import_react.useId)().replace(/:/g, "");
 	(0, import_react.useEffect)(() => {
 		const prefersReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		const fadeDelay = prefersReduced ? 550 : 1250;
@@ -20398,63 +20959,111 @@ var SplashScreen = import_react.memo(({ onComplete }) => {
 			setFadingOut(true);
 			window.setTimeout(() => onCompleteRef.current(), 180);
 		},
-		className: `fixed inset-0 z-[1000] bg-[#0A0D14] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"}`,
+		className: `fixed inset-0 z-[1000] bg-[#091626] text-[#F5F6FA] flex flex-col items-center justify-center px-6 select-none overflow-hidden transition-opacity duration-300 ${fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"}`,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			"aria-hidden": "true",
-			className: "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_46%,rgba(244,184,88,0.08)_0%,rgba(10,13,20,0)_56%)]"
+			className: "pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_44%,rgba(244,184,88,0.13)_0%,rgba(9,22,38,0)_56%)]"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "relative z-10 flex flex-col items-center text-center gap-5 animate-sheet-enter",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
-					viewBox: "0 0 72 72",
-					className: "w-16 h-16",
+					viewBox: "0 0 128 128",
+					className: "w-24 h-24 drop-shadow-[0_10px_28px_rgba(244,184,88,0.22)]",
 					fill: "none",
 					"aria-hidden": "true",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("defs", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
-							id: "splashGoldGrad",
-							x1: "14",
-							y1: "10",
-							x2: "58",
-							y2: "62",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("defs", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("linearGradient", {
+							id: `${uid}-gold`,
+							x1: "28",
+							y1: "14",
+							x2: "98",
+							y2: "108",
 							gradientUnits: "userSpaceOnUse",
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
 									offset: "0%",
-									stopColor: "#FFE6BA"
+									stopColor: "#FFF0CE"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
-									offset: "55%",
+									offset: "50%",
 									stopColor: "#F4B858"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
 									offset: "100%",
-									stopColor: "#B87E1E"
+									stopColor: "#C88823"
 								})
 							]
-						}) }),
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("radialGradient", {
+							id: `${uid}-glow`,
+							cx: "65",
+							cy: "67",
+							r: "18",
+							gradientUnits: "userSpaceOnUse",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+								offset: "0%",
+								stopColor: "#FFD992",
+								stopOpacity: "0.48"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("stop", {
+								offset: "100%",
+								stopColor: "#FFD992",
+								stopOpacity: "0"
+							})]
+						})] }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+							cx: "64",
+							cy: "62",
+							r: "56",
+							stroke: "#F4B858",
+							strokeOpacity: "0.12",
+							strokeWidth: "1"
+						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
-							d: "M41.5 14C29.6 14 20 23.6 20 35.5C20 47.4 29.6 57 41.5 57C46.3 57 50.8 55.4 54.4 52.7C47.7 53.7 41.2 49.4 39.2 42.6C37.2 35.8 40.3 28.5 46.5 24.8C48.8 23.4 51.5 22.8 54 23C50.6 17.5 46.4 14 41.5 14Z",
-							fill: "url(#splashGoldGrad)"
+							d: "M34 103 V58 L38.5 53 L34 48 C35.5 33 47 22.5 64 16 C81 22.5 92.5 33 94 48 L89.5 53 L94 58 V103 Z",
+							stroke: `url(#${uid}-gold)`,
+							strokeWidth: "3.2",
+							strokeLinejoin: "round"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-							x: "41.5",
-							y: "29.5",
-							width: "9.5",
-							height: "9.5",
-							rx: "1.2",
-							stroke: "#FFD9A3",
-							strokeWidth: "1.6"
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							d: "M41.5 95.5 V58.5 L45.8 53 L41.5 47.5 C43 36 51.5 28 64 23 C76.5 28 85 36 86.5 47.5 L82.2 53 L86.5 58.5 V95.5 Z",
+							stroke: `url(#${uid}-gold)`,
+							strokeWidth: "2.1",
+							strokeLinejoin: "round"
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
-							x: "41.5",
-							y: "29.5",
-							width: "9.5",
-							height: "9.5",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							d: "M64 16 V23 M34 103 L41.5 95.5 M94 103 L86.5 95.5",
+							stroke: `url(#${uid}-gold)`,
+							strokeWidth: "2.1",
+							strokeLinecap: "round"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("circle", {
+							cx: "65",
+							cy: "67",
+							r: "18",
+							fill: `url(#${uid}-glow)`
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							d: "M67 48.5 A17.5 17.5 0 1 0 81.5 74.5 A14.2 14.2 0 0 1 67 48.5 Z",
+							fill: `url(#${uid}-gold)`
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("line", {
+							x1: "65.5",
+							y1: "49.5",
+							x2: "65.5",
+							y2: "58.5",
+							stroke: "#FFE9BA",
+							strokeWidth: "1.4",
+							strokeLinecap: "round"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", {
+							d: "M62 61 C62 59.2 63.5 58 65.5 58 C67.5 58 69 59.2 69 61 V70 L65.5 73.5 L62 70 Z",
+							fill: `url(#${uid}-gold)`
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ellipse", {
+							cx: "65.5",
+							cy: "65.5",
 							rx: "1.2",
-							transform: "rotate(45 46.25 34.25)",
-							stroke: "#FFD9A3",
-							strokeWidth: "1.6"
+							ry: "2.2",
+							fill: "#FFF9E8"
 						})
 					]
 				}),
@@ -20464,12 +21073,12 @@ var SplashScreen = import_react.memo(({ onComplete }) => {
 						className: "font-display text-3xl font-bold tracking-tight text-[#F5F6FA]",
 						children: "صلاتك"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "font-body text-[13px] text-[#A9ABB4]",
+						className: "font-body text-[13px] text-[#C8D0DF]",
 						children: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
 					})]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/10",
+					className: "relative mt-2 w-24 h-[2px] rounded-full overflow-hidden bg-white/12",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "absolute inset-0 bg-gradient-to-l from-[#FFE3B3] to-[#F4B858] animate-splash-fill" })
 				})
 			]
@@ -21967,6 +22576,8 @@ function App() {
 	});
 	const [hadithIndex, setHadithIndex] = (0, import_react.useState)(0);
 	const [activeReward, setActiveReward] = (0, import_react.useState)(null);
+	const [devQuranReward, setDevQuranReward] = (0, import_react.useState)(null);
+	const [devForceLockPreview, setDevForceLockPreview] = (0, import_react.useState)(false);
 	const [showSplash, setShowSplash] = (0, import_react.useState)(() => {
 		if (typeof window === "undefined") return false;
 		const native = window.SalatNative;
@@ -22602,6 +23213,7 @@ function App() {
 	const handleConfirmCurrentLock = (lockItem) => {
 		const remaining = pendingLocks.filter((item) => item.key !== lockItem.key);
 		const willUnlockScreen = remaining.length === 0;
+		if (willUnlockScreen) setDevForceLockPreview(false);
 		setPendingLocks(remaining);
 		markPrayerCompleted(lockItem.dateKey, lockItem.prayerId, true, lockItem.prayerNameAr, willUnlockScreen);
 	};
@@ -22613,7 +23225,7 @@ function App() {
 	const handleAdhanFinish = (0, import_react.useCallback)(() => {
 		setActiveAdhanPrayer(null);
 	}, []);
-	if (settings.reminderMode === "strict_lock" && activeAdhanPrayer) {
+	if ((settings.reminderMode === "strict_lock" || devForceLockPreview) && activeAdhanPrayer) {
 		const shouldFadeIn = settings.fadeInMode === "all" || settings.fadeInMode === "fajr" && activeAdhanPrayer.prayerId === "fajr";
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AdhanScreen, {
 			prayerKey: `${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`,
@@ -22624,7 +23236,7 @@ function App() {
 			onFinishOrDismiss: handleAdhanFinish
 		});
 	}
-	if (settings.reminderMode === "strict_lock" && pendingLocks.length > 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReminderScreen, {
+	if ((settings.reminderMode === "strict_lock" || devForceLockPreview) && pendingLocks.length > 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ReminderScreen, {
 		pendingQueue: pendingLocks,
 		todayDateKey: schedule.localDateKey,
 		onConfirmCurrentPrayer: handleConfirmCurrentLock
@@ -22794,11 +23406,20 @@ function App() {
 				completedPrayers: todayCompleted,
 				onClose: () => setActiveReward(null)
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(QuranRewardModal, {
+				reward: devQuranReward,
+				onStartNewKhatmah: () => setDevQuranReward(null),
+				onClose: () => setDevQuranReward(null)
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevPreviewModal, {
 				isOpen: devPreviewOpen,
 				prayers: schedule.prayers,
-				onTriggerAdhanFlow: triggerPrayerArrival,
+				onTriggerAdhanFlow: (prayer) => {
+					setDevForceLockPreview(true);
+					triggerPrayerArrival(prayer, { forceLock: true });
+				},
 				onTriggerReminderDirect: (prayer) => {
+					setDevForceLockPreview(true);
 					enqueueLock({
 						key: `${schedule.localDateKey}-${prayer.id}`,
 						dateKey: schedule.localDateKey,
@@ -22812,6 +23433,7 @@ function App() {
 					const maghrib = schedule.prayers.find((p) => p.id === "maghrib");
 					const isha = schedule.prayers.find((p) => p.id === "isha");
 					if (!maghrib || !isha) return;
+					setDevForceLockPreview(true);
 					const mLock = {
 						key: `${schedule.localDateKey}-maghrib`,
 						dateKey: schedule.localDateKey,
@@ -22832,7 +23454,145 @@ function App() {
 					enqueueLock(iLock);
 					setActiveAdhanPrayer(iLock);
 				},
+				onTriggerRepeatReminderTest: () => {
+					const targetPrayer = (schedule.nextPrayer.isObligatory && !todayCompleted[schedule.nextPrayer.id] ? schedule.nextPrayer : schedule.prayers.find((p) => p.isObligatory && !todayCompleted[p.id])) ?? schedule.prayers.find((p) => p.isObligatory) ?? schedule.nextPrayer;
+					if (todayCompleted[targetPrayer.id]) setCompletedByDate((prev) => {
+						const updatedDay = {
+							...prev[schedule.localDateKey] ?? {},
+							[targetPrayer.id]: false
+						};
+						return pruneOldLogs({
+							...prev,
+							[schedule.localDateKey]: updatedDay
+						});
+					});
+					const nowTs = Date.now();
+					setActiveTab("home");
+					setActiveRepeatPrayer({
+						key: `${schedule.localDateKey}-${targetPrayer.id}`,
+						dateKey: schedule.localDateKey,
+						prayerId: targetPrayer.id,
+						prayerNameAr: targetPrayer.nameAr,
+						time24h: targetPrayer.formatted24h,
+						triggeredAt: nowTs,
+						lastNotifiedAt: nowTs,
+						repeatCount: 1
+					});
+					showAdhanNotification({
+						prayerId: targetPrayer.id,
+						prayerNameAr: targetPrayer.nameAr,
+						cityNameAr: city.nameAr,
+						time24h: targetPrayer.formatted24h,
+						dateKey: schedule.localDateKey
+					});
+				},
+				onTriggerTestNotification: () => {
+					const target = schedule.nextPrayer;
+					(async () => {
+						if (typeof Notification !== "undefined" && Notification.permission === "default") await Notification.requestPermission();
+						await showAdhanNotification({
+							prayerId: target.id,
+							prayerNameAr: target.nameAr,
+							cityNameAr: city.nameAr,
+							time24h: target.formatted24h,
+							dateKey: schedule.localDateKey
+						});
+					})();
+				},
+				onTestHonorGain: () => {
+					const nextUnchecked = schedule.prayers.find((p) => p.isObligatory && !todayCompleted[p.id]);
+					if (nextUnchecked) markPrayerCompleted(schedule.localDateKey, nextUnchecked.id, true, nextUnchecked.nameAr, false);
+					else {
+						const currentHonor = computeHonorStatus(completedByDate, schedule.localDateKey, streakStats.streakDays);
+						triggerHaptic("success");
+						uiSounds.playHonorGainSound();
+						emitHonorHud({
+							tone: "honor",
+							rank: currentHonor.currentRank.rank,
+							titleAr: "ارتفع الثبات · تجربة الميزان",
+							subtitleAr: `${currentHonor.currentRank.titleAr} · ${currentHonor.totalPrayers} صلاة`,
+							meterPercent: currentHonor.honorMeterPercent
+						});
+					}
+				},
+				onTestHonorShadow: () => {
+					const anyCompleted = [...schedule.prayers].reverse().find((p) => p.isObligatory && todayCompleted[p.id]);
+					if (anyCompleted) markPrayerCompleted(schedule.localDateKey, anyCompleted.id, false, anyCompleted.nameAr, false);
+					else {
+						triggerHaptic("tap");
+						uiSounds.playHonorDropSound();
+						emitHonorHud({
+							tone: "shadow",
+							rank: 0,
+							titleAr: "تراجع في الثبات · تجربة",
+							subtitleAr: "تنبيه وسام الغفلة عند التفويت",
+							meterPercent: 12
+						});
+					}
+				},
+				onTestHonorRankUp: () => {
+					triggerHaptic("celebrate");
+					uiSounds.playHonorRankUpSound();
+					emitHonorHud({
+						tone: "rank-up",
+						rank: 3,
+						titleAr: "وسام جديد · الحافظ على وقتها",
+						subtitleAr: "تجربة الترقية في ميزان الثبات",
+						meterPercent: 68
+					});
+				},
+				onTestHonorCrown: () => {
+					triggerHaptic("celebrate");
+					uiSounds.playHonorRankUpSound();
+					emitHonorHud({
+						tone: "rank-up",
+						rank: 5,
+						titleAr: "التتويج · إمام المحراب (المرتبة 5)",
+						subtitleAr: "بلغت قمة الثبات والشرف على الصلاة",
+						meterPercent: 100
+					});
+				},
+				onCompleteAllTodayPrayers: () => {
+					setCompletedByDate((prev) => {
+						const updatedDay = {
+							fajr: true,
+							dhuhr: true,
+							asr: true,
+							maghrib: true,
+							isha: true
+						};
+						const updated = pruneOldLogs({
+							...prev,
+							[schedule.localDateKey]: updatedDay
+						});
+						try {
+							localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
+						} catch {}
+						const nextStats = computeStreakStats(updated, schedule.localDateKey);
+						setActiveReward({
+							type: "full-day",
+							prayerId: "isha",
+							prayerNameAr: "العشاء",
+							completedCount: 5,
+							streakDays: nextStats.streakDays,
+							totalFullDays: nextStats.totalFullDays
+						});
+						return updated;
+					});
+					triggerHaptic("celebrate");
+					uiSounds.playSuccessChime();
+					emitHonorHud({
+						tone: "rank-up",
+						rank: 4,
+						titleAr: "أتممت صلوات اليوم كاملة 5/5",
+						subtitleAr: "بارك الله لك في ثباتك واستقامتك",
+						meterPercent: 86
+					});
+				},
 				onResetTodayCompleted: () => {
+					setActiveRepeatPrayer(null);
+					setPendingLocks([]);
+					setDevForceLockPreview(false);
 					setCompletedByDate((prev) => {
 						const updated = {
 							...prev,
@@ -22843,6 +23603,30 @@ function App() {
 						} catch {}
 						return updated;
 					});
+					uiSounds.playSoftTap();
+				},
+				onPreviewSurahReward: () => {
+					triggerHaptic("celebrate");
+					uiSounds.playSuccessChime();
+					setDevQuranReward(getSurahRewardState({
+						surahNumber: 18,
+						surahName: "سُورَةُ ٱلْكَهْفِ",
+						completedSurahsCount: 18,
+						readPagesCount: 304,
+						khatmahCount: 1
+					}));
+				},
+				onPreviewKhatmahReward: () => {
+					triggerHaptic("celebrate");
+					uiSounds.playSuccessChime();
+					setDevQuranReward(getKhatmahRewardState({
+						completedSurahsCount: 114,
+						readPagesCount: 604,
+						khatmahCount: 1
+					}));
+				},
+				onReplaySplash: () => {
+					setShowSplash(true);
 				},
 				onClose: () => setDevPreviewOpen(false)
 			}),

@@ -13,7 +13,26 @@ import androidx.core.content.ContextCompat
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
 
+    companion object {
+        const val ACTION_CONFIRM_REPEAT_PRAYER = "com.salat.prayer.ACTION_CONFIRM_REPEAT_PRAYER"
+        const val REPEAT_NOTIFICATION_ID = 8201
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_CONFIRM_REPEAT_PRAYER) {
+            val prayerId = intent.getStringExtra("prayerId") ?: ""
+            val dateKey = intent.getStringExtra("dateKey") ?: ""
+            if (prayerId.isNotBlank() && dateKey.isNotBlank()) {
+                PrayerScheduler.markPrayerConfirmedNatively(context, dateKey, prayerId)
+                context.sendBroadcast(
+                    Intent(PrayerOverlayService.ACTION_PRAYER_CONFIRMED_LOCALLY)
+                        .setPackage(context.packageName)
+                )
+            }
+            PrayerScheduler.cancelRepeatReminder(context)
+            return
+        }
+
         val alarmType = intent.getStringExtra("alarmType") ?: "adhan"
 
         when (alarmType) {
@@ -74,20 +93,94 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 PrayerScheduler.scheduleNextPrayers(context)
                 return
             }
+
+            "fasting_eve" -> {
+                val labelAr = intent.getStringExtra("labelAr") ?: "الصيام المستحب"
+                postReminderNotification(
+                    context = context,
+                    notificationId = 8105,
+                    title = "تذكير بصيام الغد · $labelAr",
+                    body = "اعقد النية لصيام غد وجهّز السحور قبل الفجر بإذن الله"
+                )
+                PrayerScheduler.scheduleNextPrayers(context)
+                return
+            }
+
+            "fasting_suhoor" -> {
+                val labelAr = intent.getStringExtra("labelAr") ?: "الصيام المستحب"
+                val cityNameAr = intent.getStringExtra("cityNameAr") ?: ""
+                postReminderNotification(
+                    context = context,
+                    notificationId = 8106,
+                    title = "وقت السحور · $labelAr",
+                    body = "متبقي نحو ٤٠ دقيقة على أذان الفجر ($cityNameAr)"
+                )
+                PrayerScheduler.scheduleNextPrayers(context)
+                return
+            }
+
+            "repeat_reminder" -> {
+                val settings = PrayerScheduler.getSettings(context)
+                if (settings.reminderMode != "repeat_reminder") {
+                    PrayerScheduler.cancelRepeatReminder(context)
+                    return
+                }
+                val prayerId = intent.getStringExtra("prayerId") ?: ""
+                val dateKey = intent.getStringExtra("dateKey") ?: ""
+                if (PrayerScheduler.isPrayerConfirmed(context, dateKey, prayerId)) {
+                    PrayerScheduler.cancelRepeatReminder(context)
+                    return
+                }
+                val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "الصلاة"
+                val cityNameAr = intent.getStringExtra("cityNameAr") ?: ""
+                val time24h = intent.getStringExtra("time24h") ?: ""
+                val repeatCount = intent.getIntExtra("repeatCount", 1).coerceAtLeast(1)
+                val elapsedMins = repeatCount * settings.repeatReminderMinutes
+
+                postRepeatPrayerNotification(
+                    context = context,
+                    prayerId = prayerId,
+                    prayerNameAr = prayerNameAr,
+                    dateKey = dateKey,
+                    title = "تذكير: صلاة $prayerNameAr",
+                    body = "مرّ $elapsedMins دقيقة على الأذان ($time24h) · اضغط «صلّيت ✓» عند الانتهاء"
+                )
+                if (repeatCount < 24) {
+                    PrayerScheduler.scheduleRepeatReminder(
+                        context = context,
+                        prayerId = prayerId,
+                        prayerNameAr = prayerNameAr,
+                        cityNameAr = cityNameAr,
+                        time24h = time24h,
+                        dateKey = dateKey,
+                        intervalMinutes = settings.repeatReminderMinutes,
+                        repeatCount = repeatCount + 1
+                    )
+                }
+                return
+            }
         }
 
         val pendingResult = goAsync()
-        // Dismiss any lingering pre-Adhan Wudu notification once Adhan arrives
+        // Dismiss any lingering pre-Adhan Wudu notification and previous repeat cycle once Adhan arrives
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.cancel(8101)
         } catch (_: Exception) {
         }
+        PrayerScheduler.cancelRepeatReminder(context)
+
         val prayerId = intent.getStringExtra("prayerId") ?: "maghrib"
         val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: "المغرب"
         val cityNameAr = intent.getStringExtra("cityNameAr") ?: "الدار البيضاء"
         val time24h = intent.getStringExtra("time24h") ?: ""
         val dateKey = intent.getStringExtra("dateKey") ?: ""
+
+        if (PrayerScheduler.isPrayerConfirmed(context, dateKey, prayerId)) {
+            PrayerScheduler.scheduleNextPrayers(context)
+            pendingResult.finish()
+            return
+        }
 
         val settings = PrayerScheduler.getSettings(context)
         val voiceId = intent.getStringExtra("voiceId") ?: settings.adhanVoiceId
@@ -102,18 +195,51 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             enableAutoDnd(context, settings.autoDndMinutes)
         }
 
-        // Wake the screen from sleep immediately
+        // Repeat Reminder Mode (Strict Lock OFF): never lock screen; send actionable notification & repeat every N minutes
+        if (settings.reminderMode == "repeat_reminder") {
+            try {
+                context.stopService(Intent(context, PrayerOverlayService::class.java))
+                context.sendBroadcast(
+                    Intent(PrayerOverlayService.ACTION_DISMISS_LOCK_ACTIVITY)
+                        .setPackage(context.packageName)
+                )
+            } catch (_: Exception) {
+            }
+
+            postRepeatPrayerNotification(
+                context = context,
+                prayerId = prayerId,
+                prayerNameAr = prayerNameAr,
+                dateKey = dateKey,
+                title = "حان الآن موعد صلاة $prayerNameAr",
+                body = "$cityNameAr · $time24h — سيُعاد تذكيرك كل ${settings.repeatReminderMinutes} دقائق حتى تؤكد «صلّيت ✓»"
+            )
+            PrayerScheduler.scheduleRepeatReminder(
+                context = context,
+                prayerId = prayerId,
+                prayerNameAr = prayerNameAr,
+                cityNameAr = cityNameAr,
+                time24h = time24h,
+                dateKey = dateKey,
+                intervalMinutes = settings.repeatReminderMinutes,
+                repeatCount = 1
+            )
+            PrayerScheduler.scheduleNextPrayers(context)
+            pendingResult.finish()
+            return
+        }
+
+        // Strict Lock Mode: Keep CPU awake across BroadcastReceiver -> ForegroundService startup without waking screen prematurely before FullScreenIntent
         var wakeLock: PowerManager.WakeLock? = null
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            @Suppress("DEPRECATION")
             wakeLock = pm?.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
-                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
-                    PowerManager.ON_AFTER_RELEASE,
-                "SalatApp:AdhanWakeLock"
-            )
-            wakeLock?.acquire(20_000L)
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "SalatApp:AdhanCpuWakeLock"
+            )?.apply {
+                setReferenceCounted(false)
+                acquire(25_000L)
+            }
         } catch (_: Exception) {
         }
 
@@ -154,7 +280,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         } finally {
             try {
                 if (wakeLock?.isHeld == true) {
-                    // Keep short hold for screen turn-on; system releases after 20s timeout anyway
+                    wakeLock.release()
                 }
             } catch (_: Exception) {
             }
@@ -242,6 +368,61 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             nm.setInterruptionFilter(prevFilter)
         } catch (_: Exception) {
         }
+    }
+
+    private fun postRepeatPrayerNotification(
+        context: Context,
+        prayerId: String,
+        prayerNameAr: String,
+        dateKey: String,
+        title: String,
+        body: String
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            REPEAT_NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val confirmIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            action = ACTION_CONFIRM_REPEAT_PRAYER
+            putExtra("prayerId", prayerId)
+            putExtra("prayerNameAr", prayerNameAr)
+            putExtra("dateKey", dateKey)
+        }
+        val confirmPendingIntent = PendingIntent.getBroadcast(
+            context,
+            5201,
+            confirmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val largeIcon = try {
+            BitmapFactory.decodeResource(context.resources, R.drawable.app_logo)
+        } catch (_: Exception) {
+            null
+        }
+
+        val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_salat)
+            .setLargeIcon(largeIcon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .addAction(0, "صلّيت ✓", confirmPendingIntent)
+            .build()
+
+        nm.notify(REPEAT_NOTIFICATION_ID, notification)
     }
 
     private fun postReminderNotification(

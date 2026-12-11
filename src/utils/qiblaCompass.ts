@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Coordinates, Qibla } from 'adhan';
+import { triggerHaptic } from './haptics';
 
 export type CompassSensorSource =
   | 'native-fused'
@@ -273,13 +274,7 @@ export function useInlineQiblaCompass({
     }
     if (isAligned && !wasAlignedRef.current) {
       wasAlignedRef.current = true;
-      if ('vibrate' in navigator) {
-        try {
-          navigator.vibrate(35);
-        } catch {
-          // Ignore
-        }
-      }
+      triggerHaptic('success');
     } else if (!isAligned && deltaDeg !== null && Math.abs(deltaDeg) > 6) {
       wasAlignedRef.current = false;
     }

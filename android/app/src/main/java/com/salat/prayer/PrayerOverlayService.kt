@@ -2,6 +2,7 @@ package com.salat.prayer
 
 import android.app.KeyguardManager
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -36,6 +38,8 @@ class PrayerOverlayService : Service() {
     companion object {
         const val NOTIFICATION_ID = 7001
         const val ACTION_DISMISS_LOCK_ACTIVITY = "com.salat.prayer.ACTION_DISMISS_LOCK_ACTIVITY"
+        const val ACTION_SWITCH_TO_REMINDER = "com.salat.prayer.ACTION_SWITCH_TO_REMINDER"
+        const val ACTION_SHOW_OVERLAY_IF_UNLOCKED = "com.salat.prayer.ACTION_SHOW_OVERLAY_IF_UNLOCKED"
         const val ACTION_STOP_AUDIO_ONLY = "com.salat.prayer.ACTION_STOP_AUDIO_ONLY"
         const val ACTION_PRAYER_CONFIRMED_LOCALLY = "com.salat.prayer.ACTION_PRAYER_CONFIRMED_LOCALLY"
     }
@@ -60,8 +64,23 @@ class PrayerOverlayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP_AUDIO_ONLY) {
+            if (!startForegroundNotificationSafe()) {
+                return START_NOT_STICKY
+            }
             stopAudioOnly()
             switchToReminderMode()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_SHOW_OVERLAY_IF_UNLOCKED) {
+            if (!startForegroundNotificationSafe()) {
+                return START_NOT_STICKY
+            }
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
+            if (km?.isKeyguardLocked != true && canOverlay && overlayWrapper == null) {
+                mainHandler.post { showSystemOverlay() }
+            }
             return START_NOT_STICKY
         }
 
@@ -74,7 +93,13 @@ class PrayerOverlayService : Service() {
         currentVoiceId = intent?.getStringExtra("voiceId") ?: currentVoiceId
         currentFadeIn = intent?.getBooleanExtra("fadeIn", false) ?: currentFadeIn
 
-        startForegroundNotification()
+        if (!startForegroundNotificationSafe()) {
+            // If OS denied foreground start in background, launch LockActivity directly with local audio + FSI notification
+            launchLockActivity(playAudioLocally = true)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         startAzanAudio()
 
         mainHandler.post {
@@ -87,19 +112,44 @@ class PrayerOverlayService : Service() {
     private fun displayOverAppsAndLockScreen() {
         val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
         val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
         val isLocked = km?.isKeyguardLocked == true
+        val isScreenOff = pm?.isInteractive == false
+
+        // When locked or screen off, TYPE_APPLICATION_OVERLAY cannot reliably wake the screen or sit above Keyguard.
+        // Rely on PrayerLockActivity (launched via FullScreenIntent + direct startActivity) to wake & show over Keyguard.
+        if (isLocked || isScreenOff) {
+            removeOverlayOnly()
+            launchLockActivity(playAudioLocally = false)
+            mainHandler.postDelayed({
+                try {
+                    if (pm?.isInteractive == false) {
+                        @Suppress("DEPRECATION")
+                        val screenWl = pm.newWakeLock(
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                                PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                                PowerManager.ON_AFTER_RELEASE,
+                            "SalatApp:FallbackScreenWake"
+                        )
+                        screenWl.acquire(6_000L)
+                    }
+                } catch (_: Exception) {
+                }
+            }, 260L)
+            return
+        }
 
         if (canOverlay) {
             val shown = showSystemOverlay()
-            if (!shown || isLocked) {
-                launchLockActivity()
+            if (!shown) {
+                launchLockActivity(playAudioLocally = false)
             }
         } else {
-            launchLockActivity()
+            launchLockActivity(playAudioLocally = false)
         }
     }
 
-    private fun startForegroundNotification() {
+    private fun buildAlarmNotification(playAudioLocallyOnTap: Boolean = false): Notification {
         val lockIntent = Intent(this, PrayerLockActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -111,6 +161,9 @@ class PrayerOverlayService : Service() {
             putExtra("cityNameAr", currentCityNameAr)
             putExtra("time24h", currentTime24h)
             putExtra("dateKey", currentDateKey)
+            putExtra("voiceId", currentVoiceId)
+            putExtra("fadeIn", currentFadeIn)
+            putExtra("playAudioLocally", playAudioLocallyOnTap)
             putExtra("reminderMode", isInReminderMode)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
@@ -126,7 +179,7 @@ class PrayerOverlayService : Service() {
             null
         }
 
-        val notification: Notification = NotificationCompat.Builder(this, SalatApplication.CHANNEL_ADHAN)
+        return NotificationCompat.Builder(this, SalatApplication.CHANNEL_ADHAN)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
             .setContentTitle("حان الآن موعد صلاة $currentPrayerNameAr")
@@ -139,15 +192,28 @@ class PrayerOverlayService : Service() {
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setContentIntent(fullScreenPendingIntent)
             .build()
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+    private fun startForegroundNotificationSafe(): Boolean {
+        val notification = buildAlarmNotification(playAudioLocallyOnTap = false)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (_: Exception) {
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.notify(NOTIFICATION_ID, buildAlarmNotification(playAudioLocallyOnTap = true))
+            } catch (_: Exception) {
+            }
+            false
         }
     }
 
@@ -166,6 +232,7 @@ class PrayerOverlayService : Service() {
                 try {
                     mp = MediaPlayer().apply {
                         setAudioAttributes(alarmAttrs)
+                        setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                         setDataSource(customVoice.absolutePath)
                         prepare()
                     }
@@ -180,6 +247,7 @@ class PrayerOverlayService : Service() {
                 try {
                     mp = MediaPlayer().apply {
                         setAudioAttributes(alarmAttrs)
+                        setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                         setDataSource(cachedVoice.absolutePath)
                         prepare()
                     }
@@ -192,8 +260,13 @@ class PrayerOverlayService : Service() {
 
         if (mp == null) {
             mp = try {
-                MediaPlayer.create(this, R.raw.azan)?.apply {
-                    setAudioAttributes(alarmAttrs)
+                resources.openRawResourceFd(R.raw.azan).use { afd ->
+                    MediaPlayer().apply {
+                        setAudioAttributes(alarmAttrs)
+                        setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+                        setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                        prepare()
+                    }
                 }
             } catch (_: Exception) {
                 null
@@ -408,6 +481,7 @@ class PrayerOverlayService : Service() {
 
     private fun switchToReminderMode() {
         isInReminderMode = true
+        sendBroadcast(Intent(ACTION_SWITCH_TO_REMINDER).setPackage(packageName))
         mainHandler.post {
             overlayWrapper?.let { wrapper ->
                 wrapper.findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
@@ -416,7 +490,7 @@ class PrayerOverlayService : Service() {
         }
     }
 
-    private fun launchLockActivity() {
+    private fun launchLockActivity(playAudioLocally: Boolean = false) {
         try {
             val intent = Intent(this, PrayerLockActivity::class.java).apply {
                 addFlags(
@@ -429,6 +503,9 @@ class PrayerOverlayService : Service() {
                 putExtra("cityNameAr", currentCityNameAr)
                 putExtra("time24h", currentTime24h)
                 putExtra("dateKey", currentDateKey)
+                putExtra("voiceId", currentVoiceId)
+                putExtra("fadeIn", currentFadeIn)
+                putExtra("playAudioLocally", playAudioLocally)
                 putExtra("reminderMode", isInReminderMode)
             }
             startActivity(intent)

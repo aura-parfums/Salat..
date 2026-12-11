@@ -270,6 +270,60 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // 9. Quran Recitation Ayah Proxy (same-origin fallback for offline audio downloaders)
+  const RECITER_EVERYAYAH_FOLDERS: Record<string, string> = {
+    'ar.yasseraldossari': 'Yasser_Ad-Dussary_128kbps',
+    'ar.alafasy': 'Alafasy_128kbps',
+    'ar.husary': 'Husary_128kbps',
+    'ar.minshawi': 'Minshawy_Murattal_128kbps',
+    'ar.abdulbasitmurattal': 'Abdul_Basit_Murattal_64kbps',
+    'ar.mahermuaiqly': 'MaherAlMuaiqly128kbps',
+  };
+
+  app.get('/api/v1/recitation-audio/:reciterId/:surah/:ayah', async (req: Request, res: Response) => {
+    const reciterId = String(req.params.reciterId || '').trim();
+    const folder = RECITER_EVERYAYAH_FOLDERS[reciterId];
+    const surahNum = Number(req.params.surah);
+    const ayahNum = Number(req.params.ayah);
+
+    if (
+      !folder ||
+      !Number.isInteger(surahNum) ||
+      surahNum < 1 ||
+      surahNum > 114 ||
+      !Number.isInteger(ayahNum) ||
+      ayahNum < 1 ||
+      ayahNum > 286
+    ) {
+      res.status(400).json({ error: 'Invalid recitation parameters' });
+      return;
+    }
+
+    const sss = String(surahNum).padStart(3, '0');
+    const aaa = String(ayahNum).padStart(3, '0');
+    const upstreamUrl = `https://everyayah.com/data/${folder}/${sss}${aaa}.mp3`;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const upstream = await fetch(upstreamUrl, { signal: controller.signal });
+      if (!upstream.ok) {
+        res.status(502).json({ error: 'Failed to load recitation audio' });
+        return;
+      }
+      const arrayBuf = await upstream.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(buffer.length));
+      res.setHeader('Cache-Control', 'public, max-age=2592000');
+      res.status(200).send(buffer);
+    } catch {
+      res.status(502).json({ error: 'Recitation upstream unreachable' });
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+
   // Mount Vite in dev, or serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

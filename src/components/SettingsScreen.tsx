@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BellRing,
   Check,
+  ChevronDown,
+  Lock,
   MapPin,
   Moon,
   Pause,
@@ -18,10 +21,14 @@ import {
   AdhanVoiceId,
   AutoDndMinutes,
   FadeInMode,
+  PrayerReminderMode,
   PreAdhanMinutes,
+  RepeatReminderMinutes,
   resolveAdhanVoiceUrl,
   SalatSettings,
 } from '../utils/salatSettings';
+import { triggerHaptic } from '../utils/haptics';
+import { uiSounds } from '../utils/uiSounds';
 import { adhanAudio } from '../utils/adhanAudio';
 import {
   deleteCustomAdhanRecord,
@@ -59,7 +66,7 @@ interface AndroidBridgeWindow extends Window {
 
 const MAX_CUSTOM_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({
+export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(({
   settings,
   cityNameAr,
   theme,
@@ -77,7 +84,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [hasCustomFile, setHasCustomFile] = useState<boolean>(Boolean(settings.customVoiceName));
   const [customStatusMsg, setCustomStatusMsg] = useState<string | null>(null);
   const [isSavingCustom, setIsSavingCustom] = useState(false);
+  const [permissionsManualOpen, setPermissionsManualOpen] = useState<boolean | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const allNativePermissionsGranted =
+    hasNativeOverlayAccess &&
+    hasExactAlarmAccess &&
+    hasBatteryExemption &&
+    hasNativeFullScreenAccess;
+  const isPermissionsOpen = permissionsManualOpen ?? !allNativePermissionsGranted;
 
   const isAndroidNative =
     typeof window !== 'undefined' && Boolean((window as AndroidBridgeWindow).SalatNative);
@@ -218,9 +233,120 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           الإعدادات
         </h1>
         <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4]">
-          تخصيص صوت المؤذن، التذكير الاستباقي، ووضع الصمت
+          اختر بين التذكير المتكرر أو التركيز المطلق، وخصّص صوت المؤذن والسنن
         </p>
       </header>
+
+      {/* 0. Prayer Reminder Mode: Repeat Reminder vs Strict Lock */}
+      <section className="flex flex-col gap-2.5">
+        <div className="flex items-center gap-2">
+          <BellRing className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+          <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
+            أسلوب التذكير بالصلاة
+          </h2>
+        </div>
+
+        <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
+            {(
+              [
+                {
+                  id: 'repeat_reminder' as PrayerReminderMode,
+                  title: 'التذكير المتكرر (بدون قفل الهاتف)',
+                  desc: 'يترك الهاتف مفتوحاً تماماً ويرسل إشعاراً متكرراً لتذكيرك حتى تؤكد أداء الصلاة.',
+                  icon: BellRing,
+                },
+                {
+                  id: 'strict_lock' as PrayerReminderMode,
+                  title: 'التركيز المطلق (قفل الشاشة)',
+                  desc: 'يقفل الشاشة تلقائياً عند الأذان ولا يُفتح إلا بعد التأكيد والقَسَم بأداء الصلاة.',
+                  icon: Lock,
+                },
+              ] as const
+            ).map((option) => {
+              const Icon = option.icon;
+              const isActive = settings.reminderMode === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    onUpdateSettings({ ...settings, reminderMode: option.id });
+                  }}
+                  aria-pressed={isActive}
+                  className={`w-full text-start rounded-xl border p-3.5 flex items-start gap-3 transition-colors ${
+                    isActive
+                      ? 'bg-[#F4B858]/14 border-[#F4B858] text-[#191C23] dark:text-[#F5F6FA]'
+                      : 'bg-[#ECEDF8]/70 dark:bg-[#10131A]/75 border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                      isActive
+                        ? 'bg-[#F4B858] border-[#F4B858] text-[#281800]'
+                        : 'border-[#D4C4B1] dark:border-[#2A2E37]'
+                    }`}
+                  >
+                    {isActive && <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />}
+                  </span>
+
+                  <div className="flex-1 flex flex-col gap-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isActive
+                            ? 'text-[#805600] dark:text-[#F4B858]'
+                            : 'text-[#504537] dark:text-[#A9ABB4]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                        {option.title}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
+                      {option.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {settings.reminderMode === 'repeat_reminder' && (
+            <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+                  تكرار التذكير كل:
+                </span>
+                <span className="text-xs text-[#805600] dark:text-[#F4B858] tabular-nums">
+                  {settings.repeatReminderMinutes} {settings.repeatReminderMinutes <= 10 ? 'دقائق' : 'دقيقة'}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                {([5, 10, 15, 20, 30] as RepeatReminderMinutes[]).map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      onUpdateSettings({ ...settings, repeatReminderMinutes: mins });
+                    }}
+                    className={`py-2 px-1 rounded-lg text-xs font-semibold transition-colors tabular-nums ${
+                      settings.repeatReminderMinutes === mins
+                        ? 'bg-[#F4B858] text-[#281800]'
+                        : 'text-[#504537] dark:text-[#A9ABB4]'
+                    }`}
+                  >
+                    {mins} د
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* 1. Muezzin Voice Selector + Custom Device Upload */}
       <section className="flex flex-col gap-2.5">
@@ -504,7 +630,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               }`}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
                   settings.lastThirdNightEnabled ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
@@ -535,8 +661,39 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               }`}
             >
               <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
                   settings.fridayRemindersEnabled ? '-translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold">صيام الإثنين والخميس والأيام البيض</span>
+              <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+                تذكير عشية الصيام وقبل الفجر لصيام السنة (١٣–١٥ هـ والإثنين والخميس)
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.sunnahFastingEnabled}
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  sunnahFastingEnabled: !settings.sunnahFastingEnabled,
+                })
+              }
+              className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+                settings.sunnahFastingEnabled
+                  ? 'bg-[#F4B858]'
+                  : 'bg-[#D4C4B1] dark:bg-[#2A2E37]'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+                  settings.sunnahFastingEnabled ? '-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -569,7 +726,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             }`}
           >
             <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
                 settings.autoDndEnabled ? '-translate-x-5' : 'translate-x-0'
               }`}
             />
@@ -612,94 +769,123 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
       </section>
 
-      {/* 5. Android Background Overlay & Lock Screen Permissions */}
+      {/* 5. Android Background Overlay & Lock Screen Permissions (Collapsible when granted) */}
       {isAndroidNative && (
-        <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
-            <div className="flex flex-col gap-0.5">
-              <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                ظهور شاشة الأذان والتذكير خارج التطبيق
-              </h2>
-              <p className="text-xs text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
-                لتنبثق شاشة الأذان وقفل التذكير تلقائياً فوق أي تطبيق آخر وأثناء قفل الشاشة
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2 pt-1">
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-              <span className="text-xs font-semibold">إذن الظهور فوق التطبيقات</span>
-              {hasNativeOverlayAccess ? (
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  مفعّل ✓
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                >
-                  تفعيل الآن
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-              <span className="text-xs font-semibold">المنبهات الدقيقة للأذان</span>
-              {hasExactAlarmAccess ? (
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  مفعّل ✓
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.();
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                >
-                  تفعيل الآن
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-              <span className="text-xs font-semibold">استثناء تحسين البطارية</span>
-              {hasBatteryExemption ? (
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  مفعّل ✓
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.();
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                >
-                  تفعيل الآن
-                </button>
-              )}
-            </div>
-
-            {!hasNativeFullScreenAccess && (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
-                <span className="text-xs font-semibold">إذن الظهور على شاشة القفل</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.();
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
-                >
-                  تفعيل الآن
-                </button>
+        <section className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPermissionsManualOpen(!isPermissionsOpen)}
+            aria-expanded={isPermissionsOpen}
+            className="w-full p-4 flex items-center justify-between gap-3 text-start hover:bg-[#ECEDF8]/70 dark:hover:bg-[#1D2027] transition-colors"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                  ظهور شاشة الأذان والتذكير خارج التطبيق
+                </h2>
+                <p className="text-xs text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
+                  {allNativePermissionsGranted
+                    ? 'جميع صلاحيات الأندرويد المطلوبة مفعّلة ✓'
+                    : 'صلاحيات مهمة ليصل الأذان أثناء إغلاق الشاشة'}
+                </p>
               </div>
-            )}
-          </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {allNativePermissionsGranted ? (
+                <span className="rounded-xl bg-emerald-500/12 border border-emerald-500/30 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  مكتمل
+                </span>
+              ) : (
+                <span className="rounded-xl bg-[#F4B858]/18 border border-[#F4B858]/40 px-2.5 py-1 text-[11px] font-semibold text-[#805600] dark:text-[#FFD9A3]">
+                  مطلوب تفعيل
+                </span>
+              )}
+              <ChevronDown
+                className={`w-4 h-4 text-[#504537] dark:text-[#A9ABB4] transition-transform duration-200 ${
+                  isPermissionsOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </div>
+          </button>
+
+          {isPermissionsOpen && (
+            <div className="px-4 pb-4 pt-1 flex flex-col gap-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]">
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                <span className="text-xs font-semibold">إذن الظهور فوق التطبيقات</span>
+                {hasNativeOverlayAccess ? (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    مفعّل ✓
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                  >
+                    تفعيل الآن
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                <span className="text-xs font-semibold">المنبهات الدقيقة للأذان</span>
+                {hasExactAlarmAccess ? (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    مفعّل ✓
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                  >
+                    تفعيل الآن
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                <span className="text-xs font-semibold">استثناء تحسين البطارية</span>
+                {hasBatteryExemption ? (
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    مفعّل ✓
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                  >
+                    تفعيل الآن
+                  </button>
+                )}
+              </div>
+
+              {!hasNativeFullScreenAccess && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] px-3 py-2.5">
+                  <span className="text-xs font-semibold">إذن الظهور على شاشة القفل</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.();
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#F4B858] text-[#281800] text-xs font-semibold"
+                  >
+                    تفعيل الآن
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 
@@ -736,7 +922,45 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             {theme === 'dark' ? 'الوضع الليلي' : 'الوضع النهاري'}
           </span>
         </button>
+
+        <div className="w-full px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Volume2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-semibold">المؤثرات الصوتية الأنيقة</span>
+              <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+                صوت نقر المسبحة الهادئ ونغمة لطيفة عند إتمام الأذكار والصلوات
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.uiSoundsEnabled}
+            onClick={() => {
+              const nextVal = !settings.uiSoundsEnabled;
+              triggerHaptic('tap');
+              onUpdateSettings({ ...settings, uiSoundsEnabled: nextVal });
+              if (nextVal) {
+                uiSounds.setEnabled(true);
+                uiSounds.playTasbihCycleChime();
+              }
+            }}
+            className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 ${
+              settings.uiSoundsEnabled
+                ? 'bg-[#F4B858]'
+                : 'bg-[#D4C4B1] dark:bg-[#2A2E37]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ease-out will-change-transform ${
+                settings.uiSoundsEnabled ? '-translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
       </section>
     </div>
   );
-};
+});

@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { Award, BookOpen, Check, RotateCcw } from 'lucide-react';
 import { QuranRewardState } from '../data/quranRewards';
 
@@ -13,14 +14,14 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
   onStartNewKhatmah,
   onClose,
 }) => {
-  if (!reward) return null;
+  if (!reward || typeof document === 'undefined') return null;
 
   const isKhatmah = reward.type === 'khatmah';
   const isSpecial = reward.type === 'special';
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-5"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-sm p-5"
       role="dialog"
       aria-modal="true"
       aria-label={reward.title}
@@ -188,6 +189,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

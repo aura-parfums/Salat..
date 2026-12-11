@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, BellRing, Download, Share, WifiOff, X } from 'lucide-react';
 import {
   getNotificationPermission,
@@ -86,7 +87,7 @@ export function useOnlineStatus() {
   return isOnline;
 }
 
-export const OfflineIndicator: React.FC = () => {
+export const OfflineIndicator: React.FC = React.memo(() => {
   const isOnline = useOnlineStatus();
 
   if (isOnline) return null;
@@ -100,13 +101,13 @@ export const OfflineIndicator: React.FC = () => {
       <span>وضع بدون إنترنت · البيانات المحفوظة مفعّلة</span>
     </div>
   );
-};
+});
 
 interface PWAAndAlertsCardProps {
   cityNameAr: string;
 }
 
-export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = ({ cityNameAr }) => {
+export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ cityNameAr }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [perm, setPerm] = useState<NotificationPermissionState>(getNotificationPermission);
@@ -138,10 +139,18 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = ({ cityNameAr }
     window.setTimeout(() => setTestSent(false), 3000);
   };
 
-  const showInstallControl = !isInstalled && (isInstallable || isIOS);
-  const showNotificationControl = perm !== 'unsupported';
+  const isAndroidNative =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { SalatNative?: unknown }).SalatNative);
 
-  if (!showInstallControl && !showNotificationControl) {
+  if (isAndroidNative) {
+    return null;
+  }
+
+  const showInstallControl = !isInstalled && (isInstallable || isIOS);
+  const needsNotificationAction = perm === 'default' || perm === 'denied';
+
+  if (!showInstallControl && !needsNotificationAction) {
     return null;
   }
 
@@ -203,53 +212,56 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = ({ cityNameAr }
         </div>
       </div>
 
-      {showIOSGuide && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="تثبيت التطبيق على آيفون"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setShowIOSGuide(false)}
-        >
+      {showIOSGuide &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col gap-4 text-start shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="تثبيت التطبيق على آيفون"
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+            onClick={() => setShowIOSGuide(false)}
           >
-            <div className="flex items-center justify-between">
-              <h3 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                تثبيت التطبيق على آيفون وآيباد
-              </h3>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col gap-4 text-start shadow-2xl animate-sheet-enter"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                  تثبيت التطبيق على آيفون وآيباد
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  aria-label="إغلاق"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <ol className="text-sm text-[#504537] dark:text-[#A9ABB4] flex flex-col gap-2.5 leading-relaxed">
+                <li className="flex items-center gap-2">
+                  <span className="font-bold text-[#805600] dark:text-[#F4B858]">1.</span>
+                  <span>اضغط على زر المشاركة</span>
+                  <Share className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
+                  <span>في شريط متصفح Safari.</span>
+                </li>
+                <li>
+                  <span className="font-bold text-[#805600] dark:text-[#F4B858]">2.</span> مرّر للأسفل واختر{' '}
+                  <strong className="text-[#191C23] dark:text-[#F5F6FA]">إضافة إلى الشاشة الرئيسية</strong>.
+                </li>
+              </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                aria-label="إغلاق"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]"
+                className="w-full rounded-xl bg-[#F4B858] text-[#281800] py-2.5 min-h-[44px] text-sm font-semibold"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                فهمت
               </button>
             </div>
-            <ol className="text-sm text-[#504537] dark:text-[#A9ABB4] flex flex-col gap-2.5 leading-relaxed">
-              <li className="flex items-center gap-2">
-                <span className="font-bold text-[#805600] dark:text-[#F4B858]">1.</span>
-                <span>اضغط على زر المشاركة</span>
-                <Share className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
-                <span>في شريط متصفح Safari.</span>
-              </li>
-              <li>
-                <span className="font-bold text-[#805600] dark:text-[#F4B858]">2.</span> مرّر للأسفل واختر{' '}
-                <strong className="text-[#191C23] dark:text-[#F5F6FA]">إضافة إلى الشاشة الرئيسية</strong>.
-              </li>
-            </ol>
-            <button
-              type="button"
-              onClick={() => setShowIOSGuide(false)}
-              className="w-full rounded-xl bg-[#F4B858] text-[#281800] py-2.5 min-h-[44px] text-sm font-semibold"
-            >
-              فهمت
-            </button>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
-};
+});

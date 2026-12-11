@@ -20,7 +20,7 @@ self.addEventListener('notificationclick', (event) => {
       }
       if (self.clients.openWindow) {
         const query = data.prayerId
-          ? `/?adhan=${encodeURIComponent(data.prayerId)}&action=${encodeURIComponent(action)}`
+          ? `/?adhan=${encodeURIComponent(data.prayerId)}&action=${encodeURIComponent(action)}&dateKey=${encodeURIComponent(data.dateKey || '')}`
           : '/';
         return self.clients.openWindow(query);
       }

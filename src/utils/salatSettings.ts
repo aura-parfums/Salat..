@@ -1,10 +1,13 @@
 import { AZAN_AUDIO_URL } from './adhanAudio';
 import { getCustomAdhanObjectUrl } from './customAdhanDb';
+import { uiSounds } from './uiSounds';
 
 export type AdhanVoiceId = 'default' | 'makkah' | 'madinah' | 'afasy' | 'custom';
 export type FadeInMode = 'off' | 'fajr' | 'all';
 export type PreAdhanMinutes = 0 | 10 | 15;
 export type AutoDndMinutes = 15 | 20;
+export type PrayerReminderMode = 'strict_lock' | 'repeat_reminder';
+export type RepeatReminderMinutes = 5 | 10 | 15 | 20 | 30;
 
 export interface SalatSettings {
   adhanVoiceId: AdhanVoiceId;
@@ -13,8 +16,12 @@ export interface SalatSettings {
   preAdhanMinutes: PreAdhanMinutes;
   lastThirdNightEnabled: boolean;
   fridayRemindersEnabled: boolean;
+  sunnahFastingEnabled: boolean;
+  reminderMode: PrayerReminderMode;
+  repeatReminderMinutes: RepeatReminderMinutes;
   autoDndEnabled: boolean;
   autoDndMinutes: AutoDndMinutes;
+  uiSoundsEnabled: boolean;
 }
 
 export interface AdhanVoiceOption {
@@ -58,8 +65,12 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   preAdhanMinutes: 10,
   lastThirdNightEnabled: false,
   fridayRemindersEnabled: true,
+  sunnahFastingEnabled: true,
+  reminderMode: 'repeat_reminder',
+  repeatReminderMinutes: 10,
   autoDndEnabled: false,
   autoDndMinutes: 15,
+  uiSoundsEnabled: true,
 };
 
 export const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';
@@ -73,7 +84,7 @@ export function loadSalatSettings(): SalatSettings {
       parsed.adhanVoiceId === 'custom' ||
       (parsed.adhanVoiceId && ADHAN_VOICES.some((v) => v.id === parsed.adhanVoiceId));
 
-    return {
+    const loaded: SalatSettings = {
       adhanVoiceId: validVoice ? parsed.adhanVoiceId! : DEFAULT_SALAT_SETTINGS.adhanVoiceId,
       customVoiceName:
         typeof parsed.customVoiceName === 'string' && parsed.customVoiceName.trim()
@@ -97,6 +108,22 @@ export function loadSalatSettings(): SalatSettings {
         typeof parsed.fridayRemindersEnabled === 'boolean'
           ? parsed.fridayRemindersEnabled
           : DEFAULT_SALAT_SETTINGS.fridayRemindersEnabled,
+      sunnahFastingEnabled:
+        typeof parsed.sunnahFastingEnabled === 'boolean'
+          ? parsed.sunnahFastingEnabled
+          : DEFAULT_SALAT_SETTINGS.sunnahFastingEnabled,
+      reminderMode:
+        parsed.reminderMode === 'strict_lock' || parsed.reminderMode === 'repeat_reminder'
+          ? parsed.reminderMode
+          : DEFAULT_SALAT_SETTINGS.reminderMode,
+      repeatReminderMinutes:
+        parsed.repeatReminderMinutes === 5 ||
+        parsed.repeatReminderMinutes === 10 ||
+        parsed.repeatReminderMinutes === 15 ||
+        parsed.repeatReminderMinutes === 20 ||
+        parsed.repeatReminderMinutes === 30
+          ? parsed.repeatReminderMinutes
+          : DEFAULT_SALAT_SETTINGS.repeatReminderMinutes,
       autoDndEnabled:
         typeof parsed.autoDndEnabled === 'boolean'
           ? parsed.autoDndEnabled
@@ -105,13 +132,20 @@ export function loadSalatSettings(): SalatSettings {
         parsed.autoDndMinutes === 15 || parsed.autoDndMinutes === 20
           ? parsed.autoDndMinutes
           : DEFAULT_SALAT_SETTINGS.autoDndMinutes,
+      uiSoundsEnabled:
+        typeof parsed.uiSoundsEnabled === 'boolean'
+          ? parsed.uiSoundsEnabled
+          : DEFAULT_SALAT_SETTINGS.uiSoundsEnabled,
     };
+    uiSounds.setEnabled(loaded.uiSoundsEnabled);
+    return loaded;
   } catch {
     return DEFAULT_SALAT_SETTINGS;
   }
 }
 
 export function saveSalatSettings(settings: SalatSettings): void {
+  uiSounds.setEnabled(settings.uiSoundsEnabled);
   try {
     localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
   } catch {

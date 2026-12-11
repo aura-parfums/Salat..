@@ -26,6 +26,7 @@ export interface AdhanNotificationPayload {
   prayerNameAr: string;
   cityNameAr: string;
   time24h: string;
+  dateKey?: string;
 }
 
 export async function showAdhanNotification(payload: AdhanNotificationPayload): Promise<boolean> {
@@ -56,8 +57,8 @@ export async function showAdhanNotification(payload: AdhanNotificationPayload): 
     lang: 'ar',
     data: payload,
     actions: [
-      { action: 'open', title: 'فتح شاشة الأذان' },
-      { action: 'confirm', title: 'أتممت الصلاة' },
+      { action: 'open', title: 'فتح التطبيق' },
+      { action: 'confirm', title: 'صلّيت ✓' },
     ],
   };
 
@@ -96,17 +97,28 @@ export async function showReminderNotification(params: {
   tag: string;
   title: string;
   body: string;
+  renotify?: boolean;
+  data?: unknown;
+  actions?: Array<{ action: string; title: string }>;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
-  const options: NotificationOptions = {
+  const options: NotificationOptions & {
+    renotify?: boolean;
+    vibrate?: number[];
+    actions?: Array<{ action: string; title: string }>;
+  } = {
     body: params.body,
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag: params.tag,
+    renotify: params.renotify ?? false,
+    vibrate: [220, 120, 220],
     dir: 'rtl',
     lang: 'ar',
+    data: params.data,
+    actions: params.actions,
   };
 
   try {

@@ -1,9 +1,11 @@
 package com.salat.prayer
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.icu.util.ULocale
 import android.os.Build
 import com.batoulapps.adhan.CalculationMethod
 import com.batoulapps.adhan.CalculationParameters
@@ -33,7 +35,10 @@ data class SalatNativeSettings(
     val lastThirdNightEnabled: Boolean = false,
     val fridayRemindersEnabled: Boolean = true,
     val autoDndEnabled: Boolean = false,
-    val autoDndMinutes: Int = 15
+    val autoDndMinutes: Int = 15,
+    val reminderMode: String = "repeat_reminder",
+    val repeatReminderMinutes: Int = 10,
+    val sunnahFastingEnabled: Boolean = true
 )
 
 data class PrayerWidgetSnapshot(
@@ -51,8 +56,11 @@ object PrayerScheduler {
     private const val KEY_SETTINGS_JSON = "settings_json"
     private const val KEY_SYNCED_SCHEDULE_JSON = "synced_schedule_json"
     private const val KEY_CONFIRMED_KEYS = "confirmed_keys"
+    private const val KEY_NATIVE_CONFIRMED_SET = "native_confirmed_set"
+    private const val KEY_ACTIVE_REPEAT_KEY = "active_repeat_key"
     private const val KEY_PENDING_CONFIRM_SYNC = "pending_confirm_sync"
     private const val KEY_PREV_DND_FILTER = "prev_dnd_filter"
+    private const val REPEAT_REQUEST_CODE = 5100
 
     fun saveCityJson(context: Context, cityJson: String) {
         if (cityJson.isBlank() || cityJson == "null") return
@@ -93,7 +101,14 @@ object PrayerScheduler {
                 lastThirdNightEnabled = obj.optBoolean("lastThirdNightEnabled", false),
                 fridayRemindersEnabled = obj.optBoolean("fridayRemindersEnabled", true),
                 autoDndEnabled = obj.optBoolean("autoDndEnabled", false),
-                autoDndMinutes = obj.optInt("autoDndMinutes", 15).let { if (it == 20) 20 else 15 }
+                autoDndMinutes = obj.optInt("autoDndMinutes", 15).let { if (it == 20) 20 else 15 },
+                reminderMode = obj.optString("reminderMode", "repeat_reminder").let {
+                    if (it == "strict_lock") "strict_lock" else "repeat_reminder"
+                },
+                repeatReminderMinutes = obj.optInt("repeatReminderMinutes", 10).let {
+                    if (it == 5 || it == 10 || it == 15 || it == 20 || it == 30) it else 10
+                },
+                sunnahFastingEnabled = obj.optBoolean("sunnahFastingEnabled", true)
             )
         } catch (_: Exception) {
             SalatNativeSettings()
@@ -117,10 +132,20 @@ object PrayerScheduler {
 
     fun syncConfirmedFromWeb(context: Context, completedJson: String) {
         if (completedJson.isBlank() || completedJson == "null") return
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
             .putString(KEY_CONFIRMED_KEYS, completedJson)
             .apply()
+
+        val activeRepeatKey = prefs.getString(KEY_ACTIVE_REPEAT_KEY, null) ?: return
+        val splitIndex = activeRepeatKey.lastIndexOf('-')
+        if (splitIndex > 0 && splitIndex < activeRepeatKey.length - 1) {
+            val dateKey = activeRepeatKey.substring(0, splitIndex)
+            val prayerId = activeRepeatKey.substring(splitIndex + 1)
+            if (isPrayerConfirmed(context, dateKey, prayerId)) {
+                cancelRepeatReminder(context)
+            }
+        }
     }
 
     fun markPrayerConfirmedNatively(context: Context, dateKey: String, prayerId: String) {
@@ -136,7 +161,88 @@ object PrayerScheduler {
             put("prayerId", prayerId)
         }
         arr.put(item)
-        prefs.edit().putString(KEY_PENDING_CONFIRM_SYNC, arr.toString()).apply()
+
+        val existingSet = prefs.getStringSet(KEY_NATIVE_CONFIRMED_SET, emptySet()) ?: emptySet()
+        val updatedSet = existingSet.toMutableSet()
+        if (dateKey.isNotBlank() && prayerId.isNotBlank()) {
+            updatedSet.add("$dateKey-$prayerId")
+        }
+        if (updatedSet.size > 50) {
+            val trimmed = updatedSet.toList().takeLast(50).toSet()
+            updatedSet.clear()
+            updatedSet.addAll(trimmed)
+        }
+
+        prefs.edit()
+            .putString(KEY_PENDING_CONFIRM_SYNC, arr.toString())
+            .putStringSet(KEY_NATIVE_CONFIRMED_SET, updatedSet)
+            .apply()
+
+        val activeRepeatKey = prefs.getString(KEY_ACTIVE_REPEAT_KEY, null)
+        if (activeRepeatKey == "$dateKey-$prayerId") {
+            cancelRepeatReminder(context)
+        }
+    }
+
+    fun isPrayerConfirmed(context: Context, dateKey: String, prayerId: String): Boolean {
+        if (dateKey.isBlank() || prayerId.isBlank()) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val nativeSet = prefs.getStringSet(KEY_NATIVE_CONFIRMED_SET, null)
+        if (nativeSet != null && nativeSet.contains("$dateKey-$prayerId")) {
+            return true
+        }
+        val raw = prefs.getString(KEY_CONFIRMED_KEYS, null) ?: return false
+        return try {
+            val root = JSONObject(raw)
+            root.optJSONObject(dateKey)?.optBoolean(prayerId, false) == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun scheduleRepeatReminder(
+        context: Context,
+        prayerId: String,
+        prayerNameAr: String,
+        cityNameAr: String,
+        time24h: String,
+        dateKey: String,
+        intervalMinutes: Int,
+        repeatCount: Int
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (dateKey.isNotBlank() && prayerId.isNotBlank()) {
+            prefs.edit().putString(KEY_ACTIVE_REPEAT_KEY, "$dateKey-$prayerId").apply()
+        }
+        val safeMins = intervalMinutes.coerceIn(5, 30)
+        val triggerAtMs = System.currentTimeMillis() + safeMins * 60_000L
+        val repeatIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra("alarmType", "repeat_reminder")
+            putExtra("prayerId", prayerId)
+            putExtra("prayerNameAr", prayerNameAr)
+            putExtra("cityNameAr", cityNameAr)
+            putExtra("time24h", time24h)
+            putExtra("dateKey", dateKey)
+            putExtra("repeatCount", repeatCount)
+        }
+        scheduleExact(alarmManager, context, REPEAT_REQUEST_CODE, triggerAtMs, repeatIntent, false)
+    }
+
+    fun cancelRepeatReminder(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (alarmManager != null) {
+            cancelAlarm(alarmManager, context, REPEAT_REQUEST_CODE)
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_ACTIVE_REPEAT_KEY)
+            .apply()
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(PrayerAlarmReceiver.REPEAT_NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
     }
 
     fun consumePendingNativeConfirmations(context: Context): String {
@@ -467,7 +573,100 @@ object PrayerScheduler {
             cancelAlarm(alarmManager, context, 4003)
         }
 
+        // 3. Sunnah Fasting Reminders (4004 = eve after Isha, 4005 = pre-Fajr suhoor)
+        if (settings.sunnahFastingEnabled) {
+            var fastingEveAt: Long? = null
+            var fastingEveLabel = ""
+            var fastingSuhoorAt: Long? = null
+            var fastingSuhoorLabel = ""
+
+            for (offset in 0..14) {
+                val (pt, _) = prayerTimesForOffset(coordinates, params, tz, nowMs, offset)
+                if (fastingEveAt == null) {
+                    val (isTomorrowFast, tomorrowLabel) = isSunnahFastingDay(tz, nowMs, offset + 1)
+                    if (isTomorrowFast) {
+                        val candidateEve = pt.isha.time + 20 * 60_000L
+                        if (candidateEve > nowMs + 2000L) {
+                            fastingEveAt = candidateEve
+                            fastingEveLabel = tomorrowLabel
+                        }
+                    }
+                }
+                if (fastingSuhoorAt == null) {
+                    val (isTodayFast, todayLabel) = isSunnahFastingDay(tz, nowMs, offset)
+                    if (isTodayFast) {
+                        val candidateSuhoor = pt.fajr.time - 40 * 60_000L
+                        if (candidateSuhoor > nowMs + 2000L) {
+                            fastingSuhoorAt = candidateSuhoor
+                            fastingSuhoorLabel = todayLabel
+                        }
+                    }
+                }
+                if (fastingEveAt != null && fastingSuhoorAt != null) break
+            }
+
+            if (fastingEveAt != null) {
+                val eveIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                    putExtra("alarmType", "fasting_eve")
+                    putExtra("labelAr", fastingEveLabel)
+                    putExtra("cityNameAr", cityNameAr)
+                }
+                scheduleExact(alarmManager, context, 4004, fastingEveAt, eveIntent, false)
+            } else {
+                cancelAlarm(alarmManager, context, 4004)
+            }
+
+            if (fastingSuhoorAt != null) {
+                val suhoorIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                    putExtra("alarmType", "fasting_suhoor")
+                    putExtra("labelAr", fastingSuhoorLabel)
+                    putExtra("cityNameAr", cityNameAr)
+                }
+                scheduleExact(alarmManager, context, 4005, fastingSuhoorAt, suhoorIntent, false)
+            } else {
+                cancelAlarm(alarmManager, context, 4005)
+            }
+        } else {
+            cancelAlarm(alarmManager, context, 4004)
+            cancelAlarm(alarmManager, context, 4005)
+        }
+
         SalatCircularWidgetProvider.updateAllWidgets(context)
+    }
+
+    private fun isSunnahFastingDay(tz: TimeZone, nowMs: Long, dayOffset: Int): Pair<Boolean, String> {
+        val gregCal = Calendar.getInstance(tz).apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+        }
+        val dow = gregCal.get(Calendar.DAY_OF_WEEK)
+        val isMon = dow == Calendar.MONDAY
+        val isThu = dow == Calendar.THURSDAY
+
+        val isWhiteDay: Boolean
+        val hijriDay: Int
+        try {
+            val icuTz = android.icu.util.TimeZone.getTimeZone(tz.id)
+            val hijriCal = android.icu.util.Calendar.getInstance(
+                icuTz,
+                ULocale("en@calendar=islamic-umalqura")
+            ).apply {
+                timeInMillis = gregCal.timeInMillis
+            }
+            hijriDay = hijriCal.get(android.icu.util.Calendar.DAY_OF_MONTH)
+            isWhiteDay = hijriDay in 13..15
+        } catch (_: Exception) {
+            return (isMon || isThu) to if (isMon) "صيام الإثنين" else if (isThu) "صيام الخميس" else ""
+        }
+
+        if (!isMon && !isThu && !isWhiteDay) {
+            return false to ""
+        }
+        val parts = mutableListOf<String>()
+        if (isMon) parts.add("الإثنين")
+        if (isThu) parts.add("الخميس")
+        if (isWhiteDay) parts.add("الأيام البيض ($hijriDay هـ)")
+        return true to "صيام ${parts.joinToString(" و")}"
     }
 
     fun scheduleRestoreDnd(context: Context, durationMinutes: Int) {

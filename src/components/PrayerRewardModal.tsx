@@ -1,6 +1,8 @@
 import React from 'react';
-import { Award, Check } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check } from 'lucide-react';
 import { PrayerId } from '../utils/prayerService';
+import { HonorEmblemIcon } from './HonorEmblems';
 
 export interface RewardState {
   type: 'single' | 'full-day';
@@ -88,7 +90,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
   completedPrayers,
   onClose,
 }) => {
-  if (!reward) return null;
+  if (!reward || typeof document === 'undefined') return null;
 
   const isFullDay = reward.type === 'full-day';
   const blessing = reward.prayerId
@@ -102,9 +104,9 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
 
   const honorTitle = getStreakHonorTitle(reward.streakDays);
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-5"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 backdrop-blur-sm p-5"
       role="dialog"
       aria-modal="true"
       aria-label={isFullDay ? 'مكافأة إتمام الصلوات الخمس' : blessing.title}
@@ -120,68 +122,27 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
           className="pointer-events-none absolute -top-20 inset-x-0 h-48 bg-[radial-gradient(circle_at_50%_40%,rgba(244,184,88,0.22),transparent_72%)]"
         />
 
-        {/* Emblem: Multi-layered Moroccan 8-Pointed Khatam (Full Day) or Golden Check Seal (Single Prayer) */}
+        {/* Sculpted Honor Crest Emblem */}
         <div className="relative z-10 flex items-center justify-center pt-1">
           {isFullDay ? (
-            <div className="relative w-24 h-24 flex items-center justify-center">
-              <svg
-                viewBox="0 0 120 120"
-                className="w-24 h-24 text-[#805600] dark:text-[#F4B858]"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="52"
-                  stroke="currentColor"
-                  strokeWidth="1"
-                  strokeDasharray="3 4"
-                  strokeOpacity="0.45"
-                />
-                <rect
-                  x="27"
-                  y="27"
-                  width="66"
-                  height="66"
-                  rx="6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  fill="currentColor"
-                  fillOpacity="0.12"
-                />
-                <rect
-                  x="27"
-                  y="27"
-                  width="66"
-                  height="66"
-                  rx="6"
-                  transform="rotate(45 60 60)"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  fill="currentColor"
-                  fillOpacity="0.12"
-                />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="22"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  fill="currentColor"
-                  fillOpacity="0.16"
-                />
-              </svg>
-              <Award
-                className="w-8 h-8 text-[#805600] dark:text-[#FFD9A3] absolute"
-                aria-hidden="true"
-              />
-            </div>
+            <HonorEmblemIcon
+              rank={
+                reward.streakDays >= 30
+                  ? 5
+                  : reward.streakDays >= 14
+                  ? 4
+                  : reward.streakDays >= 7
+                  ? 3
+                  : 2
+              }
+              sizeClass="w-24 h-24"
+            />
           ) : (
             <div className="relative w-20 h-20 flex items-center justify-center">
-              <div className="w-16 h-16 rounded-full bg-[#F4B858]/16 border border-[#F4B858]/55 flex items-center justify-center text-[#805600] dark:text-[#F4B858]">
-                <Check className="w-8 h-8 stroke-[2.5]" aria-hidden="true" />
-              </div>
+              <HonorEmblemIcon
+                rank={reward.streakDays >= 7 ? 3 : reward.streakDays >= 3 ? 2 : 1}
+                sizeClass="w-16 h-16"
+              />
             </div>
           )}
         </div>
@@ -290,6 +251,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
           <span>الحمد لله</span>
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

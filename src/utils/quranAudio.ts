@@ -1,4 +1,5 @@
 import { AyahAudioTarget, getAyahAudioUrl, getFallbackAyahAudioUrl } from './quranApi';
+import { getOfflineAudioAyah } from './quranAudioOfflineDb';
 
 export interface QuranQueueItem {
   target: AyahAudioTarget;
@@ -73,6 +74,7 @@ class QuranAudioController {
   private timers = new Set<number>();
   private fallbackAudio: HTMLAudioElement | null = null;
   private fallbackCleanup: (() => void) | null = null;
+  private fallbackBlobUrl: string | null = null;
   private playSeq = 0;
 
   private ensureContext(): AudioContext | null {
@@ -87,16 +89,38 @@ class QuranAudioController {
     return this.ctx;
   }
 
-  private getDecodedEntry(url: string, ctx: AudioContext): Promise<DecodedEntry> {
-    const cached = this.decodedCache.get(url);
+  private getDecodedEntry(
+    reciterId: string,
+    target: number | AyahAudioTarget,
+    ctx: AudioContext
+  ): Promise<DecodedEntry> {
+    const url = getAyahAudioUrl(reciterId, target);
+    const cacheKey = `${reciterId}:${url}`;
+    const cached = this.decodedCache.get(cacheKey);
     if (cached) return cached;
 
     const promise = (async () => {
-      const res = await fetch(url, { mode: 'cors' });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+      let arrayBuf: ArrayBuffer | null = null;
+
+      if (typeof target !== 'number' && target.surahNumber && target.numberInSurah) {
+        const offlineBuf = await getOfflineAudioAyah(
+          reciterId,
+          target.surahNumber,
+          target.numberInSurah
+        );
+        if (offlineBuf) {
+          arrayBuf = offlineBuf.slice(0);
+        }
       }
-      const arrayBuf = await res.arrayBuffer();
+
+      if (!arrayBuf) {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        arrayBuf = await res.arrayBuffer();
+      }
+
       const buffer = await ctx.decodeAudioData(arrayBuf);
       const { speechStart, speechEnd } = analyzeSpeechBounds(buffer);
       return { buffer, speechStart, speechEnd };
@@ -108,9 +132,9 @@ class QuranAudioController {
       if (oldestKey) this.decodedCache.delete(oldestKey);
     }
 
-    this.decodedCache.set(url, promise);
+    this.decodedCache.set(cacheKey, promise);
     promise.catch(() => {
-      this.decodedCache.delete(url);
+      this.decodedCache.delete(cacheKey);
     });
     return promise;
   }
@@ -118,8 +142,7 @@ class QuranAudioController {
   public preload(reciterId: string, target: number | AyahAudioTarget): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const url = getAyahAudioUrl(reciterId, target);
-    void this.getDecodedEntry(url, ctx).catch(() => {
+    void this.getDecodedEntry(reciterId, target, ctx).catch(() => {
       // Silent background prefetch
     });
   }
@@ -185,11 +208,10 @@ class QuranAudioController {
         }
 
         const item = items[idx];
-        const url = getAyahAudioUrl(reciterId, item.target);
 
         let entry: DecodedEntry;
         try {
-          entry = await this.getDecodedEntry(url, ctx);
+          entry = await this.getDecodedEntry(reciterId, item.target, ctx);
         } catch {
           if (seq !== this.playSeq) return;
           // Fallback to HTMLAudioElement chain if Web Audio fetch/decode fails
@@ -288,8 +310,26 @@ class QuranAudioController {
     this.clearFallbackListeners();
 
     const item = items[startIndex];
-    const primaryUrl = getAyahAudioUrl(reciterId, item.target);
+    let primaryUrl = getAyahAudioUrl(reciterId, item.target);
     const fallbackUrl = getFallbackAyahAudioUrl(reciterId, item.target);
+
+    if (typeof item.target !== 'number' && item.target.surahNumber && item.target.numberInSurah) {
+      try {
+        const offlineBuf = await getOfflineAudioAyah(
+          reciterId,
+          item.target.surahNumber,
+          item.target.numberInSurah
+        );
+        if (seq !== this.playSeq) return false;
+        if (offlineBuf) {
+          this.fallbackBlobUrl = URL.createObjectURL(new Blob([offlineBuf], { type: 'audio/mpeg' }));
+          primaryUrl = this.fallbackBlobUrl;
+        }
+      } catch {
+        // Fall back to network URLs cleanly
+      }
+    }
+
     let triedSecondary = false;
 
     const onEnded = () => {
@@ -356,6 +396,10 @@ class QuranAudioController {
     if (this.fallbackCleanup) {
       this.fallbackCleanup();
       this.fallbackCleanup = null;
+    }
+    if (this.fallbackBlobUrl) {
+      URL.revokeObjectURL(this.fallbackBlobUrl);
+      this.fallbackBlobUrl = null;
     }
   }
 

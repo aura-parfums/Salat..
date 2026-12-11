@@ -2,15 +2,10 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0D1522"
+    android:background="#0A0D14"
     android:clickable="true"
     android:focusable="true"
     android:layoutDirection="rtl">
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_splash_glow" />
 
     <LinearLayout
         android:layout_width="wrap_content"
@@ -20,45 +15,44 @@
         android:orientation="vertical"
         android:paddingHorizontal="24dp">
 
-        <FrameLayout
-            android:layout_width="116dp"
-            android:layout_height="116dp"
-            android:background="@drawable/bg_splash_logo_frame"
-            android:clipToOutline="true"
-            android:elevation="12dp"
-            android:padding="1dp">
-
-            <ImageView
-                android:id="@+id/splashLogoImage"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:contentDescription="شعار تطبيق صلاتك"
-                android:scaleType="centerCrop"
-                android:src="@drawable/app_logo" />
-        </FrameLayout>
+        <ImageView
+            android:id="@+id/splashLogoImage"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:contentDescription="شعار تطبيق صلاتك"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_splash_crescent" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="18dp"
             android:text="صلاتك"
             android:textColor="#F5F6FA"
-            android:textSize="26sp"
+            android:textSize="30sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
+            android:fontFamily="serif"
             android:gravity="center"
-            android:text="حافظ على صلاتك · فبها تطمئن القلوب"
-            android:textColor="#D7D9E0"
-            android:textSize="14sp" />
+            android:text="بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+            android:textColor="#A9ABB4"
+            android:textSize="13sp" />
 
-        <View
+        <FrameLayout
             android:layout_width="96dp"
             android:layout_height="2dp"
-            android:layout_marginTop="22dp"
-            android:background="@drawable/bg_splash_line" />
+            android:layout_marginTop="20dp"
+            android:background="#1FFFFFFF">
+
+            <View
+                android:id="@+id/splashLoadingFill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#F4B858" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>

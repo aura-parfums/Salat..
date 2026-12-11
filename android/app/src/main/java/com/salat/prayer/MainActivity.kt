@@ -21,8 +21,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -111,6 +115,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rootContainer = FrameLayout(this)
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#0D1522"))
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            isHapticFeedbackEnabled = true
         }
         rootContainer.addView(
             webView,
@@ -133,14 +141,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 )
             )
             nativeSplashOverlay = splash
+            val loadingFill = splash.findViewById<View>(R.id.splashLoadingFill)
+            loadingFill?.apply {
+                scaleX = 0.08f
+                post {
+                    pivotX = width.toFloat()
+                    animate()
+                        .scaleX(1f)
+                        .setDuration(1650L)
+                        .start()
+                }
+            }
             val splashHandler = Handler(Looper.getMainLooper())
             splashHandler.postDelayed({
                 splashMinElapsed = true
                 dismissNativeSplashIfReady()
-            }, 1350L)
+            }, 1700L)
             splashHandler.postDelayed({
                 dismissNativeSplashNow()
-            }, 2400L)
+            }, 2600L)
         }
 
         setContentView(rootContainer)
@@ -275,7 +294,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         nativeSplashOverlay = null
         splash.animate()
             .alpha(0f)
-            .setDuration(280L)
+            .scaleX(1.02f)
+            .scaleY(1.02f)
+            .setDuration(340L)
             .withEndAction {
                 (splash.parent as? ViewGroup)?.removeView(splash)
             }
@@ -284,6 +305,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        PrayerScheduler.scheduleNextPrayers(this)
         if (::webView.isInitialized) {
             injectNativeSyncBridge(webView)
         }
@@ -642,6 +664,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                   };
                   var city = localStorage.getItem('prayer_app_city_v1');
                   if (city) window.SalatNative.syncCity(city);
+                  var logsNow = localStorage.getItem('prayer_app_completed_v1');
+                  if (logsNow) window.SalatNative.syncCompleted(logsNow);
                   var savedSettings = localStorage.getItem('prayer_app_settings_v1');
                   if (savedSettings) window.SalatNative.syncSettings(savedSettings);
                 }
@@ -668,6 +692,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun promptOverlayPermissionIfNeeded() {
+        if (PrayerScheduler.getSettings(this).reminderMode != "strict_lock") {
+            promptBatteryAndAlarmPermissions()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             if (promptedOverlayThisSession) return
             promptedOverlayThisSession = true
@@ -698,6 +726,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (am != null && !am.canScheduleExactAlarms()) {
                 try {
                     startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                    return
+                } catch (_: Exception) {
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null && !nm.canUseFullScreenIntent()) {
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
                     return
                 } catch (_: Exception) {
                 }
@@ -744,6 +787,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             PrayerScheduler.saveSettingsJson(context, settingsJson)
             val parsed = PrayerScheduler.getSettings(context)
             prefetchAdhanVoiceInBackground(parsed.adhanVoiceId)
+            if (parsed.reminderMode == "repeat_reminder") {
+                try {
+                    context.stopService(Intent(context, PrayerOverlayService::class.java))
+                    context.sendBroadcast(
+                        Intent(PrayerOverlayService.ACTION_DISMISS_LOCK_ACTIVITY)
+                            .setPackage(context.packageName)
+                    )
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.cancel(PrayerOverlayService.NOTIFICATION_ID)
+                } catch (_: Exception) {
+                }
+            } else {
+                PrayerScheduler.cancelRepeatReminder(context)
+            }
         }
 
         @JavascriptInterface
@@ -891,6 +948,43 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         @JavascriptInterface
         fun consumeConfirmedPrayers(): String {
             return PrayerScheduler.consumePendingNativeConfirmations(context)
+        }
+
+        @JavascriptInterface
+        fun performHaptic(kind: String) {
+            runOnUiThread {
+                try {
+                    if (kind == "tap") {
+                        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        return@runOnUiThread
+                    }
+                    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                        vm?.defaultVibrator
+                    } else {
+                        @Suppress("DEPRECATION")
+                        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    }
+                    if (vibrator?.hasVibrator() == true) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            when (kind) {
+                                "celebrate" -> vibrator.vibrate(
+                                    VibrationEffect.createWaveform(longArrayOf(0, 22, 46, 32), -1)
+                                )
+                                else -> vibrator.vibrate(
+                                    VibrationEffect.createOneShot(20L, VibrationEffect.DEFAULT_AMPLITUDE)
+                                )
+                            }
+                        } else {
+                            @Suppress("DEPRECATION")
+                            vibrator.vibrate(if (kind == "celebrate") 45L else 20L)
+                        }
+                    } else {
+                        webView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 }

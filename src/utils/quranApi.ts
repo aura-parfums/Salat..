@@ -6,6 +6,10 @@ import {
   saveOfflineMushafPage,
   saveOfflineSurahList,
 } from './quranOfflineDb';
+import {
+  getOfflineAyahKeysForReciter,
+  saveOfflineAudioAyah,
+} from './quranAudioOfflineDb';
 
 export interface QuranSurahMeta {
   number: number;
@@ -283,6 +287,123 @@ export async function downloadFullQuranOffline(
 
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
   return countOfflineMushafPages();
+}
+
+export interface AudioDownloadProgress {
+  completed: number;
+  total: number;
+  failed: number;
+}
+
+export async function downloadQuranAudioForReciter(
+  reciterId: string,
+  surahs: QuranSurahMeta[],
+  options?: {
+    surahNumbers?: number[];
+    onProgress?: (progress: AudioDownloadProgress) => void;
+    signal?: AbortSignal;
+  }
+): Promise<AudioDownloadProgress> {
+  const cachedKeys = await getOfflineAyahKeysForReciter(reciterId);
+  const selectedSet = options?.surahNumbers ? new Set(options.surahNumbers) : null;
+
+  interface AudioTask {
+    surahNumber: number;
+    numberInSurah: number;
+    globalAyahNumber: number;
+  }
+
+  const missingTasks: AudioTask[] = [];
+  let totalTargetAyahs = 0;
+  let alreadyCachedCount = 0;
+  let runningGlobal = 0;
+
+  const sortedSurahs = [...surahs].sort((a, b) => a.number - b.number);
+  for (const surah of sortedSurahs) {
+    const inSelection = !selectedSet || selectedSet.has(surah.number);
+    for (let ayah = 1; ayah <= surah.numberOfAyahs; ayah++) {
+      runningGlobal++;
+      if (!inSelection) continue;
+      totalTargetAyahs++;
+      const key = `${reciterId}:${surah.number}:${ayah}`;
+      if (cachedKeys.has(key)) {
+        alreadyCachedCount++;
+      } else {
+        missingTasks.push({
+          surahNumber: surah.number,
+          numberInSurah: ayah,
+          globalAyahNumber: runningGlobal,
+        });
+      }
+    }
+  }
+
+  let completed = alreadyCachedCount;
+  let failed = 0;
+  options?.onProgress?.({ completed, total: totalTargetAyahs, failed });
+
+  if (missingTasks.length === 0) {
+    return { completed, total: totalTargetAyahs, failed };
+  }
+
+  const CONCURRENCY = 4;
+  let cursor = 0;
+
+  async function fetchAudioBuffer(url: string, useCors: boolean): Promise<ArrayBuffer | null> {
+    try {
+      const res = await fetch(url, {
+        mode: useCors ? 'cors' : 'same-origin',
+        signal: options?.signal,
+      });
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      return buf.byteLength > 256 ? buf : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function downloadOne(task: AudioTask): Promise<void> {
+    const target: AyahAudioTarget = {
+      globalAyahNumber: task.globalAyahNumber,
+      surahNumber: task.surahNumber,
+      numberInSurah: task.numberInSurah,
+    };
+    const primaryUrl = getAyahAudioUrl(reciterId, target);
+    const proxyUrl = `/api/v1/recitation-audio/${encodeURIComponent(reciterId)}/${task.surahNumber}/${task.numberInSurah}`;
+
+    try {
+      let buffer = await fetchAudioBuffer(primaryUrl, true);
+      if (!buffer && !options?.signal?.aborted) {
+        buffer = await fetchAudioBuffer(proxyUrl, false);
+      }
+      if (!buffer) {
+        if (!options?.signal?.aborted) {
+          failed++;
+        }
+        return;
+      }
+      await saveOfflineAudioAyah(reciterId, task.surahNumber, task.numberInSurah, buffer);
+      completed++;
+    } catch {
+      if (!options?.signal?.aborted) {
+        failed++;
+      }
+    } finally {
+      options?.onProgress?.({ completed, total: totalTargetAyahs, failed });
+    }
+  }
+
+  async function worker(): Promise<void> {
+    while (cursor < missingTasks.length) {
+      if (options?.signal?.aborted) return;
+      const task = missingTasks[cursor++];
+      await downloadOne(task);
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  return { completed, total: totalTargetAyahs, failed };
 }
 
 /**

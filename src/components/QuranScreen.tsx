@@ -7,12 +7,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Headphones,
   Loader2,
   Minus,
   Pause,
   Play,
   Plus,
   RotateCcw,
+  ScrollText,
   Search,
   SlidersHorizontal,
   Volume2,
@@ -44,11 +46,28 @@ import {
   QuranRewardState,
 } from '../data/quranRewards';
 import { QuranRewardModal } from './QuranRewardModal';
+import { QuranAudioDownloadModal } from './QuranAudioDownloadModal';
+import { triggerHaptic } from '../utils/haptics';
+import { uiSounds } from '../utils/uiSounds';
+import { emitHonorHud } from './HonorEmblems';
 
 const STORAGE_PROGRESS_KEY = 'prayer_app_quran_progress_v2';
 const STORAGE_RECITER_KEY = 'prayer_app_quran_reciter_v1';
 const STORAGE_FONT_SIZE_KEY = 'prayer_app_quran_font_size_v1';
 const STORAGE_ACHIEVEMENTS_KEY = 'prayer_app_quran_achievements_v1';
+const STORAGE_PAPER_KEY = 'prayer_app_quran_paper_v1';
+
+type MushafPaperMode = 'classic' | 'parchment';
+
+function loadPaperMode(): MushafPaperMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_PAPER_KEY);
+    if (raw === 'parchment' || raw === 'classic') return raw;
+  } catch {
+    // Ignore storage error
+  }
+  return 'classic';
+}
 
 interface QuranAchievements {
   completedSurahs: number[];
@@ -161,7 +180,7 @@ function getFontSizeClass(size: number): string {
 type IndexTab = 'surahs' | 'juzs';
 type RevelationFilter = 'all' | 'Meccan' | 'Medinan';
 
-export const QuranScreen: React.FC = () => {
+export const QuranScreen: React.FC = React.memo(() => {
   const [surahs, setSurahs] = useState<QuranSurahMeta[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -183,6 +202,7 @@ export const QuranScreen: React.FC = () => {
   // Offline Mushaf Sync
   const [offlinePagesCount, setOfflinePagesCount] = useState<number>(0);
   const [isDownloadingOffline, setIsDownloadingOffline] = useState(false);
+  const [audioDownloadModalOpen, setAudioDownloadModalOpen] = useState(false);
   const downloadAbortRef = useRef<AbortController | null>(null);
 
   const [progress, setProgress] = useState<ReadingProgress>(loadProgress);
@@ -190,6 +210,8 @@ export const QuranScreen: React.FC = () => {
   const [quranReward, setQuranReward] = useState<QuranRewardState | null>(null);
   const [reciterId, setReciterId] = useState<string>(loadReciter);
   const [fontSize, setFontSize] = useState<number>(loadFontSize);
+  const [mushafPaper, setMushafPaper] = useState<MushafPaperMode>(loadPaperMode);
+  const [pageTurnDir, setPageTurnDir] = useState<'next' | 'prev' | 'fade'>('fade');
 
   const [selectedAyah, setSelectedAyah] = useState<QuranAyah | null>(null);
   const [playingGlobalAyah, setPlayingGlobalAyah] = useState<number | null>(null);
@@ -203,6 +225,7 @@ export const QuranScreen: React.FC = () => {
   const achievementsRef = useRef(achievements);
   achievementsRef.current = achievements;
   const playRequestSeqRef = useRef(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const refreshOfflineCount = useCallback(() => {
     void getOfflineQuranPageCount().then((cnt) => setOfflinePagesCount(cnt));
@@ -278,6 +301,14 @@ export const QuranScreen: React.FC = () => {
     };
     setAchievements(updated);
     saveAchievements(updated);
+    triggerHaptic('celebrate');
+    uiSounds.playSuccessChime();
+    emitHonorHud({
+      tone: 'honor',
+      rank: 3,
+      titleAr: `نور التلاوة · سورة ${surahName}`,
+      subtitleAr: `${updated.completedSurahs.length} من 114 سورة مكتملة`,
+    });
 
     if (completedAll114) {
       setQuranReward(
@@ -320,6 +351,7 @@ export const QuranScreen: React.FC = () => {
     };
     setAchievements(updated);
     saveAchievements(updated);
+    triggerHaptic('celebrate');
 
     setQuranReward(
       getSpecialPassageRewardState({
@@ -343,6 +375,8 @@ export const QuranScreen: React.FC = () => {
     };
     setAchievements(updated);
     saveAchievements(updated);
+    triggerHaptic('celebrate');
+    uiSounds.playSuccessChime();
 
     setQuranReward(
       getKhatmahRewardState({
@@ -373,6 +407,7 @@ export const QuranScreen: React.FC = () => {
     };
     setProgress(resetProg);
     saveProgress(resetProg);
+    setPageTurnDir('fade');
     setActivePage(1);
   }, []);
 
@@ -405,6 +440,7 @@ export const QuranScreen: React.FC = () => {
       if (startIndex < 0 || startIndex >= ayahsOnPage.length) {
         if (currentPageNum < 604) {
           autoContinueNextPageRef.current = true;
+          setPageTurnDir('next');
           setActivePage(currentPageNum + 1);
         } else {
           stopAudio();
@@ -500,6 +536,7 @@ export const QuranScreen: React.FC = () => {
             if (requestSeq !== playRequestSeqRef.current) return;
             if (currentPageNum < 604) {
               autoContinueNextPageRef.current = true;
+              setPageTurnDir('next');
               setActivePage(currentPageNum + 1);
             } else {
               stopAudio();
@@ -592,6 +629,7 @@ export const QuranScreen: React.FC = () => {
 
   const handleOpenSurah = (surah: QuranSurahMeta) => {
     stopAudio();
+    setPageTurnDir('fade');
     setActivePage(getSurahStartPage(surah.number));
   };
 
@@ -607,12 +645,32 @@ export const QuranScreen: React.FC = () => {
     };
     setProgress(nextProg);
     saveProgress(nextProg);
+    triggerHaptic('success');
+    uiSounds.playPrayerCheckSound();
   };
 
   const handleChangePage = (targetPage: number) => {
     const clamped = Math.min(604, Math.max(1, targetPage));
+    if (activePage !== null && clamped === activePage) return;
     stopAudio();
+    if (activePage !== null) {
+      setPageTurnDir(clamped > activePage ? 'next' : 'prev');
+    } else {
+      setPageTurnDir('fade');
+    }
+    triggerHaptic('tap');
+    uiSounds.playSoftTap();
     setActivePage(clamped);
+  };
+
+  const handleSetPaperMode = (nextMode: MushafPaperMode) => {
+    setMushafPaper(nextMode);
+    triggerHaptic('tap');
+    try {
+      localStorage.setItem(STORAGE_PAPER_KEY, nextMode);
+    } catch {
+      // Ignore storage error
+    }
   };
 
   const handleReciterChange = (nextId: string) => {
@@ -638,6 +696,7 @@ export const QuranScreen: React.FC = () => {
     const nextIdx = Math.min(FONT_SIZE_STEPS.length - 1, Math.max(0, safeIdx + delta));
     const next = FONT_SIZE_STEPS[nextIdx];
     setFontSize(next);
+    triggerHaptic('tap');
     try {
       localStorage.setItem(STORAGE_FONT_SIZE_KEY, String(next));
     } catch {
@@ -652,6 +711,12 @@ export const QuranScreen: React.FC = () => {
       setJumpPageInput('');
       setPageJumpOpen(false);
       stopAudio();
+      if (activePage !== null && num !== activePage) {
+        setPageTurnDir(num > activePage ? 'next' : 'prev');
+      } else {
+        setPageTurnDir('fade');
+      }
+      triggerHaptic('tap');
       setActivePage(num);
     }
   };
@@ -701,11 +766,44 @@ export const QuranScreen: React.FC = () => {
     );
     const fontSizeClasses = getFontSizeClass(fontSize);
     const activeRecitingAyah = ayahs.find((a) => a.number === playingGlobalAyah) ?? null;
+    const isParchment = mushafPaper === 'parchment';
+    const pageMotionClass =
+      pageTurnDir === 'next'
+        ? 'animate-page-next'
+        : pageTurnDir === 'prev'
+        ? 'animate-page-prev'
+        : 'animate-tab-enter';
+
+    const handleArticleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+      if (e.touches.length !== 1) return;
+      touchStartRef.current = {
+        x: e.touches[0].clientX,
+        y: e.touches[0].clientY,
+      };
+    };
+
+    const handleArticleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || e.changedTouches.length !== 1) return;
+      if (window.getSelection()?.toString()) return;
+
+      const dx = e.changedTouches[0].clientX - start.x;
+      const dy = e.changedTouches[0].clientY - start.y;
+      if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+
+      // Arabic RTL Mushaf: swiping rightward turns forward to next page; leftward returns to previous page
+      if (dx > 65 && activePage < 604) {
+        handleChangePage(activePage + 1);
+      } else if (dx < -65 && activePage > 1) {
+        handleChangePage(activePage - 1);
+      }
+    };
 
     return (
       <>
         <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-3 pb-28 flex flex-col gap-3">
-          {/* Calm, Uncluttered Top Bar (3 zones: Back — Title — Play + Settings) */}
+          {/* Calm, Uncluttered Top Bar (3 zones: Back — Title — Play + Parchment + Settings) */}
           <div className="sticky top-2 z-30 rounded-2xl bg-[#F9F9FF]/92 dark:bg-[#191C23]/92 backdrop-blur-md border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2 flex flex-col gap-2 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <button
@@ -713,6 +811,7 @@ export const QuranScreen: React.FC = () => {
                 onClick={() => {
                   stopAudio();
                   setReaderSettingsOpen(false);
+                  setPageTurnDir('fade');
                   setActivePage(null);
                 }}
                 className="inline-flex items-center gap-1 rounded-xl px-2.5 py-2 min-h-[42px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors shrink-0"
@@ -722,7 +821,7 @@ export const QuranScreen: React.FC = () => {
               </button>
 
               <div className="flex flex-col items-center text-center min-w-0">
-                <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-[180px] sm:max-w-xs">
+                <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate max-w-[165px] sm:max-w-xs">
                   {pageSurahs.length > 0
                     ? pageSurahs.map((s) => s.name).join(' · ')
                     : `صفحة ${activePage}`}
@@ -768,7 +867,25 @@ export const QuranScreen: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setReaderSettingsOpen((prev) => !prev)}
+                  onClick={() => handleSetPaperMode(isParchment ? 'classic' : 'parchment')}
+                  aria-pressed={isParchment}
+                  aria-label={isParchment ? 'الرجوع إلى الورق القياسي' : 'تفعيل وضع الرقّ للقراءة'}
+                  title="وضع الرقّ"
+                  className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors ${
+                    isParchment
+                      ? 'bg-[#F4B858]/22 border-[#C9B389] dark:border-[#F4B858]/55 text-[#805600] dark:text-[#FFD9A3]'
+                      : 'bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]'
+                  }`}
+                >
+                  <ScrollText className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    setReaderSettingsOpen((prev) => !prev);
+                  }}
                   aria-label="إعدادات القراءة والصوت"
                   aria-expanded={readerSettingsOpen}
                   className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border transition-colors ${
@@ -794,7 +911,7 @@ export const QuranScreen: React.FC = () => {
               </svg>
             </div>
 
-            {/* Collapsible Reciter & Font Drawer (keeps main reader serene) */}
+            {/* Collapsible Reciter, Paper Mode & Font Drawer (keeps main reader serene) */}
             {readerSettingsOpen && (
               <div className="pt-2 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-1 min-w-[180px]">
@@ -816,27 +933,58 @@ export const QuranScreen: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">حجم الخط</span>
-                  <div className="flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                <div className="flex items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="نمط ورق المصحف"
+                    className="inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]"
+                  >
                     <button
                       type="button"
-                      onClick={() => handleChangeFontSize(-1)}
-                      disabled={fontSize <= FONT_SIZE_STEPS[0]}
-                      aria-label="تصغير الخط"
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]"
+                      onClick={() => handleSetPaperMode('classic')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        !isParchment
+                          ? 'bg-[#F4B858] text-[#281800]'
+                          : 'text-[#504537] dark:text-[#A9ABB4]'
+                      }`}
                     >
-                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                      قياسي
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleChangeFontSize(1)}
-                      disabled={fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]}
-                      aria-label="تكبير الخط"
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]"
+                      onClick={() => handleSetPaperMode('parchment')}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        isParchment
+                          ? 'bg-[#F4B858] text-[#281800]'
+                          : 'text-[#504537] dark:text-[#A9ABB4]'
+                      }`}
                     >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      الرقّ
                     </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">حجم الخط</span>
+                    <div className="flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-0.5 border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                      <button
+                        type="button"
+                        onClick={() => handleChangeFontSize(-1)}
+                        disabled={fontSize <= FONT_SIZE_STEPS[0]}
+                        aria-label="تصغير الخط"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]"
+                      >
+                        <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeFontSize(1)}
+                        disabled={fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]}
+                        aria-label="تكبير الخط"
+                        className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35 hover:bg-[#E6E8F2] dark:hover:bg-[#272A31]"
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -920,11 +1068,26 @@ export const QuranScreen: React.FC = () => {
             </div>
           )}
 
-          {/* Serene Mushaf Page Surface */}
+          {/* Serene Mushaf Page Surface (with Parchment mode, Page-Turn animation & Touch Swipe) */}
           {!loadingPage && !pageError && pageData && (
-            <article className="rounded-3xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#D4C4B1]/85 dark:border-[#2A2E37] px-5 py-6 sm:px-10 sm:py-9 flex flex-col gap-6 shadow-[0_12px_36px_-18px_rgba(128,86,0,0.14)] dark:shadow-[0_16px_42px_-18px_rgba(0,0,0,0.72)]">
+            <article
+              key={`mushaf-page-${activePage}`}
+              onTouchStart={handleArticleTouchStart}
+              onTouchEnd={handleArticleTouchEnd}
+              className={`rounded-3xl border px-5 py-6 sm:px-10 sm:py-9 flex flex-col gap-6 transition-colors duration-200 ${pageMotionClass} ${
+                isParchment
+                  ? 'bg-[#F4EAD2] dark:bg-[#191612] border-[#C9B389] dark:border-[#3B3226] shadow-[0_14px_38px_-16px_rgba(128,86,0,0.22)] dark:shadow-[0_18px_44px_-18px_rgba(0,0,0,0.78)]'
+                  : 'bg-[#FAF7F0] dark:bg-[#141821] border-[#D4C4B1]/85 dark:border-[#2A2E37] shadow-[0_12px_36px_-18px_rgba(128,86,0,0.14)] dark:shadow-[0_16px_42px_-18px_rgba(0,0,0,0.72)]'
+              }`}
+            >
               {/* Quiet Inner Metadata */}
-              <div className="flex items-center justify-between text-xs font-medium text-[#805600] dark:text-[#F4B858] pb-3 border-b border-[#D4C4B1]/50 dark:border-[#2A2E37] tabular-nums">
+              <div
+                className={`flex items-center justify-between text-xs font-medium text-[#805600] dark:text-[#F4B858] pb-3 border-b tabular-nums ${
+                  isParchment
+                    ? 'border-[#C9B389]/60 dark:border-[#3B3226]'
+                    : 'border-[#D4C4B1]/50 dark:border-[#2A2E37]'
+                }`}
+              >
                 <span>الجزء {juzNumber}</span>
                 <span>الحزب {hizbNumber}</span>
                 <span>صفحة {activePage}</span>
@@ -933,7 +1096,11 @@ export const QuranScreen: React.FC = () => {
               {/* Continuous Uthmani Script */}
               <div
                 dir="rtl"
-                className={`font-[var(--font-quran)] text-justify text-[#191C23] dark:text-[#F5F6FA] ${fontSizeClasses}`}
+                className={`font-[var(--font-quran)] text-justify ${
+                  isParchment
+                    ? 'text-[#2A1F14] dark:text-[#EDE2CE]'
+                    : 'text-[#191C23] dark:text-[#F5F6FA]'
+                } ${fontSizeClasses}`}
               >
                 {ayahs.map((ayah) => {
                   const surahNum = ayah.surah?.number ?? 1;
@@ -948,12 +1115,48 @@ export const QuranScreen: React.FC = () => {
                   return (
                     <React.Fragment key={ayah.number}>
                       {startsSurahHere && ayah.surah && (
-                        <div className="my-6 first:mt-0 rounded-2xl bg-[#F2ECE0] dark:bg-[#1B202B] border border-[#D4C4B1]/75 dark:border-[#2E3440] px-4 py-4 text-center flex flex-col items-center gap-1.5 select-none">
+                        <div
+                          className={`my-6 first:mt-0 rounded-2xl border px-4 py-4 text-center flex flex-col items-center gap-1.5 select-none ${
+                            isParchment
+                              ? 'bg-[#EAE0C4] dark:bg-[#221D16] border-[#C9B389]/80 dark:border-[#3D3326]'
+                              : 'bg-[#F2ECE0] dark:bg-[#1B202B] border-[#D4C4B1]/75 dark:border-[#2E3440]'
+                          }`}
+                        >
+                          {/* Traditional 8-pointed Khatam geometric arabesque ornament */}
+                          <svg
+                            viewBox="0 0 220 22"
+                            className="w-48 h-5 text-[#805600] dark:text-[#F4B858] opacity-75"
+                            aria-hidden="true"
+                          >
+                            <line x1="12" y1="11" x2="88" y2="11" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" />
+                            <line x1="132" y1="11" x2="208" y2="11" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" />
+                            <circle cx="88" cy="11" r="1.5" fill="currentColor" fillOpacity="0.65" />
+                            <circle cx="132" cy="11" r="1.5" fill="currentColor" fillOpacity="0.65" />
+                            <rect x="104" y="5" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.15" />
+                            <rect
+                              x="104"
+                              y="5"
+                              width="12"
+                              height="12"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.15"
+                              transform="rotate(45 110 11)"
+                            />
+                            <circle cx="110" cy="11" r="2.2" fill="currentColor" />
+                          </svg>
+
                           <span className="text-xs font-body font-medium text-[#805600] dark:text-[#F4B858] tabular-nums">
                             {ayah.surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} ·{' '}
                             {formatQuranPluralAyahs(ayah.surah.numberOfAyahs)}
                           </span>
-                          <h2 className="text-2xl sm:text-[28px] leading-snug font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                          <h2
+                            className={`text-2xl sm:text-[28px] leading-snug font-bold ${
+                              isParchment
+                                ? 'text-[#2A1F14] dark:text-[#EDE2CE]'
+                                : 'text-[#191C23] dark:text-[#F5F6FA]'
+                            }`}
+                          >
                             {ayah.surah.name}
                           </h2>
                           {showBasmalah && (
@@ -1177,40 +1380,51 @@ export const QuranScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Offline Mushaf Download Control */}
-          <button
-            type="button"
-            onClick={handleToggleOfflineDownload}
-            disabled={isFullQuranCached && !isDownloadingOffline}
-            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 min-h-[42px] text-xs font-semibold border transition-colors self-start sm:self-auto whitespace-nowrap ${
-              isFullQuranCached
-                ? 'bg-[#805600]/10 dark:bg-[#F4B858]/14 border-[#F4B858]/35 text-[#805600] dark:text-[#FFD9A3]'
-                : isDownloadingOffline
-                ? 'bg-[#F4B858] border-transparent text-[#281800]'
-                : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/80 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60'
-            }`}
-          >
-            {isFullQuranCached ? (
-              <>
-                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>المصحف محفوظ بدون إنترنت</span>
-              </>
-            ) : isDownloadingOffline ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                <span className="tabular-nums">جارٍ الحفظ {offlinePagesCount} / 604 (إيقاف)</span>
-              </>
-            ) : (
-              <>
-                <Download className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {offlinePagesCount > 0
-                    ? `استكمال الحفظ بدون إنترنت (${offlinePagesCount}/604)`
-                    : 'حفظ المصحف للقراءة بدون إنترنت'}
-                </span>
-              </>
-            )}
-          </button>
+          {/* Offline Mushaf & Audio Download Controls */}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setAudioDownloadModalOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 min-h-[42px] text-xs font-semibold border bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/80 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60 transition-colors whitespace-nowrap"
+            >
+              <Headphones className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+              <span>تحميل التلاوة (صوت)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleOfflineDownload}
+              disabled={isFullQuranCached && !isDownloadingOffline}
+              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 min-h-[42px] text-xs font-semibold border transition-colors whitespace-nowrap ${
+                isFullQuranCached
+                  ? 'bg-[#805600]/10 dark:bg-[#F4B858]/14 border-[#F4B858]/35 text-[#805600] dark:text-[#FFD9A3]'
+                  : isDownloadingOffline
+                  ? 'bg-[#F4B858] border-transparent text-[#281800]'
+                  : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/80 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60'
+              }`}
+            >
+              {isFullQuranCached ? (
+                <>
+                  <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>المصحف محفوظ بدون إنترنت</span>
+                </>
+              ) : isDownloadingOffline ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">جارٍ الحفظ {offlinePagesCount} / 604 (إيقاف)</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {offlinePagesCount > 0
+                      ? `استكمال الحفظ بدون إنترنت (${offlinePagesCount}/604)`
+                      : 'حفظ المصحف للقراءة بدون إنترنت'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </header>
 
         {/* 2. Single Hero Focal Card ("أين وصلت في المصحف") */}
@@ -1268,13 +1482,13 @@ export const QuranScreen: React.FC = () => {
           <h2 className="font-title text-sm font-semibold text-[#504537] dark:text-[#A9ABB4]">
             وصول سريع
           </h2>
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {BLESSED_PASSAGES.map((passage) => (
               <button
                 key={passage.id}
                 type="button"
                 onClick={() => setActivePage(passage.pageNumber)}
-                className="shrink-0 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/65 dark:border-[#2A2E37] hover:border-[#F4B858]/60 px-3.5 py-2.5 min-h-[44px] flex items-center gap-2 text-start transition-colors"
+                className="shrink-0 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/65 dark:border-[#2A2E37] hover:border-[#F4B858]/60 px-3.5 py-2.5 min-h-[44px] flex items-center gap-2 text-start transition-[transform,border-color,background-color] duration-150 active:scale-[0.96]"
               >
                 <span className="font-title text-xs sm:text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap">
                   {passage.titleAr}
@@ -1388,7 +1602,7 @@ export const QuranScreen: React.FC = () => {
                     key={juzNum}
                     type="button"
                     onClick={() => setActivePage(startPage)}
-                    className={`rounded-2xl border px-4 py-3.5 min-h-[64px] flex flex-col items-start gap-1 text-start transition-colors ${
+                    className={`rounded-2xl border px-4 py-3.5 min-h-[64px] flex flex-col items-start gap-1 text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.97] ${
                       isCurrentJuz
                         ? 'bg-[#F4B858]/16 border-[#F4B858] text-[#191C23] dark:text-[#F5F6FA]'
                         : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]'
@@ -1436,7 +1650,7 @@ export const QuranScreen: React.FC = () => {
                     key={surah.number}
                     type="button"
                     onClick={() => handleOpenSurah(surah)}
-                    className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 min-h-[68px] text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${
+                    className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 min-h-[68px] text-start transition-[transform,background-color,border-color] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${
                       isCurrentSurah
                         ? 'bg-[#F4B858]/12 border-[#F4B858]/60 hover:bg-[#F4B858]/18'
                         : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]'
@@ -1490,6 +1704,14 @@ export const QuranScreen: React.FC = () => {
         onStartNewKhatmah={handleStartNewKhatmah}
         onClose={() => setQuranReward(null)}
       />
+
+      <QuranAudioDownloadModal
+        open={audioDownloadModalOpen}
+        onClose={() => setAudioDownloadModalOpen(false)}
+        surahs={surahs}
+        activeReciterId={reciterId}
+        onSelectReciter={handleReciterChange}
+      />
     </>
   );
-};
+});

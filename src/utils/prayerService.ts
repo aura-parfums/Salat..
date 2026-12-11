@@ -20,16 +20,22 @@ export interface PrayerEntry {
   isObligatory: boolean;
 }
 
+export type CelestialPeriod = 'dawn' | 'noon' | 'afternoon' | 'sunset' | 'night';
+
 export interface DailyPrayerSchedule {
   prayers: PrayerEntry[];
   nextPrayer: PrayerEntry;
   remainingSeconds: number;
   countdownFormatted: string;
+  cycleProgress: number;
+  celestialPeriod: CelestialPeriod;
   qiblaDegrees: number;
   qiblaExactDegrees: number;
   hijriDateAr: string;
   gregorianDateAr: string;
   localDateKey: string;
+  todayHijriDay?: number;
+  tomorrowHijriDay?: number;
   source: 'habous-api' | 'astronomical';
   lastThirdNightTime: Date;
   lastThirdNightFormatted: string;
@@ -210,6 +216,8 @@ export function calculateDailySchedule(
   let prayers: PrayerEntry[];
   let tomorrowFajrDate: Date;
   let hijriDateAr = '';
+  let todayHijriDay: number | undefined;
+  let tomorrowHijriDay: number | undefined;
   let source: 'habous-api' | 'astronomical' = 'astronomical';
 
   if (todayApi) {
@@ -239,6 +247,8 @@ export function calculateDailySchedule(
       : tomorrowTimes.fajr;
 
     hijriDateAr = `${todayApi.date.hijri.day} ${todayApi.date.hijri.month} ${todayApi.date.hijri.year}`;
+    todayHijriDay = Number(todayApi.date.hijri.day) || undefined;
+    tomorrowHijriDay = tomorrowApi ? Number(tomorrowApi.date.hijri.day) || undefined : undefined;
   } else {
     prayers = [
       buildEntry('fajr', 'الفجر', todayTimes.fajr, true),
@@ -268,11 +278,27 @@ export function calculateDailySchedule(
   }
 
   const nowMs = now.getTime();
-  let nextPrayer = prayers.find((entry) => entry.time.getTime() > nowMs);
+  const nextIndex = prayers.findIndex((entry) => entry.time.getTime() > nowMs);
+  let nextPrayer = nextIndex >= 0 ? prayers[nextIndex] : undefined;
 
   if (!nextPrayer) {
     nextPrayer = buildEntry('fajr', 'الفجر', tomorrowFajrDate, true);
   }
+
+  let prevAnchorMs: number;
+  if (nextIndex > 0) {
+    prevAnchorMs = prayers[nextIndex - 1].time.getTime();
+  } else if (nextIndex === 0) {
+    const yesterdayDate = new Date(localParts.year, localParts.month - 1, localParts.day - 1);
+    const yesterdayTimes = new PrayerTimes(coordinates, yesterdayDate, params);
+    prevAnchorMs = yesterdayTimes.isha.getTime();
+  } else {
+    prevAnchorMs = prayers[prayers.length - 1]?.time.getTime() ?? nowMs - 3600_000;
+  }
+
+  const totalCycleMs = Math.max(60_000, nextPrayer.time.getTime() - prevAnchorMs);
+  const elapsedCycleMs = Math.max(0, nowMs - prevAnchorMs);
+  const cycleProgress = Math.min(1, Math.max(0.03, elapsedCycleMs / totalCycleMs));
 
   const remainingSeconds = Math.max(0, Math.floor((nextPrayer.time.getTime() - nowMs) / 1000));
 
@@ -291,6 +317,24 @@ export function calculateDailySchedule(
   const lastThirdNightTime = new Date(maghribMs + Math.round((nightDurationMs * 2) / 3));
   const lastThirdNightFormatted = formatTime12hArabic(lastThirdNightTime, city.timeZone);
 
+  const fajrMs = prayers.find((p) => p.id === 'fajr')?.time.getTime() ?? 0;
+  const sunriseMs = prayers.find((p) => p.id === 'sunrise')?.time.getTime() ?? 0;
+  const asrMs = prayers.find((p) => p.id === 'asr')?.time.getTime() ?? 0;
+  const ishaMs = prayers.find((p) => p.id === 'isha')?.time.getTime() ?? 0;
+
+  let celestialPeriod: CelestialPeriod = 'night';
+  if (nowMs < fajrMs || nowMs >= ishaMs) {
+    celestialPeriod = 'night';
+  } else if (nowMs < sunriseMs + 40 * 60 * 1000) {
+    celestialPeriod = 'dawn';
+  } else if (nowMs < asrMs) {
+    celestialPeriod = 'noon';
+  } else if (nowMs < maghribMs - 25 * 60 * 1000) {
+    celestialPeriod = 'afternoon';
+  } else {
+    celestialPeriod = 'sunset';
+  }
+
   const rawQibla = Qibla(coordinates);
 
   return {
@@ -298,11 +342,15 @@ export function calculateDailySchedule(
     nextPrayer,
     remainingSeconds,
     countdownFormatted: formatCountdown(remainingSeconds),
+    cycleProgress,
+    celestialPeriod,
     qiblaDegrees: Math.round(rawQibla),
     qiblaExactDegrees: Math.round(rawQibla * 10) / 10,
     hijriDateAr,
     gregorianDateAr,
     localDateKey,
+    todayHijriDay,
+    tomorrowHijriDay,
     source,
     lastThirdNightTime,
     lastThirdNightFormatted,

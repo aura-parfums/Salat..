@@ -1,7 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#0E131E"/>
-  <rect x="18" y="18" width="28" height="28" rx="3" stroke="#F4B858" stroke-width="2.4"/>
-  <rect x="18" y="18" width="28" height="28" rx="3" transform="rotate(45 32 32)" stroke="#F4B858" stroke-width="2.4"/>
-  <path d="M35.5 23.5a9.5 9.5 0 1 0 5.5 14.2 7.6 7.6 0 0 1-5.5-14.2Z" fill="#FFD9A3"/>
-  <path d="M32 27v11M30 31h4" stroke="#F4B858" stroke-width="1.8" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131D2E" />
+      <stop offset="100%" stop-color="#080D16" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="28" y1="24" x2="96" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE3B3" />
+      <stop offset="50%" stop-color="#F4B858" />
+      <stop offset="100%" stop-color="#B87F1E" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#F4B858" stroke-opacity="0.35" stroke-width="2" />
+  <path
+    d="M72 24a36 36 0 1 0 32 54 28 28 0 0 1-32-54Z"
+    fill="url(#goldGrad)"
+  />
+  <rect x="61" y="46" width="24" height="24" rx="2" stroke="url(#goldGrad)" stroke-width="3.2" />
+  <rect
+    x="61"
+    y="46"
+    width="24"
+    height="24"
+    rx="2"
+    transform="rotate(45 73 58)"
+    stroke="url(#goldGrad)"
+    stroke-width="3.2"
+  />
 </svg>

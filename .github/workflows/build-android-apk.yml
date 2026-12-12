@@ -92,13 +92,13 @@ jobs:
         run: |
           VERSION_CODE="${GITHUB_RUN_NUMBER:-1}"
           VERSION_NAME="1.0.${VERSION_CODE}"
-          gradle assembleRelease --no-daemon \\
-            -PSALAT_VERSION_CODE="${VERSION_CODE}" \\
-            -PSALAT_VERSION_NAME="${VERSION_NAME}" \\
-            -PSALAT_GITHUB_REPO="${{ steps.target_repo.outputs.repo }}" \\
-            -PSALAT_STORE_FILE="$SALAT_STORE_FILE" \\
-            -PSALAT_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \\
-            -PSALAT_KEY_ALIAS="$ANDROID_KEY_ALIAS" \\
+          gradle assembleRelease --no-daemon \
+            -PSALAT_VERSION_CODE="${VERSION_CODE}" \
+            -PSALAT_VERSION_NAME="${VERSION_NAME}" \
+            -PSALAT_GITHUB_REPO="${{ steps.target_repo.outputs.repo }}" \
+            -PSALAT_STORE_FILE="$SALAT_STORE_FILE" \
+            -PSALAT_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
+            -PSALAT_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
             -PSALAT_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
 
       - name: Verify APK signature

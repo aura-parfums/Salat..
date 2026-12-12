@@ -5,11 +5,9 @@ import {
   ChevronDown,
   ChevronLeft,
   Download,
-  Palette,
   Pause,
   Play,
   RefreshCw,
-  RotateCcw,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -51,16 +49,6 @@ import {
   requestNativePinTasbihWidget,
 } from '../utils/tasbihStore';
 import {
-  COLOR_PRESETS,
-  DEFAULT_COLOR_CONFIG,
-  deriveSurfaceForBackground,
-  ensureReadableText,
-  getBestContrastText,
-  SalatColorConfig,
-  ThemePaletteValues,
-} from '../utils/themeColors';
-
-import {
   ApkInstallProgress,
   AvailableAppUpdate,
   checkLatestGithubRelease,
@@ -74,14 +62,12 @@ import {
 
 interface SettingsScreenProps {
   settings: SalatSettings;
-  colorConfig: SalatColorConfig;
   cityNameAr: string;
   theme: 'dark' | 'light';
   celestialPeriod?: CelestialPeriod;
   heroImageSrc?: string;
   lastThirdNightTimeFormatted?: string;
   onUpdateSettings: (next: SalatSettings) => void;
-  onUpdateColorConfig: (next: SalatColorConfig) => void;
   onToggleTheme: () => void;
   onOpenCityPicker: () => void;
   onReplayOnboarding?: () => void;
@@ -107,13 +93,12 @@ interface AndroidBridgeWindow extends Window {
   };
 }
 
-type SettingsCategory = 'all' | 'adhan' | 'appearance' | 'device';
+type SettingsCategory = 'all' | 'adhan' | 'device';
 
 const SETTINGS_CATEGORIES: Array<{ id: SettingsCategory; label: string }> = [
   { id: 'all', label: 'الكل' },
   { id: 'adhan', label: 'الأذان والصلاة' },
-  { id: 'appearance', label: 'المظهر' },
-  { id: 'device', label: 'الجهاز' },
+  { id: 'device', label: 'المظهر والجهاز' },
 ];
 
 const MAX_CUSTOM_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -144,12 +129,10 @@ const ToggleSwitch: React.FC<{
 export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
   ({
     settings,
-    colorConfig,
     cityNameAr,
     theme,
     lastThirdNightTimeFormatted,
     onUpdateSettings,
-    onUpdateColorConfig,
     onToggleTheme,
     onOpenCityPicker,
     onReplayOnboarding,
@@ -340,57 +323,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
         ? settings.customVoiceName || 'صوت مخصص'
         : ADHAN_VOICES.find((v) => v.id === settings.adhanVoiceId)?.nameAr ?? 'الأذان الكلاسيكي';
 
-    const activePalette = theme === 'dark' ? colorConfig.dark : colorConfig.light;
-
-    const handleSelectColorPreset = (presetId: string) => {
-      const preset = COLOR_PRESETS.find((p) => p.id === presetId);
-      if (!preset) return;
-      triggerHaptic('tap');
-      uiSounds.playSoftTap();
-      onUpdateColorConfig({
-        presetId: preset.id,
-        light: { ...preset.light },
-        dark: { ...preset.dark },
-      });
-    };
-
-    const handlePatchColorField = (field: keyof ThemePaletteValues, hex: string) => {
-      const modeKey = theme === 'dark' ? 'dark' : 'light';
-      const currentModePalette = colorConfig[modeKey];
-      let nextModePalette: ThemePaletteValues = {
-        ...currentModePalette,
-        [field]: hex.toUpperCase(),
-      };
-
-      if (field === 'background') {
-        const derivedSurface = deriveSurfaceForBackground(hex);
-        nextModePalette = {
-          ...nextModePalette,
-          surface: derivedSurface,
-          text: ensureReadableText(currentModePalette.text, derivedSurface),
-        };
-      } else if (field === 'surface') {
-        nextModePalette = {
-          ...nextModePalette,
-          text: ensureReadableText(currentModePalette.text, hex),
-        };
-      }
-
-      onUpdateColorConfig({
-        ...colorConfig,
-        presetId: 'custom',
-        [modeKey]: nextModePalette,
-      });
-    };
-
-    const handleResetColors = () => {
-      triggerHaptic('tap');
-      uiSounds.playSoftTap();
-      onUpdateColorConfig(DEFAULT_COLOR_CONFIG);
-    };
-
     const showAdhan = activeCategory === 'all' || activeCategory === 'adhan';
-    const showAppearance = activeCategory === 'all' || activeCategory === 'appearance';
     const showSunnah = activeCategory === 'all' || activeCategory === 'adhan';
     const showDevice = activeCategory === 'all' || activeCategory === 'device';
     const isFiltered = activeCategory !== 'all';
@@ -701,200 +634,38 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
       </div>
     ) : null;
 
-    const appearanceSection = showAppearance ? (
-      <section aria-label="تخصيص ألوان التطبيق والمظهر" className="flex flex-col gap-2">
-        <header className="px-1 flex items-center justify-between gap-2">
-          <h2 className="font-title text-xs font-bold text-salat-accent flex items-center gap-1.5">
-            <Palette className="w-4 h-4" aria-hidden="true" />
-            <span>الألوان والمظهر العام</span>
-          </h2>
-          {colorConfig.presetId !== 'gold-classic' && (
-            <button
-              type="button"
-              onClick={handleResetColors}
-              className="inline-flex items-center gap-1 text-[11px] font-bold text-salat-accent hover:opacity-80 min-h-[32px] px-1.5"
-            >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-              <span>استعادة الافتراضي</span>
-            </button>
+    const appearanceSection = showDevice ? (
+      <section aria-label="مظهر التطبيق" className="flex flex-col gap-2">
+        <h2 className="px-1 font-title text-xs font-bold text-salat-accent flex items-center gap-1.5">
+          {theme === 'dark' ? (
+            <CrescentMoonIcon className="w-4 h-4" aria-hidden={true} />
+          ) : (
+            <SunRadiantIcon className="w-4 h-4" aria-hidden={true} />
           )}
-        </header>
+          <span>المظهر</span>
+        </h2>
 
-        <div className="rounded-3xl bg-salat-surface border border-salat-border divide-y divide-salat-divider overflow-hidden">
-          {/* Quick Dark / Light Mode + Live Theme Preview Strip */}
-          <div className="px-4 py-3.5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {theme === 'dark' ? (
-                  <CrescentMoonIcon className="w-5 h-5 text-salat-accent shrink-0" aria-hidden={true} />
-                ) : (
-                  <SunRadiantIcon className="w-5 h-5 text-salat-accent shrink-0" aria-hidden={true} />
-                )}
-                <div className="flex flex-col min-w-0">
-                  <span className="font-title text-sm font-bold text-salat-text">
-                    {theme === 'dark' ? 'الوضع الليلي مفعّل' : 'الوضع النهاري مفعّل'}
-                  </span>
-                  <span className="text-[11px] text-salat-muted">
-                    الألوان أدناه تُطبّق على هذا الوضع
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  uiSounds.playSoftTap();
-                  onToggleTheme();
-                }}
-                className="rounded-xl bg-salat-surface-alt border border-salat-border px-3 py-2 min-h-[40px] text-xs font-bold text-salat-text whitespace-nowrap active:scale-95 transition-transform"
-              >
-                {theme === 'dark' ? 'التبديل للنهاري' : 'التبديل لليلي'}
-              </button>
-            </div>
-
-            {/* Live Mini Preview of Chosen Colors */}
-            <div
-              className="rounded-2xl border p-3 flex items-center justify-between gap-3"
-              style={{
-                backgroundColor: activePalette.background,
-                borderColor: activePalette.surface,
-              }}
-            >
-              <div
-                className="flex-1 rounded-xl px-3 py-2 flex items-center justify-between gap-2"
-                style={{ backgroundColor: activePalette.surface }}
-              >
-                <div className="flex flex-col min-w-0">
-                  <span
-                    className="font-title text-xs font-bold truncate"
-                    style={{ color: activePalette.text }}
-                  >
-                    معاينة فورية للألوان
-                  </span>
-                  <span
-                    className="text-[10px] opacity-75 truncate"
-                    style={{ color: activePalette.text }}
-                  >
-                    الخلفية والبطاقات والنصوص
-                  </span>
-                </div>
-                <span
-                  className="rounded-lg px-2.5 py-1 text-[11px] font-bold shrink-0"
-                  style={{
-                    backgroundColor: activePalette.accent,
-                    color: getBestContrastText(activePalette.accent),
-                  }}
-                >
-                  الأذان
-                </span>
-              </div>
-            </div>
+        <div className="rounded-3xl bg-salat-surface border border-salat-border px-4 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-title text-sm font-bold text-salat-text">
+              {theme === 'dark' ? 'الوضع الليلي مفعّل' : 'الوضع النهاري مفعّل'}
+            </span>
+            <span className="text-xs text-salat-muted">
+              مظهر صلاتك الأصلي المريح للعين
+            </span>
           </div>
 
-          {/* Curated Presets */}
-          <div className="px-4 py-3.5 flex flex-col gap-2.5">
-            <span className="font-title text-sm font-bold text-salat-text">سمات ألوان جاهزة</span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {COLOR_PRESETS.map((preset) => {
-                const isSelected = colorConfig.presetId === preset.id;
-                const previewBg = theme === 'dark' ? preset.dark.background : preset.light.background;
-                const previewAccent = theme === 'dark' ? preset.dark.accent : preset.light.accent;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleSelectColorPreset(preset.id)}
-                    aria-pressed={isSelected}
-                    className={`rounded-2xl border px-3 py-2.5 min-h-[48px] flex items-center gap-2 text-start transition-colors active:scale-[0.98] ${
-                      isSelected
-                        ? 'border-salat-accent bg-salat-accent/12 text-salat-text'
-                        : 'border-salat-border bg-salat-surface-soft text-salat-muted hover:text-salat-text'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-5 h-5 rounded-full shrink-0 border border-black/15 flex items-center justify-center"
-                      style={{
-                        background: `linear-gradient(135deg, ${previewAccent} 55%, ${previewBg} 55%)`,
-                      }}
-                    >
-                      {isSelected && <Check className="w-3 h-3 text-white drop-shadow" aria-hidden="true" />}
-                    </span>
-                    <span className="text-xs font-bold truncate">{preset.nameAr}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Free Custom Color Pickers */}
-          <div className="px-4 py-3.5 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-title text-sm font-bold text-salat-text">
-                تعديل حر لكل لون
-              </span>
-              <span className="text-[11px] text-salat-muted">اضغط على المربع اللوني للتعديل</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {(
-                [
-                  {
-                    key: 'accent' as const,
-                    label: 'اللون الرئيسي',
-                    hint: 'الأزرار والإبراز',
-                    val: activePalette.accent,
-                  },
-                  {
-                    key: 'background' as const,
-                    label: 'لون الخلفية',
-                    hint: 'خلفية الشاشة',
-                    val: activePalette.background,
-                  },
-                  {
-                    key: 'surface' as const,
-                    label: 'لون البطاقات',
-                    hint: 'القوائم والصناديق',
-                    val: activePalette.surface,
-                  },
-                  {
-                    key: 'text' as const,
-                    label: 'لون النصوص',
-                    hint: 'العناوين والكتابة',
-                    val: activePalette.text,
-                  },
-                ] as const
-              ).map((item) => (
-                <label
-                  key={item.key}
-                  className="relative cursor-pointer rounded-2xl bg-salat-surface-soft border border-salat-border px-3 py-2.5 min-h-[58px] flex items-center justify-between gap-2 hover:border-salat-accent/60 transition-colors"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-title text-xs font-bold text-salat-text truncate">
-                      {item.label}
-                    </span>
-                    <span className="text-[10px] text-salat-muted truncate">{item.hint}</span>
-                    <span dir="ltr" className="text-[10px] font-mono text-salat-muted tabular-nums">
-                      {item.val}
-                    </span>
-                  </div>
-                  <span
-                    aria-hidden="true"
-                    className="w-8 h-8 rounded-xl border border-salat-border shadow-inner shrink-0"
-                    style={{ backgroundColor: item.val }}
-                  />
-                  <input
-                    type="color"
-                    value={item.val}
-                    aria-label={item.label}
-                    onChange={(e) => handlePatchColorField(item.key, e.target.value)}
-                    className="sr-only"
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic('tap');
+              uiSounds.playSoftTap();
+              onToggleTheme();
+            }}
+            className="rounded-xl bg-salat-surface-alt border border-salat-border px-3.5 py-2 min-h-[42px] text-xs font-bold text-salat-text whitespace-nowrap active:scale-95 transition-transform"
+          >
+            {theme === 'dark' ? 'التبديل للنهاري' : 'التبديل لليلي'}
+          </button>
         </div>
       </section>
     ) : null;

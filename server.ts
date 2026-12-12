@@ -94,8 +94,76 @@ async function fetchUpstreamJson(upstreamPath: string): Promise<{ status: number
   return fetchExternalJson(`${UPSTREAM_BASE}${upstreamPath}`);
 }
 
+const ADMIN_FALLBACK_SALT = '124722a5030541dcf654972bdceb10ef';
+const ADMIN_FALLBACK_SCRYPT_HEX =
+  'd652b033fedde6189d3388922fd5799063715c06a48db0ef025fe454178b0f5ca34ca368ed6e33990d11e052246de731a0b2e2f76b6b506c56a9157d5cd62cfd';
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+const adminSessions = new Map<string, number>();
+const loginFailures = new Map<string, { count: number; resetAt: number }>();
+
+function verifyAdminPassword(candidate: string): boolean {
+  const configured =
+    process.env.ADMIN_PASSCODE?.trim() || process.env.ADMIN_PASSWORD?.trim();
+  if (configured) {
+    const a = crypto.createHash('sha256').update(candidate, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(configured, 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  try {
+    const derived = crypto.scryptSync(candidate, ADMIN_FALLBACK_SALT, 64);
+    const expected = Buffer.from(ADMIN_FALLBACK_SCRYPT_HEX, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+function pruneExpiredAdminSessions(): void {
+  const now = Date.now();
+  for (const [token, expiresAt] of adminSessions.entries()) {
+    if (expiresAt <= now) {
+      adminSessions.delete(token);
+    }
+  }
+}
+
+function extractBearerToken(req: Request): string {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
+}
+
+function isSessionValid(token: string): boolean {
+  if (!token) return false;
+  pruneExpiredAdminSessions();
+  const expiresAt = adminSessions.get(token);
+  return Boolean(expiresAt && expiresAt > Date.now());
+}
+
+function requireAdminBearer(req: Request, res: Response, next: NextFunction): void {
+  const token = extractBearerToken(req);
+  if (!isSessionValid(token)) {
+    res.status(401).json({ error: 'يرجى تسجيل الدخول كمشرف للمتابعة' });
+    return;
+  }
+  next();
+}
+
 async function startServer(): Promise<void> {
   const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '16kb' }));
   const httpServer = http.createServer(app);
 
   // 1. Service Health
@@ -440,12 +508,9 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // 10. Admin Auth, Site Config, Android APK metadata & GitHub auto-release sync
+  // 10. Private Admin Auth, Site Config, Android APK metadata & GitHub auto-release sync
   const GITHUB_REPO_FILE = path.resolve(__dirname, '.salat-github-repo.json');
-  const ADMIN_AUTH_FILE = path.resolve(__dirname, '.salat-admin-auth.json');
   const SITE_CONFIG_FILE = path.resolve(__dirname, '.salat-site-config.json');
-  const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-  const adminSessions = new Map<string, number>();
   let runtimeGithubRepo = '';
   let runtimeSiteConfig: { announcementText: string; customApkUrl: string } = {
     announcementText: '',
@@ -466,85 +531,6 @@ async function startServer(): Promise<void> {
   } catch {
     // Ignore site config read error
   }
-
-  const readSavedAdminHash = (): { salt: string; hash: string } | null => {
-    try {
-      if (!fs.existsSync(ADMIN_AUTH_FILE)) return null;
-      const parsed = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf8')) as {
-        salt?: string;
-        hash?: string;
-      };
-      if (typeof parsed.salt === 'string' && typeof parsed.hash === 'string' && parsed.salt && parsed.hash) {
-        return { salt: parsed.salt, hash: parsed.hash };
-      }
-    } catch {
-      // Ignore auth file read error
-    }
-    return null;
-  };
-
-  const isAdminConfigured = (): boolean => {
-    const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) return true;
-    return readSavedAdminHash() !== null;
-  };
-
-  const verifyAdminPasscode = (candidate: string): boolean => {
-    const envPass = process.env.ADMIN_PASSCODE?.trim();
-    if (envPass) {
-      const d1 = crypto.createHash('sha256').update(candidate).digest();
-      const d2 = crypto.createHash('sha256').update(envPass).digest();
-      return crypto.timingSafeEqual(d1, d2);
-    }
-    const saved = readSavedAdminHash();
-    if (!saved) return false;
-    try {
-      const derived = crypto.scryptSync(candidate, saved.salt, 64);
-      const storedBuf = Buffer.from(saved.hash, 'hex');
-      if (derived.length !== storedBuf.length) return false;
-      return crypto.timingSafeEqual(derived, storedBuf);
-    } catch {
-      return false;
-    }
-  };
-
-  const createAdminSession = (): string => {
-    const now = Date.now();
-    for (const [tok, exp] of adminSessions.entries()) {
-      if (exp <= now) adminSessions.delete(tok);
-    }
-    const token = crypto.randomBytes(32).toString('hex');
-    adminSessions.set(token, now + ADMIN_SESSION_TTL_MS);
-    return token;
-  };
-
-  const extractBearerToken = (req: Request): string => {
-    const auth = req.headers.authorization || '';
-    if (auth.startsWith('Bearer ')) {
-      return auth.slice(7).trim();
-    }
-    return '';
-  };
-
-  const isSessionValid = (token: string): boolean => {
-    if (!token) return false;
-    const exp = adminSessions.get(token);
-    if (!exp) return false;
-    if (Date.now() > exp) {
-      adminSessions.delete(token);
-      return false;
-    }
-    return true;
-  };
-
-  const requireAdminAuth = (req: Request, res: Response, next: NextFunction): void => {
-    const token = extractBearerToken(req);
-    if (!isSessionValid(token)) {
-      res.status(401).json({ error: 'يرجى تسجيل الدخول كمشرف للمتابعة' });
-      return;
-    }
-    next();
-  };
 
   const sanitizeHttpUrl = (rawUrl: string): string => {
     const trimmed = String(rawUrl || '').trim();
@@ -718,50 +704,42 @@ async function startServer(): Promise<void> {
   app.get('/api/v1/admin/status', (req: Request, res: Response) => {
     const token = extractBearerToken(req);
     res.json({
-      configured: isAdminConfigured(),
-      envLocked: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      configured: true,
+      envLocked: true,
       authenticated: isSessionValid(token),
     });
   });
 
-  app.post('/api/v1/admin/setup', express.json({ limit: '4kb' }), (req: Request, res: Response) => {
-    if (isAdminConfigured()) {
-      res.status(409).json({ error: 'تم إعداد كلمة مرور الإدارة مسبقاً' });
-      return;
-    }
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
-    if (passcode.length < 4 || passcode.length > 128) {
-      res.status(400).json({ error: 'كلمة المرور يجب أن تكون ٤ أحرف على الأقل' });
-      return;
-    }
-    const salt = crypto.randomBytes(16).toString('hex');
-    const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
-    try {
-      fs.writeFileSync(
-        ADMIN_AUTH_FILE,
-        JSON.stringify({ salt, hash, createdAt: new Date().toISOString() }),
-        'utf8'
-      );
-    } catch {
-      res.status(500).json({ error: 'تعذر حفظ بيانات الإدارة على الخادم' });
-      return;
-    }
-    const token = createAdminSession();
-    res.json({ ok: true, token });
-  });
-
   app.post('/api/v1/admin/login', express.json({ limit: '4kb' }), (req: Request, res: Response) => {
-    if (!isAdminConfigured()) {
-      res.status(409).json({ error: 'لم يتم إنشاء كلمة مرور الإدارة بعد' });
+    const ip = getClientIp(req);
+    const now = Date.now();
+    const record = loginFailures.get(ip);
+    if (record && record.resetAt > now && record.count >= 8) {
+      res.status(429).json({ error: 'محاولات كثيرة جداً، انتظر قليلاً ثم أعد المحاولة.' });
       return;
     }
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
-    if (!passcode || !verifyAdminPasscode(passcode)) {
+
+    const body = (req.body || {}) as { password?: unknown; passcode?: unknown };
+    const rawCandidate = typeof body.password === 'string' ? body.password : body.passcode;
+    const candidate = typeof rawCandidate === 'string' ? rawCandidate.trim() : '';
+    if (!candidate || candidate.length > 128) {
+      res.status(400).json({ error: 'يرجى إدخال كلمة المرور' });
+      return;
+    }
+
+    if (!verifyAdminPassword(candidate)) {
+      const currentCount = record && record.resetAt > now ? record.count + 1 : 1;
+      loginFailures.set(ip, { count: currentCount, resetAt: now + 5 * 60 * 1000 });
       res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
       return;
     }
-    const token = createAdminSession();
-    res.json({ ok: true, token });
+
+    loginFailures.delete(ip);
+    pruneExpiredAdminSessions();
+    const token = crypto.randomBytes(32).toString('hex');
+    const expiresAt = now + ADMIN_SESSION_TTL_MS;
+    adminSessions.set(token, expiresAt);
+    res.json({ ok: true, token, expiresAt });
   });
 
   app.post('/api/v1/admin/logout', (req: Request, res: Response) => {
@@ -770,7 +748,7 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  app.get('/api/v1/admin/overview', requireAdminAuth, async (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/overview', requireAdminBearer, async (_req: Request, res: Response) => {
     const githubRepo = getConfiguredGithubRepo();
     const ghMeta = githubRepo ? await fetchGithubReleaseMeta(githubRepo) : null;
     res.json({
@@ -778,14 +756,16 @@ async function startServer(): Promise<void> {
       siteConfig: runtimeSiteConfig,
       releaseMeta: ghMeta,
       envStatus: {
-        hasAdminPasscodeEnv: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+        hasAdminPasscodeEnv: Boolean(
+          process.env.ADMIN_PASSCODE?.trim() || process.env.ADMIN_PASSWORD?.trim()
+        ),
         hasGithubRepoEnv: Boolean((process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO)?.trim()),
         hasGithubTokenEnv: Boolean(process.env.GITHUB_TOKEN?.trim()),
       },
     });
   });
 
-  app.post('/api/v1/admin/config', requireAdminAuth, express.json({ limit: '8kb' }), (req: Request, res: Response) => {
+  app.post('/api/v1/admin/config', requireAdminBearer, express.json({ limit: '8kb' }), (req: Request, res: Response) => {
     const rawAnnouncement =
       typeof req.body?.announcementText === 'string' ? req.body.announcementText.trim().slice(0, 240) : '';
     const rawCustomUrl =
@@ -812,7 +792,7 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, siteConfig: runtimeSiteConfig });
   });
 
-  app.get('/api/v1/admin/health-check', requireAdminAuth, async (_req: Request, res: Response) => {
+  app.get('/api/v1/admin/health-check', requireAdminBearer, async (_req: Request, res: Response) => {
     const ping = async (label: string, url: string, extraHeaders?: Record<string, string>) => {
       const start = Date.now();
       const controller = new AbortController();
@@ -847,7 +827,7 @@ async function startServer(): Promise<void> {
     res.json({ checks });
   });
 
-  app.post('/api/v1/apk-source', requireAdminAuth, express.json({ limit: '8kb' }), async (req: Request, res: Response) => {
+  app.post('/api/v1/apk-source', requireAdminBearer, express.json({ limit: '8kb' }), async (req: Request, res: Response) => {
     const rawRepo = typeof req.body?.githubRepo === 'string' ? req.body.githubRepo : '';
     const trimmed = rawRepo.trim();
     if (!trimmed) {
@@ -979,6 +959,8 @@ async function startServer(): Promise<void> {
     }
     res.download(apkPath, 'Salat-latest.apk');
   });
+
+
 
   // Ensure unknown /api routes always return JSON rather than SPA index.html
   app.use('/api', (_req: Request, res: Response) => {

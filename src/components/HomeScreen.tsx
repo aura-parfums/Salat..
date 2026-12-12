@@ -124,6 +124,7 @@ export interface RepeatReminderBanner {
 interface HomeScreenProps {
   city: CityLocation;
   now: Date;
+  simOffsetMs?: number;
   schedule: DailyPrayerSchedule;
   completedPrayers: Record<string, boolean>;
   completedByDate: Record<string, Record<string, boolean>>;
@@ -143,42 +144,49 @@ interface HomeScreenProps {
   onSecretTrigger?: () => void;
 }
 
-const LiveCountdown: React.FC<{ targetTimeMs: number; fallback: string }> = React.memo(
-  ({ targetTimeMs, fallback }) => {
-    const [text, setText] = useState<string>(() =>
-      formatCountdown(Math.max(0, Math.floor((targetTimeMs - Date.now()) / 1000)))
-    );
+const LiveCountdown: React.FC<{
+  targetTimeMs: number;
+  fallback: string;
+  simOffsetMs?: number;
+}> = React.memo(({ targetTimeMs, fallback, simOffsetMs = 0 }) => {
+  const [text, setText] = useState<string>(() =>
+    formatCountdown(Math.max(0, Math.floor((targetTimeMs - (Date.now() + simOffsetMs)) / 1000)))
+  );
 
-    useEffect(() => {
-      const update = () => {
-        if (document.hidden) return;
-        setText(formatCountdown(Math.max(0, Math.floor((targetTimeMs - Date.now()) / 1000))));
-      };
-      const onVisibility = () => {
-        if (!document.hidden) update();
-      };
-      update();
-      const id = window.setInterval(update, 1000);
-      document.addEventListener('visibilitychange', onVisibility);
-      return () => {
-        window.clearInterval(id);
-        document.removeEventListener('visibilitychange', onVisibility);
-      };
-    }, [targetTimeMs]);
+  useEffect(() => {
+    const update = () => {
+      if (document.hidden) return;
+      setText(
+        formatCountdown(
+          Math.max(0, Math.floor((targetTimeMs - (Date.now() + simOffsetMs)) / 1000))
+        )
+      );
+    };
+    const onVisibility = () => {
+      if (!document.hidden) update();
+    };
+    update();
+    const id = window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [targetTimeMs, simOffsetMs]);
 
-    return (
-      <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
-        {text || fallback}
-      </h1>
-    );
-  }
-);
+  return (
+    <h1 className="font-display text-[44px] leading-[52px] tracking-[-0.5px] font-bold text-[#F5F6FA] tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
+      {text || fallback}
+    </h1>
+  );
+});
 
 LiveCountdown.displayName = 'LiveCountdown';
 
 export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
   city,
   now,
+  simOffsetMs = 0,
   schedule,
   completedPrayers,
   completedByDate,
@@ -400,6 +408,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   <LiveCountdown
                     targetTimeMs={schedule.nextPrayer.time.getTime()}
                     fallback={schedule.countdownFormatted}
+                    simOffsetMs={simOffsetMs}
                   />
                 </div>
                 <span

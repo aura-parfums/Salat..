@@ -294,7 +294,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             <div className="w-full rounded-2xl bg-salat-surface-soft/75 border border-salat-border px-4 py-3 flex items-center gap-3 text-start">
               <KaabaQiblaIcon className="w-5 h-5 text-salat-accent shrink-0" aria-hidden={true} />
               <span className="text-xs text-salat-muted leading-relaxed">
-                يمكنك تغيير الألوان والوضع الليلي أو النهاري في أي وقت من صفحة الإعدادات.
+                يمكنك التبديل بين الوضع الليلي والنهاري وضبط الأذان في أي وقت من صفحة الإعدادات.
               </span>
             </div>
           </section>

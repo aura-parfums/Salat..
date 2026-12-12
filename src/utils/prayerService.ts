@@ -8,6 +8,11 @@ import {
 } from 'adhan';
 import { CalculationPreset, CityLocation } from '../data/cities';
 import { ApiPrayerTimingDay } from './salahApi';
+import dawnMosqueImg from '../assets/images/mosque_fajr_dawn_1796943976518.jpg';
+import noonMosqueImg from '../assets/images/website_hero_sanctuary_v2_1797088716140.jpg';
+import afternoonMosqueImg from '../assets/images/mosque_asr_afternoon_1796943976038.jpg';
+import sunsetMosqueImg from '../assets/images/mosque_horizon_dusk_v2_1797088718285.jpg';
+import nightMosqueImg from '../assets/images/mosque_isha_night_1796943976480.jpg';
 
 export type PrayerId = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
 
@@ -436,11 +441,11 @@ export function calculateDailySchedule(
 }
 
 export const MOSQUE_IMAGES: Record<'dawn' | 'noon' | 'afternoon' | 'sunset' | 'night', string> = {
-  dawn: '/src/assets/images/mosque_fajr_dawn_1796943976518.jpg',
-  noon: '/src/assets/images/website_hero_sanctuary_v2_1797088716140.jpg',
-  afternoon: '/src/assets/images/mosque_asr_afternoon_1796943976038.jpg',
-  sunset: '/src/assets/images/mosque_horizon_dusk_v2_1797088718285.jpg',
-  night: '/src/assets/images/mosque_isha_night_1796943976480.jpg',
+  dawn: dawnMosqueImg,
+  noon: noonMosqueImg,
+  afternoon: afternoonMosqueImg,
+  sunset: sunsetMosqueImg,
+  night: nightMosqueImg,
 };
 
 export function getMosqueImageForPrayer(prayerId: PrayerId): { src: string; alt: string } {

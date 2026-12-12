@@ -10,8 +10,9 @@ import {
 } from '../utils/notificationService';
 import { AdhanVoiceId, resolveAdhanVoiceUrl } from '../utils/salatSettings';
 import { MinaretWavesCanvas } from './MinaretWavesCanvas';
+import minaretArtworkImg from '../assets/images/adhan_minaret_night_v2_1797088717267.jpg';
 
-export const MINARET_ARTWORK_IMAGE = '/src/assets/images/adhan_minaret_night_v2_1797088717267.jpg';
+export const MINARET_ARTWORK_IMAGE = minaretArtworkImg;
 
 interface AdhanScreenProps {
   prayerKey: string;

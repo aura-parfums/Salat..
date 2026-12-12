@@ -1326,7 +1326,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                               : 'text-salat-muted'
                           }`}
                         >
-                          <span className="relative z-10">ألوانك</span>
+                          <span className="relative z-10">الافتراضي</span>
                         </button>
                         <button
                           type="button"

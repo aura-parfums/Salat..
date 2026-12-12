@@ -7,23 +7,25 @@ import {
   Pause,
   RotateCcw,
   SlidersHorizontal,
-  Volume2,
 } from 'lucide-react';
 import {
   AsrAfternoonIcon,
   CrescentMoonIcon,
   FajrDawnIcon,
-  OrnamentalGearIcon,
+  HadithScrollIcon,
   KaabaQiblaIcon,
   MaghribSunsetIcon,
   MihrabPinIcon,
   MosqueHomeIcon,
   MushafBookIcon,
+  OrnamentalGearIcon,
   PrayerLockIcon,
   ShareCardIcon,
+  SoundWaveOnIcon,
   SunRadiantIcon,
   SunriseGlowIcon,
   TasbihBeadsIcon,
+  WidgetMosaicIcon,
 } from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import {
@@ -33,6 +35,7 @@ import {
   MOSQUE_IMAGES,
   PrayerId,
 } from '../utils/prayerService';
+import minaretImg from '../assets/images/adhan_minaret_night_v2_1797088717267.jpg';
 
 export type ShowcaseScreenId = 'home' | 'adhan' | 'lock' | 'quran' | 'adhkar';
 
@@ -88,7 +91,7 @@ const SHOWCASE_SCREENS: ShowcaseScreenMeta[] = [
     shortLabelAr: 'المسبحة',
     titleAr: 'الأذكار اليومية والمسبحة الدائرية',
     subtitleAr:
-      'أذكار الصباح والمساء وبعد الصلاة يختفي مكتملها تلقائياً لتصفو أمامك، مع مسبحة دائرية وويدجت للأندرويد.',
+      'أذكار الصباح والمساء وبعد الصلاة يختفي مكتملها تلقائياً لتصفو أمامك، مع مسبحة دائرية مسطحة وويدجت للأندرويد.',
     highlightAr: 'تسبيح ٣٣/٣٣/٣٤ · تسبيح مفتوح · ويدجت للشاشة الرئيسية',
   },
 ];
@@ -104,7 +107,24 @@ const CELESTIAL_STARS = [
   { cx: 294, cy: 72, r: 1.2 },
 ];
 
-const MINARET_IMAGE = '/src/assets/images/adhan_minaret_night_v2_1797088717267.jpg';
+// Flat 2D Tasbih ring coordinates matching RealisticTasbih.tsx
+const TASBIH_CX = 140;
+const TASBIH_CY = 140;
+const TASBIH_RADIUS = 114;
+const TASBIH_RING_BEADS = Array.from({ length: 33 }, (_, i) => {
+  const angleRad = -Math.PI / 2 + (i / 33) * Math.PI * 2;
+  const x = TASBIH_CX + Math.cos(angleRad) * TASBIH_RADIUS;
+  const y = TASBIH_CY + Math.sin(angleRad) * TASBIH_RADIUS;
+  const beadNum = i + 1;
+  return {
+    beadNum,
+    x,
+    y,
+    isFilled: beadNum <= 15,
+    isCurrent: beadNum === 15,
+    isDivider: beadNum === 11 || beadNum === 22 || beadNum === 33,
+  };
+});
 
 function renderPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean) {
   const cls = `w-4 h-4 shrink-0 ${isNext ? 'text-[#805600]' : 'text-[#D5B77E]/80'}`;
@@ -125,6 +145,7 @@ function renderPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean) {
   }
 }
 
+/** Exact match of BottomNav.tsx */
 const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings' }> = ({
   active,
 }) => {
@@ -137,20 +158,18 @@ const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings
 
   return (
     <div className="absolute bottom-3.5 inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
-      <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#191C23]/98 border border-[#2A2E37] shadow-[0_12px_28px_rgba(0,0,0,0.52)]">
+      <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#10131A]/[0.97] border border-[#2A2E37] shadow-[0_10px_24px_rgba(0,0,0,0.48)]">
         {items.map(({ id, label, Icon }) => {
           const isActive = active === id;
           return (
             <span
               key={id}
               className={`relative inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold whitespace-nowrap ${
-                isActive
-                  ? 'bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-sm'
-                  : 'text-[#A9ABB4]'
+                isActive ? 'bg-[#F4B858] text-[#281800]' : 'text-[#A9ABB4]'
               }`}
             >
-              <Icon className="relative z-10 w-4 h-4 shrink-0" aria-hidden={true} />
-              <span className="relative z-10">{label}</span>
+              <Icon className="w-[17px] h-[17px] shrink-0" aria-hidden={true} />
+              <span>{label}</span>
             </span>
           );
         })}
@@ -206,15 +225,15 @@ export const RealAppHomePreview: React.FC<{
       <section className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl pb-6 mb-3 shrink-0">
         <div className="absolute inset-0">
           {!heroImgFailed ? (
-              <img
-                src={heroImage.src}
-                alt={heroImage.alt}
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={() => setHeroImgFailed(true)}
-                className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06]"
-              />
+            <img
+              src={heroImage.src}
+              alt={heroImage.alt}
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
+              className="w-full h-full object-cover object-center"
+            />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
           )}
@@ -252,7 +271,7 @@ export const RealAppHomePreview: React.FC<{
           </div>
 
           <div className="flex flex-col items-center text-center gap-1 pt-1">
-            <span className="font-title text-lg font-semibold text-[#F5F6FA] [text-shadow:0_1px_6px_rgba(0,0,0,0.65)]">
+            <span className="font-title text-lg font-semibold text-[#F5F6FA] [text-shadow:0_2px_8px_rgba(0,0,0,0.8)]">
               {schedule.nextPrayer.nameAr}
             </span>
             <span className="font-display text-[42px] leading-[48px] font-bold text-[#F5F6FA] tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.85)]">
@@ -260,12 +279,14 @@ export const RealAppHomePreview: React.FC<{
             </span>
             <span className="text-xs font-medium text-[#D6D8E0]">الوقت المتبقي للأذان</span>
 
-            <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-[#D6D8E0]">
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-[#D6D8E0]">
               <span>{schedule.hijriDateAr}</span>
-              <span>·</span>
-              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#10131A]/60 border border-white/20 text-[#F5F6FA] tabular-nums">
+              <span aria-hidden="true">·</span>
+              <span>{schedule.gregorianDateAr}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#10131A]/75 border border-white/20 text-[#F5F6FA] tabular-nums">
                 <KaabaQiblaIcon className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden={true} />
-                <span>القبلة {schedule.qiblaExactDegrees}°</span>
+                <span>القبلة {schedule.qiblaExactDegrees.toFixed(1)}°</span>
               </span>
             </div>
           </div>
@@ -274,7 +295,7 @@ export const RealAppHomePreview: React.FC<{
 
       {/* Schedule Section */}
       <div className="px-5 flex flex-col gap-3 flex-1 overflow-hidden">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between px-1 pb-2 border-b border-[#2A2E37]">
           <div className="flex items-center gap-2">
             <h4 className="font-title text-base font-semibold text-[#F5F6FA]">مواقيت الصلاة</h4>
             <span className="text-xs text-[#F4B858] tabular-nums">· ٥ أيام مواظبة</span>
@@ -307,7 +328,7 @@ export const RealAppHomePreview: React.FC<{
                 <div
                   className={`flex items-center justify-between px-3.5 py-2.5 ${
                     isNext
-                      ? 'rounded-2xl bg-[#F2ECE4] text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.16)]'
+                      ? 'rounded-2xl bg-[#F2ECE4] text-[#141619] border border-[#F4B858]/70 shadow-sm'
                       : 'rounded-xl'
                   }`}
                 >
@@ -316,11 +337,11 @@ export const RealAppHomePreview: React.FC<{
                       <span
                         className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-full border ${
                           isDone
-                            ? 'bg-[#F4B858]/20 border-[#F4B858] text-[#F4B858]'
+                            ? 'bg-[#F4B858]/16 border-[#F4B858] text-[#F4B858]'
                             : isFutureLocked
                             ? isNext
-                              ? 'border-[#141619]/25 bg-[#141619]/10 text-[#141619]/65'
-                              : 'border-[#2E3440] bg-[#141720] text-[#6E768A]'
+                              ? 'border-[#141619]/25 bg-[#141619]/10 text-[#141619]/70'
+                              : 'border-[#2A2E37] bg-[#181B22] text-[#A9ABB4]'
                             : 'border-[#141619]/35'
                         }`}
                       >
@@ -349,7 +370,7 @@ export const RealAppHomePreview: React.FC<{
 
                   <div className="flex items-center gap-2">
                     {isNext && (
-                      <span className="text-[11px] font-bold text-[#805600]">
+                      <span className="rounded-full bg-[#805600]/16 px-2 py-0.5 text-[10px] font-bold text-[#805600]">
                         التالية
                       </span>
                     )}
@@ -370,12 +391,18 @@ export const RealAppHomePreview: React.FC<{
           })}
         </ul>
 
-        {/* Hadith of the Day Card matching HomeScreen */}
-        <div className="rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <span className="font-title text-sm font-semibold text-[#F5F6FA]">حديث اليوم</span>
-            <ShareCardIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
+        {/* Hadith of the Day Card matching HomeScreen.tsx */}
+        <div className="relative rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between pe-9">
+            <span className="font-title text-sm font-semibold text-[#F5F6FA] inline-flex items-center gap-1.5">
+              <HadithScrollIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
+              <span>حديث اليوم</span>
+            </span>
+            <ChevronLeft className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden={true} />
           </div>
+          <span className="absolute top-2.5 end-2.5 w-7 h-7 rounded-lg bg-[#181B22] border border-[#2A2E37] inline-flex items-center justify-center text-[#F4B858]">
+            <ShareCardIcon className="w-3.5 h-3.5" aria-hidden={true} />
+          </span>
           <p className="font-body text-[12px] leading-[1.6] text-[#A9ABB4] line-clamp-2">
             {hadithPreview}
           </p>
@@ -440,7 +467,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
               <div className="relative h-[560px] aspect-[3/4] flex items-center justify-center">
                 {!minaretFailed ? (
                   <img
-                    src={MINARET_IMAGE}
+                    src={minaretImg}
                     alt="مئذنة شاشة الأذان"
                     referrerPolicy="no-referrer"
                     onError={() => setMinaretFailed(true)}
@@ -544,9 +571,9 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
             dir="rtl"
             className="relative w-[390px] h-[786px] bg-[#10131A] text-[#F5F6FA] flex flex-col px-3.5 pt-3 pb-24 gap-3 overflow-hidden select-none text-start"
           >
-            {/* Compact Glass Reader Header matching redesigned QuranScreen */}
-            <div className="rounded-2xl bg-[#191C23]/95 border border-[#2A2E37] px-3 py-2 flex items-center justify-between gap-2 shadow-sm">
-              <span className="inline-flex items-center gap-1 px-2 py-1 text-xs font-bold text-[#F5F6FA]">
+            {/* Compact Reader Header matching QuranScreen.tsx */}
+            <div className="rounded-2xl bg-[#191C23] border border-[#2A2E37] px-3 py-2 flex items-center justify-between gap-2 shadow-sm">
+              <span className="inline-flex items-center gap-1 px-1.5 py-1 text-xs font-bold text-[#F5F6FA]">
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 <span>الفهرس</span>
               </span>
@@ -554,32 +581,33 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                 <span className="font-quran text-base font-bold text-[#F5F6FA] leading-tight">
                   سُورَةُ ٱلْكَهْفِ
                 </span>
-                <span className="text-[11px] text-[#A9ABB4] tabular-nums">صفحة ٢٩٣ · الجزء ١٥</span>
+                <span className="text-[11px] font-medium text-[#F4B858] tabular-nums">
+                  صفحة 293 · الجزء 15
+                </span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#F4B858] text-[#281800] text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#D99B2E] text-[#281800] text-[11px] font-bold">
                   <Pause className="w-3 h-3" aria-hidden="true" />
-                  <span>إيقاف مؤقت</span>
+                  <span>إيقاف</span>
                 </span>
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#272A31] border border-[#2A2E37]">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#191C23] border border-[#2A2E37]">
                   <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                 </span>
               </div>
             </div>
 
             {/* Serene Double-Framed Medina Mushaf Page */}
-            <article className="flex-1 rounded-3xl border-2 border-[#2F3545] bg-[#141821] p-2 flex flex-col overflow-hidden shadow-[0_16px_42px_-18px_rgba(0,0,0,0.72)]">
-              <div className="flex-1 rounded-2xl border border-[#F4B858]/22 px-4 py-4 flex flex-col gap-3.5 overflow-hidden">
-                {/* Centered Margin Header */}
+            <article className="flex-1 rounded-3xl border-2 border-[#2A2E37] bg-[#191C23] p-2 flex flex-col overflow-hidden shadow-sm">
+              <div className="flex-1 rounded-2xl border border-[#F4B858]/30 px-4 py-4 flex flex-col gap-3.5 overflow-hidden">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-[#F4B858] pb-2.5 border-b border-[#2A2E37] tabular-nums">
-                  <span>الجزء ١٥</span>
+                  <span>الجزء 15</span>
                   <span className="font-quran text-sm">سُورَةُ ٱلْكَهْفِ</span>
-                  <span>صفحة ٢٩٣</span>
+                  <span>صفحة 293</span>
                 </div>
 
                 {/* Classic Ornamental Mushaf Surah Cartouche Banner */}
-                <div className="rounded-2xl border-2 bg-gradient-to-b from-[#1D2330] to-[#151A24] border-[#6B5427] p-2">
-                  <div className="rounded-xl border border-[#F4B858]/25 px-3 py-2 flex items-center justify-between gap-2">
+                <div className="rounded-2xl border-2 bg-[#181B22] border-[#F4B858]/45 p-2">
+                  <div className="rounded-xl border border-[#F4B858]/30 px-3 py-2 flex items-center justify-between gap-2">
                     <svg viewBox="0 0 36 44" className="w-6 h-8 shrink-0 text-[#F4B858]" fill="none" aria-hidden="true">
                       <path d="M32 4 C22 4 17 12 10 22 C17 32 22 40 32 40" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
                       <path d="M28 11 C21 12 18 17 14 22 C18 27 21 32 28 33" stroke="currentColor" strokeWidth="1.2" strokeOpacity="0.65" />
@@ -588,11 +616,11 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                     </svg>
 
                     <div className="flex-1 flex flex-col items-center text-center">
-                      <span className="font-quran text-2xl font-bold text-[#F8F6F0] leading-snug">
+                      <span className="font-quran text-2xl font-bold text-[#F5F6FA] leading-snug">
                         سُورَةُ ٱلْكَهْفِ
                       </span>
                       <span className="font-body text-[11px] font-medium text-[#F4B858] tabular-nums">
-                        مكية · ١١٠ آيات
+                        مكية · 110 آيات
                       </span>
                     </div>
 
@@ -605,7 +633,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   </div>
                 </div>
 
-                <p className="font-quran text-xl text-[#FFD9A3] text-center">
+                <p className="font-quran text-xl text-[#F4B858] text-center">
                   بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
                 </p>
 
@@ -613,7 +641,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                 <div className="font-quran text-[19px] leading-[2.15] text-justify text-[#F5F6FA]">
                   <span>ٱلْحَمْدُ لِلَّهِ ٱلَّذِىٓ أَنزَلَ عَلَىٰ عَبْدِهِ ٱلْكِتَٰبَ وَلَمْ يَجْعَل لَّهُۥ عِوَجَا ۜ </span>
                   <span className="text-[#F4B858] text-[0.76em] mx-0.5">﴿١﴾</span>{' '}
-                  <span className="bg-[#F4B858]/22 text-[#FFE5B8] ring-1 ring-[#F4B858]/45 rounded-md px-0.5">
+                  <span className="bg-[#D99B2E]/28 text-[#F5F6FA] ring-1 ring-[#F4B858]/55 rounded-md px-0.5">
                     قَيِّمًا لِّيُنذِرَ بَأْسًا شَدِيدًا مِّن لَّدُنْهُ وَيُبَشِّرَ ٱلْمُؤْمِنِينَ ٱلَّذِينَ يَعْمَلُونَ ٱلصَّٰلِحَٰتِ
                   </span>{' '}
                   <span className="text-[#F4B858] text-[0.76em] mx-0.5 inline-flex items-center gap-0.5">
@@ -634,125 +662,188 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
         return (
           <div
             dir="rtl"
-            className="relative w-[390px] h-[786px] bg-[#10131A] text-[#F5F6FA] flex flex-col px-4 pt-4 pb-24 gap-4 overflow-hidden select-none text-start"
+            className="relative w-[390px] h-[786px] bg-[#10131A] text-[#F5F6FA] flex flex-col px-4 pt-4 pb-24 gap-3.5 overflow-hidden select-none text-start"
           >
-            {/* 1. Clean Header + Slim Daily Progress Meter matching redesigned AdhkarScreen */}
-            <header className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <h4 className="font-headline text-lg font-bold text-[#F5F6FA]">الأذكار والمسبحة</h4>
-                  <p className="text-[11px] text-[#A9ABB4]">حصنك اليومي من الأذكار والتسبيح بهدوء وسكينة</p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-2xl border bg-[#F4B858]/16 border-[#F4B858]/45 px-3 py-1.5 text-[11px] font-semibold text-[#FFD9A3] shrink-0">
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>الصوت مفعّل</span>
+            {/* 1. Minimal Calm Header with CounterRing SVG matching redesigned AdhkarScreen */}
+            <header className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#2A2E37]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {/* CounterRing (remaining = 11 out of 26) */}
+                <span className="relative inline-flex items-center justify-center w-10 h-10 shrink-0 tabular-nums">
+                  <svg width="40" height="40" viewBox="0 0 40 40" className="-rotate-90" aria-hidden="true">
+                    <circle cx="20" cy="20" r="18.5" fill="none" stroke="#2A2E37" strokeWidth="3" />
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="18.5"
+                      fill="none"
+                      stroke="#F4B858"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray={2 * Math.PI * 18.5}
+                      strokeDashoffset={2 * Math.PI * 18.5 * (1 - 15 / 26)}
+                    />
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center font-display font-bold text-xs text-[#F5F6FA]">
+                    11
+                  </span>
                 </span>
+
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <h4 className="font-display text-lg font-bold text-[#F5F6FA] leading-tight">
+                    الأذكار والمسبحة
+                  </h4>
+                  <p className="text-[11px] text-[#A9ABB4] tabular-nums">
+                    تبقّى 11 ذِكر لليوم
+                  </p>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2.5">
-                <div className="flex-1 h-1.5 rounded-full bg-[#1D2027] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-l from-[#F7C266] to-[#D99B2E]"
-                    style={{ width: '58%' }}
-                  />
-                </div>
-                <span className="text-[11px] font-semibold text-[#F4B858] tabular-nums shrink-0">
-                  15 / 26 اليوم
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#181B22] border border-[#2A2E37] text-[#F4B858]">
+                  <SoundWaveOnIcon className="w-4 h-4" aria-hidden={true} />
+                </span>
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#181B22] border border-[#2A2E37] text-[#FFD9A3]">
+                  <SunRadiantIcon className="w-4 h-4" aria-hidden={true} />
                 </span>
               </div>
             </header>
 
-            {/* 2. Uncluttered 4-Section Switcher */}
-            <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#191C23] border border-[#2A2E37]">
-              {['الصباح', 'المساء', 'بعد الصلاة', 'المسبحة'].map((tab) => {
-                const isActive = tab === 'المسبحة';
-                return (
+            {/* 2. 4-Tab 2-Line Switcher matching AdhkarScreen.tsx */}
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#141720] border border-[#2A2E37]">
+              {[
+                { label: 'الصباح', sub: 'تبقّى 3', Icon: FajrDawnIcon, done: false, active: false },
+                { label: 'المساء', sub: 'مكتمل ✓', Icon: MaghribSunsetIcon, done: true, active: false },
+                { label: 'بعد الصلاة', sub: 'تبقّى 4', Icon: MosqueHomeIcon, done: false, active: false },
+                { label: 'المسبحة', sub: 'تسبيح حر', Icon: TasbihBeadsIcon, done: false, active: true },
+              ].map(({ label, sub, Icon, done, active }) => (
+                <div
+                  key={label}
+                  className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 ${
+                    active ? 'bg-[#F4B858] text-[#281800]' : 'text-[#A9ABB4]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1 text-[10.5px] font-title font-bold whitespace-nowrap">
+                    <Icon className="w-3 h-3 shrink-0" aria-hidden={true} />
+                    <span>{label}</span>
+                  </span>
                   <span
-                    key={tab}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-title font-bold text-center ${
-                      isActive ? 'bg-[#F4B858] text-[#281800] shadow-sm' : 'text-[#A9ABB4]'
+                    className={`text-[9.5px] tabular-nums ${
+                      active
+                        ? 'opacity-90'
+                        : done
+                        ? 'text-[#3BC493] font-bold'
+                        : 'opacity-70'
                     }`}
                   >
-                    {tab}
+                    {sub}
                   </span>
-                );
-              })}
+                </div>
+              ))}
             </div>
 
-            {/* 3. Serene Tasbih Sanctuary Card matching AdhkarScreen */}
-            <div className="flex-1 rounded-3xl bg-[#191C23] border border-[#2A2E37] p-4 flex flex-col items-center justify-between shadow-sm">
-              <div className="w-full flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-[#10131A] border border-[#2A2E37]">
-                  <span className="px-3 py-1.5 rounded-xl bg-[#F4B858] text-[#281800] text-[11px] font-semibold tabular-nums shadow-sm">
+            {/* 3. Flat 2D Circular Tasbih Card matching RealisticTasbih.tsx */}
+            <div className="flex-1 rounded-2xl bg-[#191C23] border border-[#2A2E37] flex flex-col justify-between overflow-hidden">
+              {/* Top Control Row */}
+              <div className="px-3.5 py-2.5 border-b border-[#2A2E37] flex items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#141720] border border-[#2A2E37]">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#F4B858] text-[#281800] text-[10.5px] font-bold tabular-nums">
                     تسبيح ٣٣/٣٣/٣٤
                   </span>
-                  <span className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[#A9ABB4]">
+                  <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold text-[#A9ABB4]">
                     تسبيح مفتوح
                   </span>
                 </div>
-                <span className="w-9 h-9 rounded-xl bg-[#10131A] border border-[#2A2E37] inline-flex items-center justify-center text-[#A9ABB4]">
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <div className="flex items-center gap-1">
+                  <span className="w-8 h-8 rounded-xl bg-[#181B22] border border-[#2A2E37] inline-flex items-center justify-center text-[#F4B858]">
+                    <SoundWaveOnIcon className="w-3.5 h-3.5" aria-hidden={true} />
+                  </span>
+                  <span className="w-8 h-8 rounded-xl bg-[#181B22] border border-[#2A2E37] inline-flex items-center justify-center text-[#A9ABB4]">
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+              </div>
+
+              {/* 3 Phase Cards */}
+              <div className="px-3.5 pt-2.5 grid grid-cols-3 gap-1.5">
+                <div className="rounded-xl border bg-[#13221A] border-[#24523A] text-[#7CE0A6] px-1.5 py-1.5 text-center flex flex-col gap-0.5">
+                  <span className="font-title text-[10.5px] font-bold">سبحان الله</span>
+                  <span className="text-[10px] tabular-nums">33/33 ✓</span>
+                </div>
+                <div className="rounded-xl border bg-[#F2ECE4] border-[#F4B858] text-[#141619] px-1.5 py-1.5 text-center flex flex-col gap-0.5">
+                  <span className="font-title text-[10.5px] font-bold">الحمد لله</span>
+                  <span className="text-[10px] font-semibold tabular-nums">15/33</span>
+                </div>
+                <div className="rounded-xl border bg-[#181B22] border-[#2A2E37] text-[#A9ABB4] px-1.5 py-1.5 text-center flex flex-col gap-0.5">
+                  <span className="font-title text-[10.5px] font-bold">الله أكبر</span>
+                  <span className="text-[10px] tabular-nums">0/34</span>
+                </div>
+              </div>
+
+              {/* True Flat 2D Circular SVG Dial (Zero 3D Gradients/Shadows) */}
+              <div className="py-2 flex flex-col items-center justify-center gap-1.5">
+                <div className="relative w-[248px] h-[248px] flex items-center justify-center">
+                  <svg viewBox="0 0 280 280" className="absolute inset-0 w-full h-full" aria-hidden="true">
+                    <circle cx={TASBIH_CX} cy={TASBIH_CY} r={TASBIH_RADIUS - 18} fill="#181B22" stroke="#2A2E37" strokeWidth="1.2" />
+                    <circle cx={TASBIH_CX} cy={TASBIH_CY} r={TASBIH_RADIUS} fill="none" stroke="#2A2E37" strokeWidth="1.6" />
+                    {TASBIH_RING_BEADS.map((b) => {
+                      const r = b.isCurrent ? 7.2 : b.isDivider ? 6.2 : 5.1;
+                      return (
+                        <g key={b.beadNum}>
+                          {b.isCurrent && (
+                            <circle
+                              cx={b.x}
+                              cy={b.y}
+                              r={10.8}
+                              fill="none"
+                              stroke="#D49A34"
+                              strokeWidth="1.6"
+                              strokeOpacity="0.55"
+                            />
+                          )}
+                          <circle
+                            cx={b.x}
+                            cy={b.y}
+                            r={r}
+                            fill={b.isFilled ? '#D49A34' : b.isDivider ? '#585E6E' : '#2A2E37'}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  <div className="relative z-10 flex flex-col items-center justify-center text-center px-6">
+                    <span className="font-quran text-lg font-bold text-[#F5F6FA] leading-snug">
+                      الحمد لله
+                    </span>
+                    <span className="mt-1 font-display text-[46px] leading-none font-bold text-[#F5F6FA] tabular-nums">
+                      15
+                    </span>
+                    <span className="mt-1 text-[11px] font-bold text-[#F4B858] tabular-nums">
+                      من 33
+                    </span>
+                    <span className="mt-1.5 text-[10px] text-[#A9ABB4]">اضغط للتسبيح</span>
+                  </div>
+                </div>
+
+                <span className="text-[10.5px] text-[#A9ABB4] tabular-nums">
+                  مجموع اليوم: 48 تسبيحة
                 </span>
               </div>
 
-              <div className="w-full grid grid-cols-3 gap-2">
-                <div className="rounded-2xl border bg-emerald-500/10 border-emerald-500/35 text-emerald-300 px-2 py-2.5 text-center flex flex-col gap-0.5">
-                  <div className="font-title text-[11px] font-bold">سبحان الله</div>
-                  <div className="text-[11px] tabular-nums">33/33 ✓</div>
-                </div>
-                <div className="rounded-2xl border bg-[#F4B858]/16 border-[#F4B858] text-[#FFD9A3] px-2 py-2.5 text-center flex flex-col gap-0.5">
-                  <div className="font-title text-[11px] font-bold">الحمد لله</div>
-                  <div className="text-[11px] tabular-nums">15/33</div>
-                </div>
-                <div className="rounded-2xl border bg-[#10131A]/75 border-[#2A2E37] text-[#A9ABB4] px-2 py-2.5 text-center flex flex-col gap-0.5">
-                  <div className="font-title text-[11px] font-bold">الله أكبر</div>
-                  <div className="text-[11px] tabular-nums">0/34</div>
-                </div>
-              </div>
-
-              {/* Fixed 276px Rotating Amber Tasbih Stage */}
-              <div className="relative w-full h-[276px] flex items-center justify-center">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute w-52 h-52 rounded-full bg-[radial-gradient(circle,rgba(244,184,88,0.14)_0%,transparent_72%)]"
-                />
-                <svg viewBox="0 0 268 268" className="absolute w-[260px] h-[260px]" aria-hidden="true">
-                  <circle cx="134" cy="134" r="112" fill="none" stroke="#C69749" strokeOpacity="0.35" strokeWidth="1.6" />
-                  <polygon points="134,8 129,15 139,15" fill="#F4B858" />
-                  {Array.from({ length: 33 }, (_, idx) => {
-                    const angleRad = ((idx * (360 / 33) - 90) * Math.PI) / 180;
-                    const bx = 134 + Math.cos(angleRad) * 112;
-                    const by = 134 + Math.sin(angleRad) * 112;
-                    const isImamah = idx === 0;
-                    const isPassed = idx > 0 && idx <= 15;
-                    const isCurrent = idx === 15;
-                    return (
-                      <g key={idx}>
-                        <circle
-                          cx={bx}
-                          cy={by}
-                          r={isImamah ? 7 : isCurrent ? 6.2 : 5}
-                          fill={isImamah ? '#D98A1C' : isPassed || isCurrent ? '#F4B858' : '#8B6B43'}
-                          fillOpacity={isImamah || isPassed || isCurrent ? 1 : 0.42}
-                          stroke={isCurrent ? '#FFF5D1' : isImamah ? '#FFE0A3' : 'rgba(40,24,0,0.25)'}
-                          strokeWidth={isCurrent ? 1.6 : 0.8}
-                        />
-                        {(isPassed || isCurrent || isImamah) && (
-                          <circle cx={bx - 1.4} cy={by - 1.4} r={isImamah ? 1.8 : 1.3} fill="#FFF9E6" fillOpacity="0.7" />
-                        )}
-                      </g>
-                    );
-                  })}
-                </svg>
-
-                <div className="relative z-10 w-44 h-44 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-[0_10px_24px_rgba(244,184,88,0.28)] flex flex-col items-center justify-center gap-0.5">
-                  <span className="font-title text-xs font-bold">الحمد لله</span>
-                  <span className="font-display text-4xl font-bold tabular-nums">15</span>
-                  <span className="text-[11px] font-medium tabular-nums">من ٣٣</span>
+              {/* Bottom Android Home Widget Row matching RealisticTasbih.tsx */}
+              <div className="px-3.5 py-2.5 border-t border-[#2A2E37]">
+                <div className="rounded-xl bg-[#181B22] border border-[#2A2E37] px-3 py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <WidgetMosaicIcon className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden={true} />
+                    <span className="font-title text-[10.5px] font-bold text-[#F5F6FA] truncate">
+                      إضافة ويدجت المسبحة للشاشة الرئيسية
+                    </span>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-[#F4B858] text-[#281800] px-2.5 py-1 text-[10px] font-bold">
+                    إضافة
+                  </span>
                 </div>
               </div>
-
-              <span className="text-[11px] text-[#A9ABB4]">اضغط في منتصف المسبحة للتسبيح</span>
             </div>
 
             <PhoneBottomNav active="adhkar" />
@@ -765,7 +856,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
     <section
       id="screenshots"
       aria-label="صور من داخل التطبيق"
-      className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-16 sm:py-20 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]/80"
+      className="w-full max-w-6xl mx-auto px-5 sm:px-6 py-14 sm:py-18 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37]/80"
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
         <div>
@@ -816,12 +907,6 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                     : 'bg-transparent border-[#D4C4B1]/80 dark:border-[#2A2E37]/80 hover:bg-[#F2F3FD]/70 dark:hover:bg-[#191C23]/60 hover:border-[#F4B858]/40'
                 }`}
               >
-                {isSelected && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-3 bottom-3 right-0 w-1 rounded-l-full bg-[#F4B858]"
-                  />
-                )}
                 <div className="flex items-start gap-3.5">
                   <span
                     className={`font-display text-sm font-bold tabular-nums pt-0.5 transition-colors ${

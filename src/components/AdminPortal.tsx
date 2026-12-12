@@ -15,11 +15,14 @@ import {
   Wrench,
 } from 'lucide-react';
 import { normalizeGithubRepo, saveGithubRepoLocal } from '../utils/appUpdater';
+import { authenticateAdminSession } from '../utils/adminAuth';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
 
 interface AdminPortalProps {
+  authToken: string | null;
+  onAuthTokenChange: (token: string | null) => void;
   onBackToWebsite: () => void;
   onOpenLabModal: () => void;
   onPreviewSplash: () => void;
@@ -46,19 +49,15 @@ interface HealthCheckItem {
 }
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
+  authToken,
+  onAuthTokenChange,
   onBackToWebsite,
   onOpenLabModal,
   onPreviewSplash,
   onPreviewOnboarding,
   onEnterMobilePreview,
 }) => {
-  const [loadingStatus, setLoadingStatus] = useState(true);
-  const [configured, setConfigured] = useState(true);
-  const [envLocked, setEnvLocked] = useState(false);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-
   const [passcode, setPasscode] = useState('');
-  const [confirmPasscode, setConfirmPasscode] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -81,88 +80,67 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     hasGithubTokenEnv: boolean;
   } | null>(null);
 
-  const fetchOverview = useCallback(async (token: string) => {
-    const res = await fetch('/api/v1/admin/overview', {
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (res.status === 401) {
-      setAuthToken(null);
-      return;
-    }
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      githubRepo?: string;
-      siteConfig?: { announcementText?: string; customApkUrl?: string };
-      releaseMeta?: ReleaseMeta | null;
-      envStatus?: {
-        hasAdminPasscodeEnv: boolean;
-        hasGithubRepoEnv: boolean;
-        hasGithubTokenEnv: boolean;
-      };
-    };
-    setGithubRepo(data.githubRepo || '');
-    setAnnouncementText(data.siteConfig?.announcementText || '');
-    setCustomApkUrl(data.siteConfig?.customApkUrl || '');
-    setReleaseMeta(data.releaseMeta ?? null);
-    setEnvStatus(data.envStatus ?? null);
-  }, []);
+  const fetchOverview = useCallback(
+    async (token: string) => {
+      try {
+        const res = await fetch('/api/v1/admin/overview', {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (res.status === 401) {
+          onAuthTokenChange(null);
+          return;
+        }
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          githubRepo?: string;
+          siteConfig?: { announcementText?: string; customApkUrl?: string };
+          releaseMeta?: ReleaseMeta | null;
+          envStatus?: {
+            hasAdminPasscodeEnv: boolean;
+            hasGithubRepoEnv: boolean;
+            hasGithubTokenEnv: boolean;
+          };
+        };
+        setGithubRepo(data.githubRepo || '');
+        setAnnouncementText(data.siteConfig?.announcementText || '');
+        setCustomApkUrl(data.siteConfig?.customApkUrl || '');
+        setReleaseMeta(data.releaseMeta ?? null);
+        setEnvStatus(data.envStatus ?? null);
+      } catch {
+        // Ignore network error when inspecting locally
+      }
+    },
+    [onAuthTokenChange]
+  );
 
   useEffect(() => {
-    let active = true;
-    void fetch('/api/v1/admin/status', { headers: { Accept: 'application/json' } })
-      .then(async (r) => {
-        if (!r.ok) return null;
-        return (await r.json()) as { configured: boolean; envLocked: boolean };
-      })
-      .then((status) => {
-        if (!active || !status) return;
-        setConfigured(status.configured);
-        setEnvLocked(status.envLocked);
-      })
-      .finally(() => {
-        if (active) setLoadingStatus(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (authToken) {
+      void fetchOverview(authToken);
+    }
+  }, [authToken, fetchOverview]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    if (!configured && passcode !== confirmPasscode) {
-      setAuthError('كلمتا المرور غير متطابقتين');
-      return;
-    }
-    if (passcode.trim().length < 4) {
-      setAuthError('أدخل كلمة مرور من ٤ أحرف على الأقل');
+    if (!passcode.trim()) {
+      setAuthError('يرجى إدخال كلمة المرور');
       return;
     }
     setAuthBusy(true);
     try {
-      const endpoint = configured ? '/api/v1/admin/login' : '/api/v1/admin/setup';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: passcode.trim() }),
-      });
-      const body = (await res.json()) as { ok?: boolean; token?: string; error?: string };
-      if (!res.ok || !body.token) {
-        setAuthError(body.error || 'تعذر تسجيل الدخول');
+      const result = await authenticateAdminSession(passcode);
+      if (!result.ok || !result.token) {
+        setAuthError(result.error || 'كلمة المرور غير صحيحة');
         return;
       }
-      setAuthToken(body.token);
-      setConfigured(true);
+      onAuthTokenChange(result.token);
       setPasscode('');
-      setConfirmPasscode('');
       triggerHaptic('success');
       uiSounds.playSoftTap();
-      await fetchOverview(body.token);
-    } catch {
-      setAuthError('تعذر الاتصال بالخادم');
+      await fetchOverview(result.token);
     } finally {
       setAuthBusy(false);
     }
@@ -179,7 +157,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         // Ignore
       }
     }
-    setAuthToken(null);
+    onAuthTokenChange(null);
     setHealthChecks(null);
   };
 
@@ -301,7 +279,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className="w-8 h-8 rounded-lg object-cover border border-[#F4B858]/35 shrink-0"
             />
             <span className="font-display text-base sm:text-lg font-bold whitespace-nowrap truncate">
-              بوابة الإدارة · صلاتك
+              بوابة الإدارة الخاصة · صلاتك
             </span>
           </div>
 
@@ -329,24 +307,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       </header>
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-6 py-8 sm:py-12">
-        {loadingStatus ? (
-          <div className="py-20 text-center text-sm text-[#504537] dark:text-[#A9ABB4]">
-            جارٍ التحقق من حالة الإدارة...
-          </div>
-        ) : !authToken ? (
+        {!authToken ? (
           <div className="max-w-md mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-6 sm:p-8 flex flex-col gap-5">
             <div className="flex items-center gap-3">
               <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/15 border border-[#F4B858]/35 text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" aria-hidden="true" />
               </span>
               <div>
-                <h1 className="font-display text-xl font-bold">
-                  {configured ? 'دخول المشرف' : 'إعداد كلمة مرور المشرف'}
-                </h1>
+                <h1 className="font-display text-xl font-bold">دخول المالك فقط</h1>
                 <p className="text-xs text-[#504537] dark:text-[#A9ABB4]">
-                  {configured
-                    ? 'أدخل كلمة مرور الإدارة للتحكم بالربط التلقائي وإعدادات الموقع'
-                    : 'أول دخول: أنشئ كلمة مرور خاصة بك لحماية صفحة الإدارة'}
+                  هذه اللوحة خاصة بصاحب التطبيق ومحمية بكلمة المرور
                 </p>
               </div>
             </div>
@@ -361,26 +331,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="••••••••"
-                  autoComplete={configured ? 'current-password' : 'new-password'}
+                  autoFocus
+                  autoComplete="current-password"
                   className="w-full rounded-xl bg-[#F9F9FF] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] px-3.5 py-2.5 min-h-[46px] text-sm focus:outline-none focus:border-[#F4B858]"
                 />
               </div>
-
-              {!configured && (
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold text-[#504537] dark:text-[#CBD0DC]">
-                    تأكيد كلمة المرور
-                  </label>
-                  <input
-                    type="password"
-                    value={confirmPasscode}
-                    onChange={(e) => setConfirmPasscode(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    className="w-full rounded-xl bg-[#F9F9FF] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] px-3.5 py-2.5 min-h-[46px] text-sm focus:outline-none focus:border-[#F4B858]"
-                  />
-                </div>
-              )}
 
               {authError && <p className="text-xs font-medium text-rose-500">{authError}</p>}
 
@@ -389,11 +344,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 disabled={authBusy}
                 className="w-full rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[48px] text-sm font-bold disabled:opacity-60"
               >
-                {authBusy
-                  ? 'جارٍ التحقق...'
-                  : configured
-                  ? 'دخول لبوابة الإدارة'
-                  : 'حفظ كلمة المرور والدخول'}
+                {authBusy ? 'جارٍ التحقق...' : 'دخول لبوابة الإدارة'}
               </button>
             </form>
           </div>
@@ -585,7 +536,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                       <span>حماية الجلسة والبيئة</span>
                     </span>
                     <span>
-                      كلمة مرور البيئة: {envStatus.hasAdminPasscodeEnv || envLocked ? 'مضبوطة ✓' : 'مضبوطة محلياً على الخادم ✓'}
+                      حماية كلمة المرور: {envStatus.hasAdminPasscodeEnv ? 'مضبوطة عبر متغير البيئة ✓' : 'مضبوطة ومشفّرة على الخادم ✓'}
                     </span>
                     <span>رمز GitHub الخاص بالخادم: {envStatus.hasGithubTokenEnv ? 'مفعّل ✓' : 'اختياري (غير مطلوب للمستودع العام)'}</span>
                   </div>

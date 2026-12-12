@@ -43,13 +43,7 @@ import {
   claimNewlyUnlockedBadges,
   countPrayerDayCompleted,
 } from './utils/achievementsEngine';
-import {
-  applyColorConfigToDocument,
-  loadColorConfig,
-  SalatColorConfig,
-  saveColorConfig,
-} from './utils/themeColors';
-import { Download, X } from 'lucide-react';
+import { Download, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
 import {
   ApkInstallProgress,
   AvailableAppUpdate,
@@ -295,7 +289,10 @@ export default function App() {
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [hadithModalOpen, setHadithModalOpen] = useState(false);
   const [settings, setSettings] = useState<SalatSettings>(loadSalatSettings);
-  const [colorConfig, setColorConfig] = useState<SalatColorConfig>(loadColorConfig);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [simOffsetMs, setSimOffsetMs] = useState<number>(0);
+  const simOffsetRef = useRef<number>(0);
+  simOffsetRef.current = simOffsetMs;
   const [devPreviewOpen, setDevPreviewOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('test') === '1';
@@ -323,14 +320,22 @@ export default function App() {
 
   const [adminOpen, setAdminOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return window.location.pathname === '/admin' || window.location.hash === '#admin';
+    const sp = new URLSearchParams(window.location.search);
+    return (
+      window.location.pathname === '/admin' ||
+      window.location.hash === '#admin' ||
+      sp.get('admin') === '1'
+    );
   });
 
   const [websiteSplashVisible, setWebsiteSplashVisible] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const sp = new URLSearchParams(window.location.search);
     const isDirectAdmin =
-      window.location.pathname === '/admin' || window.location.hash === '#admin';
+      window.location.pathname === '/admin' ||
+      window.location.hash === '#admin' ||
+      sp.get('admin') === '1' ||
+      sp.get('test') === '1';
     const isAppMode =
       Boolean((window as { SalatNative?: unknown }).SalatNative) || sp.get('mode') === 'app';
     return !isDirectAdmin && !isAppMode;
@@ -366,7 +371,12 @@ export default function App() {
 
   useEffect(() => {
     const syncAdminRoute = () => {
-      setAdminOpen(window.location.pathname === '/admin' || window.location.hash === '#admin');
+      const sp = new URLSearchParams(window.location.search);
+      setAdminOpen(
+        window.location.pathname === '/admin' ||
+          window.location.hash === '#admin' ||
+          sp.get('admin') === '1'
+      );
     };
     window.addEventListener('hashchange', syncAdminRoute);
     window.addEventListener('popstate', syncAdminRoute);
@@ -377,6 +387,7 @@ export default function App() {
   }, []);
 
   const handleOpenAdmin = useCallback(() => {
+    setWebsiteSplashVisible(false);
     setAdminOpen(true);
     try {
       window.location.hash = 'admin';
@@ -448,11 +459,6 @@ export default function App() {
     const nativeBridge = (window as { SalatNative?: { syncSettings?: (s: string) => void } })
       .SalatNative;
     nativeBridge?.syncSettings?.(JSON.stringify(next));
-  }, []);
-
-  const handleUpdateColorConfig = useCallback((next: SalatColorConfig) => {
-    setColorConfig(next);
-    saveColorConfig(next);
   }, []);
 
   // Sync Lite Mode CSS class for low-end / very weak phones
@@ -630,12 +636,19 @@ export default function App() {
     };
   }, [syncFromNativeConfirmations]);
 
-  // Secret keyboard shortcut Ctrl+Shift+T (or Cmd+Shift+T) to open private developer test panel
+  // Secret keyboard shortcuts: Ctrl+Shift+T (Tester Lab) and Ctrl+Shift+A (Private Admin)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 't') {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 't') {
         e.preventDefault();
         setDevPreviewOpen((prev) => !prev);
+      } else if (key === 'a') {
+        e.preventDefault();
+        setWebsiteSplashVisible(false);
+        setPreviewMobileApp(false);
+        setAdminOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -687,7 +700,7 @@ export default function App() {
     }
   }, [schedule.localDateKey]);
 
-  // Sync dark class & active custom color tokens on <html>
+  // Sync dark class on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -700,8 +713,7 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
-    applyColorConfigToDocument(colorConfig, theme);
-  }, [theme, colorConfig]);
+  }, [theme]);
 
   const locksMountedRef = useRef(false);
   // Persist Focus Lock queue & sync safely with Android native SharedPreferences
@@ -784,37 +796,39 @@ export default function App() {
     }
   }, [activeRepeatPrayer]);
 
-  // Smooth heartbeat clock (pauses when tab is hidden) + exact midnight wakeup + visibility refresh
+  // Smooth heartbeat clock (1s when virtual time simulator is active, 30s normally for Infinix Hot 8 efficiency)
   useEffect(() => {
+    const intervalMs = simOffsetMs !== 0 ? 1000 : 30_000;
     const id = window.setInterval(() => {
       if (document.hidden) return;
-      setNow(new Date());
-    }, 30_000);
+      setNow(new Date(Date.now() + simOffsetRef.current));
+    }, intervalMs);
 
     // Compute ms until local midnight so daily renewal fires promptly even if app stays open
     let midnightTimerId: number | null = null;
     try {
+      const simDate = new Date(Date.now() + simOffsetRef.current);
       const parts = new Intl.DateTimeFormat('en-GB', {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         hourCycle: 'h23',
         timeZone: city.timeZone,
-      }).formatToParts(new Date());
+      }).formatToParts(simDate);
       const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
       const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
       const ss = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
       const secsLeftToday = Math.max(2, 86400 - (hh * 3600 + mm * 60 + ss) + 1);
       midnightTimerId = window.setTimeout(() => {
-        setNow(new Date());
+        setNow(new Date(Date.now() + simOffsetRef.current));
       }, secsLeftToday * 1000);
     } catch {
-      // Fallback ignored; 20s heartbeat still refreshes midnight cleanly
+      // Fallback ignored; heartbeat still refreshes midnight cleanly
     }
 
     const handleWakeRefresh = () => {
       if (document.visibilityState !== 'hidden') {
-        setNow(new Date());
+        setNow(new Date(Date.now() + simOffsetRef.current));
       }
     };
     document.addEventListener('visibilitychange', handleWakeRefresh);
@@ -828,7 +842,7 @@ export default function App() {
       window.removeEventListener('focus', handleWakeRefresh);
       window.removeEventListener('pageshow', handleWakeRefresh);
     };
-  }, [city.timeZone, schedule.localDateKey]);
+  }, [city.timeZone, schedule.localDateKey, simOffsetMs]);
 
   // Silently unlock background audio on the user's first interaction
   useEffect(() => {
@@ -923,10 +937,10 @@ export default function App() {
       if (!prayer.isObligatory) return;
       quranAudio.stop();
       setShowSplash(false);
+      const nowTs = Date.now() + simOffsetRef.current;
       const key = `${schedule.localDateKey}-${prayer.id}`;
 
       if (settings.reminderMode === 'repeat_reminder' && !options?.forceLock) {
-        const nowTs = Date.now();
         setActiveRepeatPrayer({
           key,
           dateKey: schedule.localDateKey,
@@ -953,7 +967,7 @@ export default function App() {
         prayerId: prayer.id,
         prayerNameAr: prayer.nameAr,
         time24h: prayer.formatted24h,
-        triggeredAt: Date.now(),
+        triggeredAt: nowTs,
       };
       enqueueLock(lockItem);
       setActiveAdhanPrayer(lockItem);
@@ -970,7 +984,7 @@ export default function App() {
 
   // Schedule an exact timeout for the earliest upcoming prayer, pre-Adhan alert, or repeat reminder
   useEffect(() => {
-    const nowMs = Date.now();
+    const nowMs = Date.now() + simOffsetRef.current;
     const maxAheadMs = 24 * 60 * 60 * 1000;
     const candidates: number[] = [];
 
@@ -1001,7 +1015,7 @@ export default function App() {
     const delayMs = Math.max(50, earliestMs - nowMs + 80);
 
     const timerId = window.setTimeout(() => {
-      setNow(new Date());
+      setNow(new Date(Date.now() + simOffsetRef.current));
     }, delayMs);
 
     return () => window.clearTimeout(timerId);
@@ -1011,6 +1025,7 @@ export default function App() {
     settings.reminderMode,
     settings.repeatReminderMinutes,
     activeRepeatPrayer,
+    simOffsetMs,
   ]);
 
   // Listen to Service Worker notification clicks/actions & URL query launch actions
@@ -1093,9 +1108,9 @@ export default function App() {
   const triggeredAlertsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // On Android APK, native PrayerScheduler + PrayerOverlayService + PrayerAlarmReceiver exclusively handles background alerts
-    // In regular website visitor mode, avoid background Adhan/Focus-Lock alarm loops
-    if (isAndroidNativeShell || !useNativeAppShell) return;
+    // On real Android APK without virtual simulation active, native services handle background alerts.
+    // In interactive preview or virtual clock simulator, run web watcher seamlessly.
+    if ((isAndroidNativeShell && simOffsetRef.current === 0) || !useNativeAppShell) return;
 
     const prevMs = lastCheckedMsRef.current;
     const currMs = now.getTime();
@@ -1634,11 +1649,104 @@ export default function App() {
     const { schedule: sched, todayCompleted: doneMap, markPrayerCompleted: mark } = homeStateRef.current;
     if (doneMap[prayerId]) return;
     const p = sched.prayers.find((item) => item.id === prayerId);
-    if (p?.isObligatory && p.time.getTime() > Date.now()) {
+    if (p?.isObligatory && p.time.getTime() > Date.now() + simOffsetRef.current) {
       return;
     }
     mark(sched.localDateKey, prayerId, true, p?.nameAr, true);
   }, []);
+
+  const ensureInteractiveAppForSim = useCallback(() => {
+    setAdminOpen(false);
+    setWebsiteSplashVisible(false);
+    setShowSplash(false);
+    setShowOnboarding(false);
+    setPreviewMobileApp(true);
+  }, []);
+
+  const jumpToVirtualMs = useCallback(
+    (targetMs: number, clearTriggers = true) => {
+      ensureInteractiveAppForSim();
+      const nextOffset = targetMs - Date.now();
+      simOffsetRef.current = nextOffset;
+      setSimOffsetMs(nextOffset);
+      lastCheckedMsRef.current = targetMs - 100;
+      if (clearTriggers) {
+        triggeredKeysRef.current.clear();
+        triggeredAlertsRef.current.clear();
+      }
+      setNow(new Date(targetMs));
+    },
+    [ensureInteractiveAppForSim]
+  );
+
+  const handleJumpSimDays = useCallback(
+    (days: number) => {
+      const currentVirtual = Date.now() + simOffsetRef.current;
+      jumpToVirtualMs(currentVirtual + days * 24 * 60 * 60 * 1000, true);
+    },
+    [jumpToVirtualMs]
+  );
+
+  const handleJumpBeforeMidnight = useCallback(() => {
+    const currentVirtual = Date.now() + simOffsetRef.current;
+    let deltaSecs = 10;
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+        timeZone: city.timeZone,
+      }).formatToParts(new Date(currentVirtual));
+      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+      const ss = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
+      const targetSec = 23 * 3600 + 59 * 60 + 55;
+      const currentSec = hh * 3600 + mm * 60 + ss;
+      deltaSecs = targetSec - currentSec;
+    } catch {
+      deltaSecs = 10;
+    }
+    jumpToVirtualMs(currentVirtual + deltaSecs * 1000, true);
+  }, [city.timeZone, jumpToVirtualMs]);
+
+  const handleResetSimTime = useCallback(() => {
+    const realMs = Date.now();
+    simOffsetRef.current = 0;
+    setSimOffsetMs(0);
+    lastCheckedMsRef.current = realMs;
+    triggeredKeysRef.current.clear();
+    triggeredAlertsRef.current.clear();
+    setNow(new Date(realMs));
+  }, []);
+
+  const handleJumpBeforePrayer = useCallback(
+    (prayer: PrayerEntry) => {
+      void adhanAudio.unlock();
+      // If prayer was already marked completed during an earlier test, uncheck it so full arrival triggers cleanly
+      if (completedByDate[schedule.localDateKey]?.[prayer.id]) {
+        setCompletedByDate((prev) => {
+          const prevDay = prev[schedule.localDateKey] ?? {};
+          const updated = {
+            ...prev,
+            [schedule.localDateKey]: { ...prevDay, [prayer.id]: false },
+          };
+          try {
+            localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
+          } catch {
+            // Ignore storage error
+          }
+          return updated;
+        });
+      }
+      setActiveAdhanPrayer(null);
+      setPendingLocks([]);
+      setActiveRepeatPrayer(null);
+      setActiveTab('home');
+      jumpToVirtualMs(prayer.time.getTime() - 4000, true);
+    },
+    [completedByDate, schedule.localDateKey, jumpToVirtualMs]
+  );
 
   const handleConfirmCurrentLock = (lockItem: PendingPrayerLock) => {
     const remaining = pendingLocks.filter((item) => item.key !== lockItem.key);
@@ -1704,17 +1812,220 @@ export default function App() {
     );
   }
 
+  // Build shared DevPreviewModal node so it can open from website OR app seamlessly
+  const devPreviewModalNode = devPreviewOpen ? (
+    <DevPreviewModal
+      isOpen={devPreviewOpen}
+      authToken={adminToken}
+      onAuthTokenChange={setAdminToken}
+      prayers={schedule.prayers}
+      simulatedNow={now}
+      simOffsetMs={simOffsetMs}
+      hijriDateAr={schedule.hijriDateAr}
+      gregorianDateAr={schedule.gregorianDateAr}
+      timeZone={city.timeZone}
+      onJumpDays={handleJumpSimDays}
+      onJumpBeforeMidnight={handleJumpBeforeMidnight}
+      onResetSimTime={handleResetSimTime}
+      onJumpBeforePrayer={handleJumpBeforePrayer}
+      onTriggerAdhanFlow={(prayer) => {
+        ensureInteractiveAppForSim();
+        setDevForceLockPreview(true);
+        triggerPrayerArrival(prayer, { forceLock: true });
+      }}
+      onTriggerReminderDirect={(prayer) => {
+        ensureInteractiveAppForSim();
+        setDevForceLockPreview(true);
+        enqueueLock({
+          key: `${schedule.localDateKey}-${prayer.id}`,
+          dateKey: schedule.localDateKey,
+          prayerId: prayer.id,
+          prayerNameAr: prayer.nameAr,
+          time24h: prayer.formatted24h,
+          triggeredAt: Date.now() + simOffsetRef.current,
+        });
+      }}
+      onTriggerOverlapFlow={() => {
+        const maghrib = schedule.prayers.find((p) => p.id === 'maghrib');
+        const isha = schedule.prayers.find((p) => p.id === 'isha');
+        if (!maghrib || !isha) return;
+        ensureInteractiveAppForSim();
+        setDevForceLockPreview(true);
+        const nowTs = Date.now() + simOffsetRef.current;
+        const mLock: PendingPrayerLock = {
+          key: `${schedule.localDateKey}-maghrib`,
+          dateKey: schedule.localDateKey,
+          prayerId: 'maghrib',
+          prayerNameAr: maghrib.nameAr,
+          time24h: maghrib.formatted24h,
+          triggeredAt: nowTs,
+        };
+        const iLock: PendingPrayerLock = {
+          key: `${schedule.localDateKey}-isha`,
+          dateKey: schedule.localDateKey,
+          prayerId: 'isha',
+          prayerNameAr: isha.nameAr,
+          time24h: isha.formatted24h,
+          triggeredAt: nowTs + 1000,
+        };
+        enqueueLock(mLock);
+        enqueueLock(iLock);
+        setActiveAdhanPrayer(iLock);
+      }}
+      onTriggerRepeatReminderTest={() => {
+        ensureInteractiveAppForSim();
+        const targetPrayer =
+          (schedule.nextPrayer.isObligatory && !todayCompleted[schedule.nextPrayer.id]
+            ? schedule.nextPrayer
+            : schedule.prayers.find((p) => p.isObligatory && !todayCompleted[p.id])) ??
+          schedule.prayers.find((p) => p.isObligatory) ??
+          schedule.nextPrayer;
+        if (todayCompleted[targetPrayer.id]) {
+          setCompletedByDate((prev) => {
+            const prevDay = prev[schedule.localDateKey] ?? {};
+            const updatedDay = { ...prevDay, [targetPrayer.id]: false };
+            return pruneOldLogs({ ...prev, [schedule.localDateKey]: updatedDay });
+          });
+        }
+        const nowTs = Date.now() + simOffsetRef.current;
+        setActiveTab('home');
+        setActiveRepeatPrayer({
+          key: `${schedule.localDateKey}-${targetPrayer.id}`,
+          dateKey: schedule.localDateKey,
+          prayerId: targetPrayer.id,
+          prayerNameAr: targetPrayer.nameAr,
+          time24h: targetPrayer.formatted24h,
+          triggeredAt: nowTs,
+          lastNotifiedAt: nowTs,
+          repeatCount: 1,
+        });
+        void showAdhanNotification({
+          prayerId: targetPrayer.id,
+          prayerNameAr: targetPrayer.nameAr,
+          cityNameAr: city.nameAr,
+          time24h: targetPrayer.formatted24h,
+          dateKey: schedule.localDateKey,
+        });
+      }}
+      onTriggerTestNotification={() => {
+        const target = schedule.nextPrayer;
+        void (async () => {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            await Notification.requestPermission();
+          }
+          await showAdhanNotification({
+            prayerId: target.id,
+            prayerNameAr: target.nameAr,
+            cityNameAr: city.nameAr,
+            time24h: target.formatted24h,
+            dateKey: schedule.localDateKey,
+          });
+        })();
+      }}
+      onCompleteAllTodayPrayers={() => {
+        ensureInteractiveAppForSim();
+        setCompletedByDate((prev) => {
+          const updatedDay: Record<string, boolean> = {
+            fajr: true,
+            dhuhr: true,
+            asr: true,
+            maghrib: true,
+            isha: true,
+          };
+          const updated = pruneOldLogs({
+            ...prev,
+            [schedule.localDateKey]: updatedDay,
+          });
+          try {
+            localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
+          } catch {
+            // Ignore storage error
+          }
+          const nextSummary = buildAchievementsSummary(updated, schedule.localDateKey);
+          const newlyUnlockedBadges = claimNewlyUnlockedBadges(nextSummary.badges);
+          setActiveReward({
+            type: 'full-day',
+            prayerId: 'isha',
+            prayerNameAr: 'العشاء',
+            completedCount: 5,
+            streakDays: nextSummary.streak.currentStreakDays,
+            bestStreakDays: nextSummary.streak.bestStreakDays,
+            totalFullDays: nextSummary.streak.totalFullDays,
+            totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+            last7Days: nextSummary.streak.last7Days,
+            nextMilestone: nextSummary.streak.nextMilestone,
+            newlyUnlockedBadges,
+          });
+          return updated;
+        });
+        triggerHaptic('milestone');
+        uiSounds.playFullDayCelebrationSound();
+      }}
+      onResetTodayCompleted={() => {
+        ensureInteractiveAppForSim();
+        setActiveRepeatPrayer(null);
+        setPendingLocks([]);
+        setDevForceLockPreview(false);
+        setCompletedByDate((prev) => {
+          const updated = { ...prev, [schedule.localDateKey]: {} };
+          try {
+            localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
+          } catch {
+            // Ignore storage error
+          }
+          return updated;
+        });
+        uiSounds.playSoftTap();
+      }}
+      onPreviewSurahReward={() => {
+        ensureInteractiveAppForSim();
+        triggerHaptic('celebrate');
+        uiSounds.playQuranRewardSound(false);
+        setDevQuranReward(
+          getSurahRewardState({
+            surahNumber: 18,
+            surahName: 'سُورَةُ ٱلْكَهْفِ',
+            completedSurahsCount: 18,
+            readPagesCount: 304,
+            khatmahCount: 1,
+          })
+        );
+      }}
+      onPreviewKhatmahReward={() => {
+        ensureInteractiveAppForSim();
+        triggerHaptic('milestone');
+        uiSounds.playQuranRewardSound(true);
+        setDevQuranReward(
+          getKhatmahRewardState({
+            completedSurahsCount: 114,
+            readPagesCount: 604,
+            khatmahCount: 1,
+          })
+        );
+      }}
+      onReplaySplash={() => {
+        ensureInteractiveAppForSim();
+        setShowSplash(true);
+      }}
+      onReplayOnboarding={() => {
+        ensureInteractiveAppForSim();
+        setShowOnboarding(true);
+      }}
+      onClose={() => setDevPreviewOpen(false)}
+    />
+  ) : null;
+
   // Website Visitor Experience & Protected Admin Portal
   if (!useNativeAppShell) {
     if (adminOpen) {
       return (
         <Suspense fallback={<TabFallback />}>
           <AdminPortal
+            authToken={adminToken}
+            onAuthTokenChange={setAdminToken}
             onBackToWebsite={handleCloseAdmin}
             onOpenLabModal={() => {
-              setPreviewMobileApp(true);
-              setShowSplash(false);
-              setShowOnboarding(false);
+              ensureInteractiveAppForSim();
               setDevPreviewOpen(true);
             }}
             onPreviewSplash={() => {
@@ -1729,6 +2040,7 @@ export default function App() {
             }}
             onEnterMobilePreview={handleEnterMobileApp}
           />
+          {devPreviewModalNode}
         </Suspense>
       );
     }
@@ -1748,20 +2060,11 @@ export default function App() {
           schedule={schedule}
           currentHadith={HADITHS[hadithIndex]}
           theme={theme}
-          uiSoundsEnabled={settings.uiSoundsEnabled}
-          onToggleUiSounds={() => {
-            const nextEnabled = !settings.uiSoundsEnabled;
-            handleUpdateSettings({ ...settings, uiSoundsEnabled: nextEnabled });
-            if (nextEnabled) {
-              uiSounds.setEnabled(true);
-              uiSounds.playTasbihTick();
-            }
-          }}
           onToggleTheme={handleToggleTheme}
           onOpenCityPicker={handleOpenCityPicker}
           onOpenHadith={handleOpenHadith}
           onEnterMobileAppPreview={handleEnterMobileApp}
-          onOpenAdmin={handleOpenAdmin}
+          onSecretLabTrigger={handleOpenDevPreview}
         />
 
         {cityModalOpen && (
@@ -1786,6 +2089,8 @@ export default function App() {
             onClose={handleCloseHadith}
           />
         )}
+
+        {devPreviewModalNode}
       </Suspense>
     );
   }
@@ -1806,16 +2111,44 @@ export default function App() {
         </Suspense>
       )}
       <OfflineIndicator />
-      {!isAndroidNativeShell && previewMobileApp && (
-        <div className="bg-salat-surface-soft text-salat-text border-b border-salat-border px-4 py-2 flex items-center justify-between text-xs">
-          <span>معاينة واجهة تطبيق الأندرويد التفاعلية</span>
-          <button
-            type="button"
-            onClick={() => setPreviewMobileApp(false)}
-            className="rounded-lg bg-salat-accent text-salat-on-accent px-3 py-1 font-bold hover:opacity-90 transition-opacity"
-          >
-            العودة لموقع التحميل
-          </button>
+      {!isAndroidNativeShell && (previewMobileApp || simOffsetMs !== 0) && (
+        <div className="bg-salat-surface-soft text-salat-text border-b border-salat-border px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-semibold truncate">
+              {simOffsetMs !== 0
+                ? `محاكاة: ${schedule.gregorianDateAr} · ${now.toLocaleTimeString('en-GB', { hour12: false })}`
+                : 'معاينة تطبيق صلاتك التفاعلية'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {simOffsetMs !== 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setDevPreviewOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-salat-surface border border-salat-border px-2.5 py-1 font-semibold hover:border-salat-accent"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-salat-accent" aria-hidden="true" />
+                  <span>المحاكي</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetSimTime}
+                  className="inline-flex items-center gap-1 rounded-lg bg-salat-surface border border-salat-border px-2.5 py-1 font-semibold hover:border-salat-accent"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-salat-accent" aria-hidden="true" />
+                  <span>الوقت الحقيقي</span>
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setPreviewMobileApp(false)}
+              className="rounded-lg bg-salat-accent text-salat-on-accent px-3 py-1 font-bold hover:opacity-90 transition-opacity"
+            >
+              العودة للموقع
+            </button>
+          </div>
         </div>
       )}
       {/* Desktop Top Bar */}
@@ -1882,6 +2215,7 @@ export default function App() {
             <HomeScreen
               city={city}
               now={now}
+              simOffsetMs={simOffsetMs}
               schedule={schedule}
               completedPrayers={todayCompleted}
               completedByDate={completedByDate}
@@ -1944,13 +2278,11 @@ export default function App() {
             <Suspense fallback={<TabFallback />}>
               <SettingsScreen
                 settings={settings}
-                colorConfig={colorConfig}
                 cityNameAr={city.nameAr}
                 theme={theme}
                 celestialPeriod={schedule.celestialPeriod}
                 lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
                 onUpdateSettings={handleUpdateSettings}
-                onUpdateColorConfig={handleUpdateColorConfig}
                 onToggleTheme={handleToggleTheme}
                 onOpenCityPicker={handleOpenCityPicker}
                 onReplayOnboarding={() => setShowOnboarding(true)}
@@ -2085,185 +2417,7 @@ export default function App() {
           />
         )}
 
-        {devPreviewOpen && (
-          <DevPreviewModal
-            isOpen={devPreviewOpen}
-            prayers={schedule.prayers}
-            onTriggerAdhanFlow={(prayer) => {
-              setDevForceLockPreview(true);
-              triggerPrayerArrival(prayer, { forceLock: true });
-            }}
-        onTriggerReminderDirect={(prayer) => {
-          setDevForceLockPreview(true);
-          enqueueLock({
-            key: `${schedule.localDateKey}-${prayer.id}`,
-            dateKey: schedule.localDateKey,
-            prayerId: prayer.id,
-            prayerNameAr: prayer.nameAr,
-            time24h: prayer.formatted24h,
-            triggeredAt: Date.now(),
-          });
-        }}
-        onTriggerOverlapFlow={() => {
-          const maghrib = schedule.prayers.find((p) => p.id === 'maghrib');
-          const isha = schedule.prayers.find((p) => p.id === 'isha');
-          if (!maghrib || !isha) return;
-          setDevForceLockPreview(true);
-          const mLock: PendingPrayerLock = {
-            key: `${schedule.localDateKey}-maghrib`,
-            dateKey: schedule.localDateKey,
-            prayerId: 'maghrib',
-            prayerNameAr: maghrib.nameAr,
-            time24h: maghrib.formatted24h,
-            triggeredAt: Date.now(),
-          };
-          const iLock: PendingPrayerLock = {
-            key: `${schedule.localDateKey}-isha`,
-            dateKey: schedule.localDateKey,
-            prayerId: 'isha',
-            prayerNameAr: isha.nameAr,
-            time24h: isha.formatted24h,
-            triggeredAt: Date.now() + 1000,
-          };
-          enqueueLock(mLock);
-          enqueueLock(iLock);
-          setActiveAdhanPrayer(iLock);
-        }}
-        onTriggerRepeatReminderTest={() => {
-          const targetPrayer =
-            (schedule.nextPrayer.isObligatory && !todayCompleted[schedule.nextPrayer.id]
-              ? schedule.nextPrayer
-              : schedule.prayers.find((p) => p.isObligatory && !todayCompleted[p.id])) ??
-            schedule.prayers.find((p) => p.isObligatory) ??
-            schedule.nextPrayer;
-          if (todayCompleted[targetPrayer.id]) {
-            setCompletedByDate((prev) => {
-              const prevDay = prev[schedule.localDateKey] ?? {};
-              const updatedDay = { ...prevDay, [targetPrayer.id]: false };
-              return pruneOldLogs({ ...prev, [schedule.localDateKey]: updatedDay });
-            });
-          }
-          const nowTs = Date.now();
-          setActiveTab('home');
-          setActiveRepeatPrayer({
-            key: `${schedule.localDateKey}-${targetPrayer.id}`,
-            dateKey: schedule.localDateKey,
-            prayerId: targetPrayer.id,
-            prayerNameAr: targetPrayer.nameAr,
-            time24h: targetPrayer.formatted24h,
-            triggeredAt: nowTs,
-            lastNotifiedAt: nowTs,
-            repeatCount: 1,
-          });
-          void showAdhanNotification({
-            prayerId: targetPrayer.id,
-            prayerNameAr: targetPrayer.nameAr,
-            cityNameAr: city.nameAr,
-            time24h: targetPrayer.formatted24h,
-            dateKey: schedule.localDateKey,
-          });
-        }}
-        onTriggerTestNotification={() => {
-          const target = schedule.nextPrayer;
-          void (async () => {
-            if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-              await Notification.requestPermission();
-            }
-            await showAdhanNotification({
-              prayerId: target.id,
-              prayerNameAr: target.nameAr,
-              cityNameAr: city.nameAr,
-              time24h: target.formatted24h,
-              dateKey: schedule.localDateKey,
-            });
-          })();
-        }}
-        onCompleteAllTodayPrayers={() => {
-          setCompletedByDate((prev) => {
-            const updatedDay: Record<string, boolean> = {
-              fajr: true,
-              dhuhr: true,
-              asr: true,
-              maghrib: true,
-              isha: true,
-            };
-            const updated = pruneOldLogs({
-              ...prev,
-              [schedule.localDateKey]: updatedDay,
-            });
-            try {
-              localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
-            } catch {
-              // Ignore storage error
-            }
-            const nextSummary = buildAchievementsSummary(updated, schedule.localDateKey);
-            const newlyUnlockedBadges = claimNewlyUnlockedBadges(nextSummary.badges);
-            setActiveReward({
-              type: 'full-day',
-              prayerId: 'isha',
-              prayerNameAr: 'العشاء',
-              completedCount: 5,
-              streakDays: nextSummary.streak.currentStreakDays,
-              bestStreakDays: nextSummary.streak.bestStreakDays,
-              totalFullDays: nextSummary.streak.totalFullDays,
-              totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
-              last7Days: nextSummary.streak.last7Days,
-              nextMilestone: nextSummary.streak.nextMilestone,
-              newlyUnlockedBadges,
-            });
-            return updated;
-          });
-          triggerHaptic('milestone');
-          uiSounds.playFullDayCelebrationSound();
-        }}
-        onResetTodayCompleted={() => {
-          setActiveRepeatPrayer(null);
-          setPendingLocks([]);
-          setDevForceLockPreview(false);
-          setCompletedByDate((prev) => {
-            const updated = { ...prev, [schedule.localDateKey]: {} };
-            try {
-              localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(updated));
-            } catch {
-              // Ignore storage error
-            }
-            return updated;
-          });
-          uiSounds.playSoftTap();
-        }}
-        onPreviewSurahReward={() => {
-          triggerHaptic('celebrate');
-          uiSounds.playQuranRewardSound(false);
-          setDevQuranReward(
-            getSurahRewardState({
-              surahNumber: 18,
-              surahName: 'سُورَةُ ٱلْكَهْفِ',
-              completedSurahsCount: 18,
-              readPagesCount: 304,
-              khatmahCount: 1,
-            })
-          );
-        }}
-        onPreviewKhatmahReward={() => {
-          triggerHaptic('milestone');
-          uiSounds.playQuranRewardSound(true);
-          setDevQuranReward(
-            getKhatmahRewardState({
-              completedSurahsCount: 114,
-              readPagesCount: 604,
-              khatmahCount: 1,
-            })
-          );
-        }}
-            onReplaySplash={() => {
-              setShowSplash(true);
-            }}
-            onReplayOnboarding={() => {
-              setShowOnboarding(true);
-            }}
-            onClose={() => setDevPreviewOpen(false)}
-          />
-        )}
+        {devPreviewModalNode}
       </Suspense>
     </div>
   );

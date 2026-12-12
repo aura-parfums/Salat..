@@ -36,19 +36,28 @@ class AdhanAudioController {
     return this.audio;
   }
 
-  private ensureAnalyser(): void {
-    if (typeof window === 'undefined') return;
+  private fallbackAudio: HTMLAudioElement | null = null;
+
+  private ensureAnalyser(): boolean {
+    if (typeof window === 'undefined') return false;
     const audio = this.ensureAudio();
-    if (!audio || this.sourceConnected) return;
+    if (!audio) return false;
+    if (this.sourceConnected) {
+      return this.audioCtx?.state === 'running';
+    }
 
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return false;
 
     try {
       const ctx = this.audioCtx ?? new AudioCtx();
       this.audioCtx = ctx;
+      // Only attach MediaElementSource when AudioContext is actively running so a suspended context never mutes playback
+      if (ctx.state !== 'running') {
+        return false;
+      }
       const source = ctx.createMediaElementSource(audio);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
@@ -60,8 +69,9 @@ class AdhanAudioController {
       this.analyser = analyser;
       this.freqBuffer = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
       this.sourceConnected = true;
+      return true;
     } catch {
-      // Fallback gracefully if analyser cannot be attached
+      return false;
     }
   }
 
@@ -97,12 +107,16 @@ class AdhanAudioController {
   }
 
   public getVoiceTelemetry(): VoiceTelemetry {
-    const isPlaying = Boolean(this.audio && !this.audio.paused && !this.audio.ended);
+    const activeEl =
+      this.fallbackAudio && !this.fallbackAudio.paused && !this.fallbackAudio.ended
+        ? this.fallbackAudio
+        : this.audio;
+    const isPlaying = Boolean(activeEl && !activeEl.paused && !activeEl.ended);
     if (!isPlaying) {
       return { rms: 0, warmth: 0, active: false };
     }
 
-    if (this.analyser && this.freqBuffer) {
+    if (this.analyser && this.freqBuffer && activeEl === this.audio && this.audioCtx?.state === 'running') {
       this.analyser.getByteFrequencyData(this.freqBuffer);
       const len = this.freqBuffer.length;
       let total = 0;
@@ -136,10 +150,16 @@ class AdhanAudioController {
     }
 
     try {
-      this.ensureAnalyser();
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        this.audioCtx = this.audioCtx ?? new AudioCtx();
+        if (this.audioCtx.state === 'suspended') {
+          await this.audioCtx.resume().catch(() => {});
+        }
       }
+      this.ensureAnalyser();
       const prevMuted = audio.muted;
       audio.muted = true;
       await audio.play();
@@ -157,15 +177,38 @@ class AdhanAudioController {
     return this.isUnlocked;
   }
 
+  private getActivePlayableAudio(): HTMLAudioElement | null {
+    const primary = this.ensureAudio();
+    if (!primary) return null;
+    // If primary is wired into AudioContext and AudioContext is stuck suspended, use a clean un-routed element
+    if (this.sourceConnected && this.audioCtx && this.audioCtx.state !== 'running') {
+      if (!this.fallbackAudio) {
+        const alt = new Audio(AZAN_AUDIO_URL);
+        alt.preload = 'auto';
+        alt.loop = false;
+        this.fallbackAudio = alt;
+      }
+      return this.fallbackAudio;
+    }
+    return primary;
+  }
+
   public async playAzan(callbacks?: PlayCallbacks): Promise<boolean> {
-    const audio = this.ensureAudio();
-    if (!audio) return false;
+    if (typeof window === 'undefined') return false;
 
     this.stop();
 
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      await this.audioCtx.resume().catch(() => {});
+    }
+    this.ensureAnalyser();
+
+    const audio = this.getActivePlayableAudio();
+    if (!audio) return false;
+
     const requestedSrc = callbacks?.src || AZAN_AUDIO_URL;
-    if (this.currentSrc !== requestedSrc) {
-      this.currentSrc = requestedSrc;
+    if (audio === this.fallbackAudio || this.currentSrc !== requestedSrc) {
+      if (audio === this.audio) this.currentSrc = requestedSrc;
       audio.src = requestedSrc;
       audio.load();
     }
@@ -181,16 +224,32 @@ class AdhanAudioController {
       callbacks?.onTimeUpdate?.(audio.currentTime, duration);
     };
 
-    const handleAudioError = () => {
-      // Automatic fallback to guaranteed local offline Azan file if external voice fails
-      if (this.currentSrc !== AZAN_AUDIO_URL) {
-        this.currentSrc = AZAN_AUDIO_URL;
+    let retriedOffline = false;
+    const tryOfflineFallback = async (): Promise<boolean> => {
+      if (retriedOffline || requestedSrc === AZAN_AUDIO_URL) return false;
+      retriedOffline = true;
+      try {
+        if (audio === this.audio) this.currentSrc = AZAN_AUDIO_URL;
         audio.src = AZAN_AUDIO_URL;
         audio.load();
-        void audio.play().catch(() => {
-          callbacks?.onAutoplayBlocked?.();
-        });
+        audio.muted = false;
+        audio.currentTime = 0;
+        this.startFadeIn(audio, callbacks?.fadeInSeconds ?? 0);
+        await audio.play();
+        this.isUnlocked = true;
+        return true;
+      } catch {
+        return false;
       }
+    };
+
+    const handleAudioError = () => {
+      void tryOfflineFallback().then((ok) => {
+        if (!ok) {
+          this.clearFadeRamp();
+          callbacks?.onAutoplayBlocked?.();
+        }
+      });
     };
 
     audio.addEventListener('ended', handleEnded);
@@ -204,10 +263,6 @@ class AdhanAudioController {
     };
 
     try {
-      this.ensureAnalyser();
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
-      }
       audio.muted = false;
       audio.currentTime = 0;
       this.startFadeIn(audio, callbacks?.fadeInSeconds ?? 0);
@@ -215,6 +270,8 @@ class AdhanAudioController {
       this.isUnlocked = true;
       return true;
     } catch {
+      const fallbackOk = await tryOfflineFallback();
+      if (fallbackOk) return true;
       this.clearFadeRamp();
       this.cleanupListeners();
       callbacks?.onAutoplayBlocked?.();
@@ -227,15 +284,17 @@ class AdhanAudioController {
     if (this.audio && !this.audio.paused) {
       this.audio.pause();
     }
+    if (this.fallbackAudio && !this.fallbackAudio.paused) {
+      this.fallbackAudio.pause();
+    }
   }
 
   public async resume(): Promise<boolean> {
-    const audio = this.ensureAudio();
+    const audio = this.getActivePlayableAudio();
     if (!audio) return false;
     try {
-      this.ensureAnalyser();
       if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
+        await this.audioCtx.resume().catch(() => {});
       }
       audio.muted = false;
       await audio.play();
@@ -256,11 +315,12 @@ class AdhanAudioController {
   public stop(): void {
     this.clearFadeRamp();
     this.cleanupListeners();
-    if (this.audio) {
+    for (const el of [this.audio, this.fallbackAudio]) {
+      if (!el) continue;
       try {
-        this.audio.pause();
-        this.audio.currentTime = 0;
-        this.audio.volume = 1;
+        el.pause();
+        el.currentTime = 0;
+        el.volume = 1;
       } catch {
         // Ignore reset error
       }

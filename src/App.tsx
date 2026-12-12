@@ -4,9 +4,14 @@ import { getDailyHadithIndex, HADITHS } from './data/hadiths';
 import { calculateDailySchedule, MOSQUE_IMAGES, PrayerEntry, PrayerId } from './utils/prayerService';
 import { adhanAudio } from './utils/adhanAudio';
 import { quranAudio } from './utils/quranAudio';
-import { ApiPrayerTimingDay, fetchPrayerTimesByCityId } from './utils/salahApi';
+import {
+  ApiPrayerTimingDay,
+  fetchPrayerTimesForCity,
+  getCachedCityPrayerTimingsSync,
+} from './utils/salahApi';
 import { HomeScreen } from './components/HomeScreen';
-import type { PendingPrayerLock } from './components/ReminderScreen';
+import { AdhanScreen } from './components/AdhanScreen';
+import { PendingPrayerLock, ReminderScreen } from './components/ReminderScreen';
 import type { RewardState } from './components/PrayerRewardModal';
 import { AppTab, BottomNav } from './components/BottomNav';
 import { SplashScreen } from './components/SplashScreen';
@@ -38,6 +43,23 @@ import {
   claimNewlyUnlockedBadges,
   countPrayerDayCompleted,
 } from './utils/achievementsEngine';
+import {
+  applyColorConfigToDocument,
+  loadColorConfig,
+  SalatColorConfig,
+  saveColorConfig,
+} from './utils/themeColors';
+import { Download, X } from 'lucide-react';
+import {
+  ApkInstallProgress,
+  AvailableAppUpdate,
+  checkLatestGithubRelease,
+  dismissUpdateVersion,
+  getDismissedUpdateVersion,
+  markAutoUpdateCheckedNow,
+  shouldAutoCheckUpdateNow,
+  triggerNativeApkUpdate,
+} from './utils/appUpdater';
 
 const QuranScreen = lazy(() =>
   import('./components/QuranScreen').then((m) => ({ default: m.QuranScreen }))
@@ -59,12 +81,6 @@ const HadithModal = lazy(() =>
 );
 const DevPreviewModal = lazy(() =>
   import('./components/DevPreviewModal').then((m) => ({ default: m.DevPreviewModal }))
-);
-const AdhanScreen = lazy(() =>
-  import('./components/AdhanScreen').then((m) => ({ default: m.AdhanScreen }))
-);
-const ReminderScreen = lazy(() =>
-  import('./components/ReminderScreen').then((m) => ({ default: m.ReminderScreen }))
 );
 const PrayerRewardModal = lazy(() =>
   import('./components/PrayerRewardModal').then((m) => ({ default: m.PrayerRewardModal }))
@@ -90,6 +106,10 @@ function getQuickLocalDateKey(timeZone: string): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
+
+const OnboardingScreen = lazy(() =>
+  import('./components/OnboardingScreen').then((m) => ({ default: m.OnboardingScreen }))
+);
 const QuranRewardModal = lazy(() =>
   import('./components/QuranRewardModal').then((m) => ({ default: m.QuranRewardModal }))
 );
@@ -99,7 +119,7 @@ const AchievementsModal = lazy(() =>
 
 function TabFallback() {
   return (
-    <div className="w-full py-20 flex items-center justify-center text-xs font-medium text-[#6B5D4D] dark:text-[#98A0B0]">
+    <div className="w-full py-20 flex items-center justify-center text-xs font-medium text-salat-muted">
       جارٍ التحميل...
     </div>
   );
@@ -110,6 +130,7 @@ const STORAGE_THEME_KEY = 'prayer_app_theme_v1';
 const STORAGE_LOG_KEY = 'prayer_app_completed_v1';
 const STORAGE_LOCKS_KEY = 'prayer_app_pending_locks_v1';
 const STORAGE_REPEAT_KEY = 'prayer_app_active_repeat_v1';
+const STORAGE_ONBOARDING_KEY = 'prayer_app_onboarding_done_v1';
 
 const OBLIGATORY_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const PRAYER_ORDER: Record<PrayerId, number> = {
@@ -237,7 +258,9 @@ export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(loadSavedTheme);
   const [now, setNow] = useState<Date>(() => new Date());
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
-  const [apiTimings, setApiTimings] = useState<ApiPrayerTimingDay[] | null>(null);
+  const [apiTimings, setApiTimings] = useState<ApiPrayerTimingDay[] | null>(() =>
+    getCachedCityPrayerTimingsSync(city)
+  );
 
   // Silent background Focus state: Adhan overlay & persistent pending prayer locks + repeat reminder state
   const [activeAdhanPrayer, setActiveAdhanPrayer] = useState<PendingPrayerLock | null>(null);
@@ -254,6 +277,7 @@ export default function App() {
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [hadithModalOpen, setHadithModalOpen] = useState(false);
   const [settings, setSettings] = useState<SalatSettings>(loadSalatSettings);
+  const [colorConfig, setColorConfig] = useState<SalatColorConfig>(loadColorConfig);
   const [devPreviewOpen, setDevPreviewOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return new URLSearchParams(window.location.search).get('test') === '1';
@@ -301,9 +325,42 @@ export default function App() {
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
     loadSavedLogs
   );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      if (localStorage.getItem(STORAGE_ONBOARDING_KEY) === '1') return false;
+      const native = (window as { SalatNative?: { isOnboardingCompleted?: () => boolean } })
+        .SalatNative;
+      if (native?.isOnboardingCompleted?.()) {
+        localStorage.setItem(STORAGE_ONBOARDING_KEY, '1');
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const [availableUpdate, setAvailableUpdate] = useState<AvailableAppUpdate | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<ApkInstallProgress | null>(null);
 
   const handleSplashComplete = useCallback(() => {
     setShowSplash(false);
+  }, []);
+
+  const handleCompleteOnboarding = useCallback(() => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(STORAGE_ONBOARDING_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+    try {
+      (
+        window as { SalatNative?: { setOnboardingCompleted?: (done: boolean) => void } }
+      ).SalatNative?.setOnboardingCompleted?.(true);
+    } catch {
+      // Ignore bridge error
+    }
   }, []);
 
   const handleUpdateSettings = useCallback((next: SalatSettings) => {
@@ -320,10 +377,34 @@ export default function App() {
     nativeBridge?.syncSettings?.(JSON.stringify(next));
   }, []);
 
+  const handleUpdateColorConfig = useCallback((next: SalatColorConfig) => {
+    setColorConfig(next);
+    saveColorConfig(next);
+  }, []);
+
   // Sync Lite Mode CSS class for low-end / very weak phones
   useEffect(() => {
     document.documentElement.classList.toggle('lite-mode', Boolean(settings.liteMode));
   }, [settings.liteMode]);
+
+  // Idle-preload Adhkar, Settings & Quran chunks after first paint for smooth 0ms tab switching
+  useEffect(() => {
+    const preload = () => {
+      void import('./components/AdhkarScreen');
+      void import('./components/SettingsScreen');
+      void import('./components/QuranScreen');
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const idleId = w.requestIdleCallback(preload, { timeout: 1400 });
+      return () => w.cancelIdleCallback?.(idleId);
+    }
+    const tId = window.setTimeout(preload, 450);
+    return () => window.clearTimeout(tId);
+  }, []);
 
   // Track background Quran playback so QuranScreen stays mounted only when active or playing
   useEffect(() => {
@@ -365,6 +446,26 @@ export default function App() {
       // Ignore bridge error
     }
   }, []);
+
+  // Silent startup check for new Android APK releases published on GitHub
+  useEffect(() => {
+    if (!useNativeAppShell || !isAndroidNativeShell) return;
+    if (!shouldAutoCheckUpdateNow()) return;
+    let active = true;
+    const timerId = window.setTimeout(() => {
+      void checkLatestGithubRelease().then((res) => {
+        if (!active) return;
+        markAutoUpdateCheckedNow();
+        if (res?.hasUpdate && getDismissedUpdateVersion() !== res.latestVersion) {
+          setAvailableUpdate(res);
+        }
+      });
+    }, 2500);
+    return () => {
+      active = false;
+      window.clearTimeout(timerId);
+    };
+  }, [useNativeAppShell, isAndroidNativeShell]);
 
   // Sync native Android confirmations and display PrayerRewardModal immediately
   const scheduleDateKeyRef = useRef<string>('');
@@ -474,28 +575,30 @@ export default function App() {
   );
   scheduleDateKeyRef.current = schedule.localDateKey;
 
-  // Fetch official Habous prayer timings from api-salah.vercel.app proxy (renews cleanly on city or day change)
+  // Fetch official prayer timings from API for EVERY city (Moroccan Habous API or AlAdhan API)
   useEffect(() => {
-    if (city.apiCityId === undefined) {
-      setApiTimings(null);
-      return;
+    const syncCached = getCachedCityPrayerTimingsSync(city);
+    if (syncCached) {
+      setApiTimings(syncCached);
     }
 
     let active = true;
-    void fetchPrayerTimesByCityId(city.apiCityId)
+    void fetchPrayerTimesForCity(city)
       .then((res) => {
         if (!active) return;
-        setApiTimings(res.data?.timings ?? null);
+        setApiTimings(res.timings);
       })
       .catch(() => {
         if (!active) return;
-        setApiTimings(null);
+        if (!syncCached) {
+          setApiTimings(null);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [city.apiCityId, schedule.localDateKey]);
+  }, [city, schedule.localDateKey]);
 
   // Daily automatic renewal when local calendar date flips (Hadith, stale repeat alerts, in-memory trigger cache)
   const prevDateKeyRef = useRef<string>(schedule.localDateKey);
@@ -511,7 +614,7 @@ export default function App() {
     }
   }, [schedule.localDateKey]);
 
-  // Sync dark class on <html>
+  // Sync dark class & active custom color tokens on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -524,19 +627,70 @@ export default function App() {
     } catch {
       // Ignore storage error
     }
-  }, [theme]);
+    applyColorConfigToDocument(colorConfig, theme);
+  }, [theme, colorConfig]);
 
   const locksMountedRef = useRef(false);
-  // Persist Focus Lock queue & Repeat Reminder state across page reloads
+  // Persist Focus Lock queue & sync safely with Android native SharedPreferences
   useEffect(() => {
+    const nativeBridge = (
+      window as {
+        SalatNative?: {
+          syncPendingLocks?: (l: string) => void;
+          getPendingLocksJson?: () => string;
+        };
+      }
+    ).SalatNative;
+
     if (!locksMountedRef.current) {
       locksMountedRef.current = true;
+      // On initial mount, merge any locks created natively while WebView was closed instead of overwriting them
+      try {
+        const rawNative = nativeBridge?.getPendingLocksJson?.();
+        if (rawNative && rawNative !== '[]') {
+          const nativeList = JSON.parse(rawNative) as PendingPrayerLock[];
+          if (Array.isArray(nativeList) && nativeList.length > 0) {
+            const freshLogs = loadSavedLogs();
+            setPendingLocks((prev) => {
+              const merged = [...prev];
+              let changed = false;
+              for (const item of nativeList) {
+                const done = Boolean(freshLogs[item.dateKey]?.[item.prayerId]);
+                if (!done && !merged.some((x) => x.key === item.key)) {
+                  merged.push(item);
+                  changed = true;
+                }
+              }
+              if (!changed) return prev;
+              merged.sort((a, b) => {
+                if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey);
+                return (PRAYER_ORDER[a.prayerId] ?? 0) - (PRAYER_ORDER[b.prayerId] ?? 0);
+              });
+              try {
+                localStorage.setItem(STORAGE_LOCKS_KEY, JSON.stringify(merged));
+              } catch {
+                // Ignore storage error
+              }
+              return merged;
+            });
+          }
+        }
+      } catch {
+        // Ignore bridge error
+      }
       return;
     }
+
+    const serialized = JSON.stringify(pendingLocks);
     try {
-      localStorage.setItem(STORAGE_LOCKS_KEY, JSON.stringify(pendingLocks));
+      localStorage.setItem(STORAGE_LOCKS_KEY, serialized);
     } catch {
       // Ignore storage error
+    }
+    try {
+      nativeBridge?.syncPendingLocks?.(serialized);
+    } catch {
+      // Ignore bridge error
     }
   }, [pendingLocks]);
 
@@ -585,17 +739,21 @@ export default function App() {
       // Fallback ignored; 20s heartbeat still refreshes midnight cleanly
     }
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
+    const handleWakeRefresh = () => {
+      if (document.visibilityState !== 'hidden') {
         setNow(new Date());
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('visibilitychange', handleWakeRefresh);
+    window.addEventListener('focus', handleWakeRefresh);
+    window.addEventListener('pageshow', handleWakeRefresh);
 
     return () => {
       window.clearInterval(id);
       if (midnightTimerId !== null) window.clearTimeout(midnightTimerId);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('visibilitychange', handleWakeRefresh);
+      window.removeEventListener('focus', handleWakeRefresh);
+      window.removeEventListener('pageshow', handleWakeRefresh);
     };
   }, [city.timeZone, schedule.localDateKey]);
 
@@ -615,17 +773,7 @@ export default function App() {
     };
   }, [audioUnlocked]);
 
-  // Exact millisecond trigger at the upcoming prayer time so Adhan/Alert fires promptly even with 20s heartbeat
-  useEffect(() => {
-    const delayMs = schedule.nextPrayer.time.getTime() - Date.now() + 80;
-    if (delayMs <= 0 || delayMs > 25_000) return;
-    const timerId = window.setTimeout(() => {
-      setNow(new Date());
-    }, delayMs);
-    return () => window.clearTimeout(timerId);
-  }, [schedule.nextPrayer.time]);
-
-  // Sync exact calculated/Habous prayer times & city to Android native alarms + home widget
+  // Sync exact API prayer times (up to 30 upcoming days) & city to Android native alarms + home widget
   useEffect(() => {
     const native = (
       window as {
@@ -640,31 +788,33 @@ export default function App() {
     try {
       native.syncCity?.(JSON.stringify(city));
       if (native.syncUpcomingSchedule) {
-        const todayDate = new Date();
-        const tomorrowDate = new Date(todayDate.getTime() + 24 * 60 * 60 * 1000);
-        const todaySched = calculateDailySchedule(city, todayDate, apiTimings);
-        const tomorrowSched = calculateDailySchedule(city, tomorrowDate, apiTimings);
+        const baseMs = Date.now();
+        const entries: Array<{
+          id: PrayerId;
+          nameAr: string;
+          triggerAtMs: number;
+          time24h: string;
+          dateKey: string;
+        }> = [];
+        const daysToSync = apiTimings && apiTimings.length > 0 ? 30 : 3;
 
-        const entries = [
-          ...todaySched.prayers
-            .filter((p) => p.isObligatory)
-            .map((p) => ({
+        for (let offset = 0; offset < daysToSync; offset++) {
+          const dayDate = new Date(baseMs + offset * 24 * 60 * 60 * 1000);
+          const daySched = calculateDailySchedule(city, dayDate, apiTimings);
+          if (offset >= 2 && daySched.source === 'astronomical') {
+            break;
+          }
+          for (const p of daySched.prayers) {
+            if (!p.isObligatory) continue;
+            entries.push({
               id: p.id,
               nameAr: p.nameAr,
               triggerAtMs: p.time.getTime(),
               time24h: p.formatted24h,
-              dateKey: todaySched.localDateKey,
-            })),
-          ...tomorrowSched.prayers
-            .filter((p) => p.isObligatory)
-            .map((p) => ({
-              id: p.id,
-              nameAr: p.nameAr,
-              triggerAtMs: p.time.getTime(),
-              time24h: p.formatted24h,
-              dateKey: tomorrowSched.localDateKey,
-            })),
-        ];
+              dateKey: daySched.localDateKey,
+            });
+          }
+        }
 
         native.syncUpcomingSchedule(
           JSON.stringify({
@@ -745,17 +895,50 @@ export default function App() {
     [enqueueLock, schedule.localDateKey, city.nameAr, settings.reminderMode]
   );
 
-  // Schedule an exact timeout for the next prayer so background tabs trigger immediately at Adhan time
+  // Schedule an exact timeout for the earliest upcoming prayer, pre-Adhan alert, or repeat reminder
   useEffect(() => {
-    const msUntilNext = schedule.nextPrayer.time.getTime() - Date.now();
-    if (msUntilNext <= 0 || msUntilNext > 24 * 60 * 60 * 1000) return;
+    const nowMs = Date.now();
+    const maxAheadMs = 24 * 60 * 60 * 1000;
+    const candidates: number[] = [];
+
+    for (const p of schedule.prayers) {
+      if (!p.isObligatory) continue;
+      const t = p.time.getTime();
+      if (t > nowMs && t - nowMs <= maxAheadMs) {
+        candidates.push(t);
+      }
+      if (settings.preAdhanMinutes > 0) {
+        const pre = t - settings.preAdhanMinutes * 60_000;
+        if (pre > nowMs && pre - nowMs <= maxAheadMs) {
+          candidates.push(pre);
+        }
+      }
+    }
+
+    if (settings.reminderMode === 'repeat_reminder' && activeRepeatPrayer) {
+      const nextRepeatAt =
+        activeRepeatPrayer.lastNotifiedAt + settings.repeatReminderMinutes * 60_000;
+      if (nextRepeatAt > nowMs && nextRepeatAt - nowMs <= maxAheadMs) {
+        candidates.push(nextRepeatAt);
+      }
+    }
+
+    if (candidates.length === 0) return;
+    const earliestMs = Math.min(...candidates);
+    const delayMs = Math.max(50, earliestMs - nowMs + 80);
 
     const timerId = window.setTimeout(() => {
       setNow(new Date());
-    }, msUntilNext + 50);
+    }, delayMs);
 
     return () => window.clearTimeout(timerId);
-  }, [schedule.nextPrayer.id, schedule.nextPrayer.time]);
+  }, [
+    schedule.prayers,
+    settings.preAdhanMinutes,
+    settings.reminderMode,
+    settings.repeatReminderMinutes,
+    activeRepeatPrayer,
+  ]);
 
   // Listen to Service Worker notification clicks/actions & URL query launch actions
   useEffect(() => {
@@ -768,7 +951,9 @@ export default function App() {
         const targetDateKey = dateKeyParam || scheduleDateKeyRef.current;
         setShowSplash(false);
         setActiveAdhanPrayer(null);
-        setPendingLocks((prev) => prev.filter((item) => item.prayerId !== adhanParam));
+        setPendingLocks((prev) =>
+          prev.filter((item) => !(item.prayerId === adhanParam && item.dateKey === targetDateKey))
+        );
         setActiveRepeatPrayer((prev) => (prev?.prayerId === adhanParam ? null : prev));
         if (targetDateKey) {
           setCompletedByDate((prevLogs) => {
@@ -802,7 +987,9 @@ export default function App() {
         const pid = payload.prayer.prayerId;
         const targetDateKey = payload.prayer.dateKey || scheduleDateKeyRef.current;
         setActiveAdhanPrayer(null);
-        setPendingLocks((prev) => prev.filter((item) => item.prayerId !== pid));
+        setPendingLocks((prev) =>
+          prev.filter((item) => !(item.prayerId === pid && item.dateKey === targetDateKey))
+        );
         setActiveRepeatPrayer((prev) => (prev?.prayerId === pid ? null : prev));
 
         if (targetDateKey) {
@@ -1084,17 +1271,127 @@ export default function App() {
 
   const activeTabRef = useRef<AppTab>('home');
   activeTabRef.current = activeTab;
+  const previousTabRef = useRef<AppTab>('home');
 
   const handleSelectTab = useCallback((tab: AppTab) => {
     if (tab !== 'adhkar') {
       setAdhkarInitialTab(undefined);
     }
     if (activeTabRef.current !== tab) {
+      if (tab === 'settings') {
+        previousTabRef.current = activeTabRef.current;
+      }
       uiSounds.playSoftTap();
       window.scrollTo({ top: 0, behavior: 'auto' });
+      if (tab !== 'home') {
+        try {
+          window.history.pushState({ salatTab: tab }, '', window.location.href);
+        } catch {
+          // Ignore history restriction
+        }
+      }
     }
     setActiveTab(tab);
   }, []);
+
+  const handleExitSettings = useCallback(() => {
+    const targetTab = previousTabRef.current === 'settings' ? 'home' : previousTabRef.current;
+    uiSounds.playSoftTap();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setActiveTab(targetTab);
+  }, []);
+
+  const backNavStateRef = useRef({
+    activeTab,
+    cityModalOpen,
+    hadithModalOpen,
+    achievementsModalOpen,
+    activeReward,
+    devPreviewOpen,
+    showOnboarding,
+    activeAdhanPrayer,
+    pendingLocksLength: pendingLocks.length,
+    settingsReminderMode: settings.reminderMode,
+  });
+  backNavStateRef.current = {
+    activeTab,
+    cityModalOpen,
+    hadithModalOpen,
+    achievementsModalOpen,
+    activeReward,
+    devPreviewOpen,
+    showOnboarding,
+    activeAdhanPrayer,
+    pendingLocksLength: pendingLocks.length,
+    settingsReminderMode: settings.reminderMode,
+  };
+
+  useEffect(() => {
+    const win = window as unknown as {
+      __salatHandleAndroidBack?: () => boolean;
+    };
+
+    const handleBackAction = (): boolean => {
+      const s = backNavStateRef.current;
+      if (s.settingsReminderMode === 'strict_lock' && (s.activeAdhanPrayer || s.pendingLocksLength > 0)) {
+        return true; // Never allow backing out of strict prayer lock
+      }
+      if (s.devPreviewOpen) {
+        setDevPreviewOpen(false);
+        return true;
+      }
+      if (s.cityModalOpen) {
+        setCityModalOpen(false);
+        return true;
+      }
+      if (s.showOnboarding) {
+        handleCompleteOnboarding();
+        return true;
+      }
+      if (s.hadithModalOpen) {
+        setHadithModalOpen(false);
+        return true;
+      }
+      if (s.achievementsModalOpen) {
+        setAchievementsModalOpen(false);
+        return true;
+      }
+      if (s.activeReward) {
+        setActiveReward(null);
+        return true;
+      }
+      if (s.activeTab === 'settings') {
+        handleExitSettings();
+        return true;
+      }
+      if (s.activeTab !== 'home') {
+        setActiveTab('home');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return true;
+      }
+      return false;
+    };
+
+    win.__salatHandleAndroidBack = handleBackAction;
+
+    const handlePopState = () => {
+      const s = backNavStateRef.current;
+      if (s.settingsReminderMode === 'strict_lock' && s.pendingLocksLength > 0) {
+        return; // ReminderScreen handles lock popstate
+      }
+      if (s.activeTab === 'settings') {
+        handleExitSettings();
+      } else if (s.activeTab !== 'home') {
+        setActiveTab('home');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      delete win.__salatHandleAndroidBack;
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [handleExitSettings, handleCompleteOnboarding]);
 
   const handleOpenFullTasbih = useCallback(() => {
     setAdhkarInitialTab('tasbih');
@@ -1305,36 +1602,32 @@ export default function App() {
     setActiveAdhanPrayer(null);
   }, []);
 
-  // Focus Interrupt 1 (Strict Lock or Dev Preview): Adhan Screen
+  // Focus Interrupt 1 (Strict Lock or Dev Preview): Adhan Screen (eagerly bundled for 0ms launch)
   if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && activeAdhanPrayer) {
     const shouldFadeIn =
       settings.fadeInMode === 'all' ||
       (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
 
     return (
-      <Suspense fallback={<TabFallback />}>
-        <AdhanScreen
-          prayerKey={`${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`}
-          city={city}
-          prayerNameAr={activeAdhanPrayer.prayerNameAr}
-          voiceId={settings.adhanVoiceId}
-          fadeInSeconds={shouldFadeIn ? 10 : 0}
-          onFinishOrDismiss={handleAdhanFinish}
-        />
-      </Suspense>
+      <AdhanScreen
+        prayerKey={`${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`}
+        city={city}
+        prayerNameAr={activeAdhanPrayer.prayerNameAr}
+        voiceId={settings.adhanVoiceId}
+        fadeInSeconds={shouldFadeIn ? 10 : 0}
+        onFinishOrDismiss={handleAdhanFinish}
+      />
     );
   }
 
-  // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen
+  // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen (eagerly bundled)
   if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
     return (
-      <Suspense fallback={<TabFallback />}>
-        <ReminderScreen
-          pendingQueue={pendingLocks}
-          todayDateKey={schedule.localDateKey}
-          onConfirmCurrentPrayer={handleConfirmCurrentLock}
-        />
-      </Suspense>
+      <ReminderScreen
+        pendingQueue={pendingLocks}
+        todayDateKey={schedule.localDateKey}
+        onConfirmCurrentPrayer={handleConfirmCurrentLock}
+      />
     );
   }
 
@@ -1395,28 +1688,39 @@ export default function App() {
 
   // Native Android App Shell (or Interactive Mobile App Preview)
   return (
-    <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
+    <div className="min-h-screen w-full bg-salat-bg text-salat-text flex flex-col transition-colors duration-200">
       {showSplash && <SplashScreen onComplete={handleSplashComplete} />}
+      {!showSplash && showOnboarding && (
+        <Suspense fallback={null}>
+          <OnboardingScreen
+            cityNameAr={city.nameAr}
+            reminderMode={settings.reminderMode}
+            onSelectReminderMode={(mode) => handleUpdateSettings({ ...settings, reminderMode: mode })}
+            onOpenCityPicker={handleOpenCityPicker}
+            onComplete={handleCompleteOnboarding}
+          />
+        </Suspense>
+      )}
       <OfflineIndicator />
       {!isAndroidNativeShell && previewMobileApp && (
-        <div className="bg-[#191C23] text-[#F5F6FA] border-b border-[#2A2E37] px-4 py-2 flex items-center justify-between text-xs">
+        <div className="bg-salat-surface-soft text-salat-text border-b border-salat-border px-4 py-2 flex items-center justify-between text-xs">
           <span>معاينة واجهة تطبيق الأندرويد التفاعلية</span>
           <button
             type="button"
             onClick={() => setPreviewMobileApp(false)}
-            className="rounded-lg bg-[#F4B858] text-[#281800] px-3 py-1 font-bold hover:opacity-90 transition-opacity"
+            className="rounded-lg bg-salat-accent text-salat-on-accent px-3 py-1 font-bold hover:opacity-90 transition-opacity"
           >
             العودة لموقع التحميل
           </button>
         </div>
       )}
       {/* Desktop Top Bar */}
-      <header className="hidden md:block border-b border-[#D4C4B1]/70 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.96] dark:bg-[#10131A]/[0.96] sticky top-0 z-30">
+      <header className="hidden md:block border-b border-salat-border/70 bg-salat-bg/[0.96] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => handleSelectTab('home')}
-            className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] rounded-lg"
+            className="font-display text-lg font-bold text-salat-text whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent rounded-lg"
           >
             صلاتك
           </button>
@@ -1438,15 +1742,15 @@ export default function App() {
                   onClick={() => handleSelectTab(item.id)}
                   className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
-                      : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                      ? 'text-salat-text font-semibold'
+                      : 'text-salat-muted hover:text-salat-text'
                   }`}
                 >
                   <span>{item.label}</span>
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#805600] dark:bg-[#F4B858]"
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-salat-accent"
                     />
                   )}
                 </button>
@@ -1455,7 +1759,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setHadithModalOpen(true)}
-              className="py-2 text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors whitespace-nowrap shrink-0"
+              className="py-2 text-salat-muted hover:text-salat-text transition-colors whitespace-nowrap shrink-0"
             >
               حديث اليوم
             </button>
@@ -1465,7 +1769,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setCityModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#805600] text-[#F9F9FF] dark:bg-[#F4B858] dark:text-[#281800] text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-salat-accent text-salat-on-accent text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent-glow"
             >
               <MihrabPinIcon className="w-4 h-4 shrink-0" aria-hidden={true} />
               <span>{city.nameAr}</span>
@@ -1477,49 +1781,53 @@ export default function App() {
       {/* Main Content (unmounts inactive tabs to minimize DOM & RAM usage on weak phones) */}
       <main id="top" className="flex-1 w-full">
         {activeTab === 'home' && (
-          <HomeScreen
-            city={city}
-            now={now}
-            schedule={schedule}
-            completedPrayers={todayCompleted}
-            completedByDate={completedByDate}
-            streakDays={achievementsSummary.streak.currentStreakDays}
-            achievementsSummary={achievementsSummary}
-            currentHadith={HADITHS[hadithIndex]}
-            theme={theme}
-            sunnahFastingEnabled={settings.sunnahFastingEnabled}
-            activeRepeatPrayer={activeRepeatPrayer}
-            onConfirmRepeatPrayer={handleConfirmRepeatPrayer}
-            onToggleTheme={handleToggleTheme}
-            onOpenCityPicker={handleOpenCityPicker}
-            onOpenHadith={handleOpenHadith}
-            onOpenFullDayReward={handleOpenFullDayReward}
-            onOpenAchievements={handleOpenAchievements}
-            onTogglePrayerCompleted={handleTogglePrayerFromHome}
-            onSecretTrigger={handleOpenDevPreview}
-          />
+          <div key="tab-home" className="animate-tab-enter">
+            <HomeScreen
+              city={city}
+              now={now}
+              schedule={schedule}
+              completedPrayers={todayCompleted}
+              completedByDate={completedByDate}
+              streakDays={achievementsSummary.streak.currentStreakDays}
+              achievementsSummary={achievementsSummary}
+              currentHadith={HADITHS[hadithIndex]}
+              theme={theme}
+              sunnahFastingEnabled={settings.sunnahFastingEnabled}
+              activeRepeatPrayer={activeRepeatPrayer}
+              onConfirmRepeatPrayer={handleConfirmRepeatPrayer}
+              onToggleTheme={handleToggleTheme}
+              onOpenCityPicker={handleOpenCityPicker}
+              onOpenHadith={handleOpenHadith}
+              onOpenFullDayReward={handleOpenFullDayReward}
+              onOpenAchievements={handleOpenAchievements}
+              onTogglePrayerCompleted={handleTogglePrayerFromHome}
+              onSecretTrigger={handleOpenDevPreview}
+            />
+          </div>
         )}
 
         {activeTab === 'adhkar' && (
-          <Suspense fallback={<TabFallback />}>
-            <AdhkarScreen
-              todayDateKey={schedule.localDateKey}
-              celestialPeriod={schedule.celestialPeriod}
-              cityNameAr={city.nameAr}
-              theme={theme}
-              initialTab={adhkarInitialTab}
-              uiSoundsEnabled={settings.uiSoundsEnabled}
-              floatingTasbihWidget={settings.floatingTasbihWidget}
-              onToggleUiSounds={handleToggleUiSoundsSetting}
-              onToggleFloatingTasbihWidget={handleToggleFloatingTasbihWidget}
-              onToggleTheme={handleToggleTheme}
-              onOpenCityPicker={handleOpenCityPicker}
-            />
-          </Suspense>
+          <div key="tab-adhkar" className="animate-tab-enter">
+            <Suspense fallback={<TabFallback />}>
+              <AdhkarScreen
+                todayDateKey={schedule.localDateKey}
+                celestialPeriod={schedule.celestialPeriod}
+                cityNameAr={city.nameAr}
+                theme={theme}
+                initialTab={adhkarInitialTab}
+                uiSoundsEnabled={settings.uiSoundsEnabled}
+                floatingTasbihWidget={settings.floatingTasbihWidget}
+                onToggleUiSounds={handleToggleUiSoundsSetting}
+                onToggleFloatingTasbihWidget={handleToggleFloatingTasbihWidget}
+                onToggleTheme={handleToggleTheme}
+                onOpenCityPicker={handleOpenCityPicker}
+              />
+            </Suspense>
+          </div>
         )}
 
         {(activeTab === 'quran' || isQuranAudioActive) && (
-          <div className={activeTab === 'quran' ? '' : 'hidden'}>
+          <div className={activeTab === 'quran' ? 'animate-tab-enter' : 'hidden'}>
             <Suspense fallback={<TabFallback />}>
               <QuranScreen
                 celestialPeriod={schedule.celestialPeriod}
@@ -1533,18 +1841,24 @@ export default function App() {
         )}
 
         {activeTab === 'settings' && (
-          <Suspense fallback={<TabFallback />}>
-            <SettingsScreen
-              settings={settings}
-              cityNameAr={city.nameAr}
-              theme={theme}
-              celestialPeriod={schedule.celestialPeriod}
-              lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
-              onUpdateSettings={handleUpdateSettings}
-              onToggleTheme={handleToggleTheme}
-              onOpenCityPicker={handleOpenCityPicker}
-            />
-          </Suspense>
+          <div key="tab-settings" className="animate-tab-enter">
+            <Suspense fallback={<TabFallback />}>
+              <SettingsScreen
+                settings={settings}
+                colorConfig={colorConfig}
+                cityNameAr={city.nameAr}
+                theme={theme}
+                celestialPeriod={schedule.celestialPeriod}
+                lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
+                onUpdateSettings={handleUpdateSettings}
+                onUpdateColorConfig={handleUpdateColorConfig}
+                onToggleTheme={handleToggleTheme}
+                onOpenCityPicker={handleOpenCityPicker}
+                onReplayOnboarding={() => setShowOnboarding(true)}
+                onExitSettings={handleExitSettings}
+              />
+            </Suspense>
+          </div>
         )}
       </main>
 
@@ -1570,6 +1884,53 @@ export default function App() {
             : 'bottom-24 md:bottom-5'
         }
       />
+
+      {/* In-App APK Auto-Update Banner (only when a newer GitHub release is available) */}
+      {availableUpdate && !showSplash && !showOnboarding && (
+        <div
+          role="region"
+          aria-label="تحديث جديد للتطبيق"
+          className="fixed inset-x-4 bottom-24 md:bottom-6 md:max-w-md md:mx-auto z-40 rounded-2xl bg-salat-surface border border-salat-accent/45 shadow-[0_14px_34px_rgba(0,0,0,0.45)] p-3.5 flex items-center justify-between gap-3 animate-sheet-enter"
+        >
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-title text-xs font-bold text-salat-text">
+              يتوفر تحديث جديد · الإصدار {availableUpdate.latestVersion}
+            </span>
+            <span className="text-[11px] text-salat-muted truncate">
+              {updateProgress?.status === 'downloading'
+                ? `جارٍ تحميل التحديث: ${updateProgress.progress}%`
+                : updateProgress?.message || 'تحسينات في الأداء والتنبيهات'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={updateProgress?.status === 'downloading'}
+              onClick={() => {
+                triggerHaptic('tap');
+                triggerNativeApkUpdate(availableUpdate.downloadUrl, setUpdateProgress);
+              }}
+              className="inline-flex items-center gap-1 rounded-xl bg-salat-accent text-salat-on-accent px-3 py-2 min-h-[40px] text-xs font-bold disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>تحديث</span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="إغلاق إشعار التحديث"
+              onClick={() => {
+                dismissUpdateVersion(availableUpdate.latestVersion);
+                setAvailableUpdate(null);
+              }}
+              className="inline-flex items-center justify-center rounded-xl min-w-[36px] min-h-[40px] text-salat-muted hover:text-salat-text"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Floating Oval Bottom Navigation Dock (Home, Quran & Settings; never shown on Focus Lock screens) */}
       <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
@@ -1797,6 +2158,9 @@ export default function App() {
         }}
             onReplaySplash={() => {
               setShowSplash(true);
+            }}
+            onReplayOnboarding={() => {
+              setShowOnboarding(true);
             }}
             onClose={() => setDevPreviewOpen(false)}
           />

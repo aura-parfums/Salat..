@@ -1,9 +1,12 @@
-name: Build Android APK
+name: Build & Auto-Publish Salat Android APK
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -18,7 +21,19 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Resolve Target Releases Repository
+        id: target_repo
+        run: |
+          CUSTOM_REPO="${{ vars.RELEASES_REPO }}"
+          if [ -z "$CUSTOM_REPO" ]; then
+            CUSTOM_REPO="${{ secrets.RELEASES_REPO }}"
+          fi
+          TARGET_REPO="${CUSTOM_REPO:-${{ github.repository }}}"
+          echo "repo=${TARGET_REPO}" >> "$GITHUB_OUTPUT"
+
       - name: Install web dependencies & build offline bundle
+        env:
+          VITE_GITHUB_REPO: ${{ steps.target_repo.outputs.repo }}
         run: |
           npm install
           npm run build
@@ -37,18 +52,53 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Cache persistent APK signing key for smooth in-app updates
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: salat-debug-keystore-v1
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Build Versioned APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: |
+          VERSION_CODE="${GITHUB_RUN_NUMBER:-1}"
+          VERSION_NAME="1.0.${VERSION_CODE}"
+          gradle assembleDebug --no-daemon \
+            -PSALAT_VERSION_CODE="${VERSION_CODE}" \
+            -PSALAT_VERSION_NAME="${VERSION_NAME}" \
+            -PSALAT_GITHUB_REPO="${{ steps.target_repo.outputs.repo }}"
+
+      - name: Prepare Release Files
+        run: |
+          mkdir -p release-assets
+          VERSION_CODE="${GITHUB_RUN_NUMBER:-1}"
+          VERSION_NAME="1.0.${VERSION_CODE}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/Salat-latest.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/Salat-v${VERSION_NAME}.apk"
+
+      - name: Publish Automatic GitHub Release (Synced with Website & In-App Updater)
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ${{ steps.target_repo.outputs.repo }}
+          token: ${{ secrets.RELEASES_TOKEN || github.token }}
+          tag_name: v1.0.${{ github.run_number }}
+          name: تطبيق صلاتك — الإصدار 1.0.${{ github.run_number }}
+          body: |
+            إصدار تلقائي رقم Build:${{ github.run_number }}
+            تم بناء التطبيق وتحديثه تلقائياً ليصل مباشرة إلى الموقع والتحديث التلقائي داخل التطبيق.
+          make_latest: true
+          files: |
+            release-assets/Salat-latest.apk
+            release-assets/Salat-v1.0.${{ github.run_number }}.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Salat-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: release-assets/Salat-latest.apk
           retention-days: 30

@@ -96,9 +96,9 @@ export const OfflineIndicator: React.FC = React.memo(() => {
   return (
     <div
       role="status"
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 rounded-full bg-[#191C23]/[0.98] border border-[#F4B858]/40 px-3.5 py-1.5 text-xs font-medium text-[#FFD9A3] shadow-lg whitespace-nowrap"
+      className="fixed top-3 left-1/2 -translate-x-1/2 z-50 inline-flex items-center gap-2 rounded-full bg-salat-surface/[0.98] border border-salat-accent/40 px-3.5 py-1.5 text-xs font-medium text-salat-accent-glow shadow-lg whitespace-nowrap"
     >
-      <WifiOff className="w-3.5 h-3.5 text-[#F4B858] shrink-0" aria-hidden="true" />
+      <WifiOff className="w-3.5 h-3.5 text-salat-accent shrink-0" aria-hidden="true" />
       <span>وضع بدون إنترنت · البيانات المحفوظة مفعّلة</span>
     </div>
   );
@@ -157,13 +157,13 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
 
   return (
     <>
-      <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-4 flex flex-col gap-3">
+      <div className="rounded-2xl bg-salat-surface border border-salat-border p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
-            <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+            <span className="font-title text-sm font-semibold text-salat-text">
               إشعارات الأذان والتطبيق بدون إنترنت
             </span>
-            <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+            <span className="text-xs text-salat-muted">
               {perm === 'granted'
                 ? 'إشعارات الأذان مفعّلة عند وجود التطبيق في الخلفية'
                 : perm === 'denied'
@@ -177,7 +177,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
               <button
                 type="button"
                 onClick={handleTestNotification}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] hover:opacity-90 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border px-3 py-2 min-h-[40px] text-xs font-semibold text-salat-accent-glow hover:opacity-90 transition-opacity whitespace-nowrap"
               >
                 <MinaretBellIcon className="w-4 h-4" aria-hidden="true" />
                 <span>{testSent ? 'تم إرسال الإشعار' : 'تجربة الإشعار'}</span>
@@ -186,7 +186,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
               <button
                 type="button"
                 onClick={handleEnableNotifications}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-salat-accent-strong text-salat-on-accent-strong px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
               >
                 <MinaretBellIcon className="w-4 h-4" aria-hidden="true" />
                 <span>تفعيل الإشعارات</span>
@@ -203,7 +203,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
                     setShowIOSGuide(true);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D3038] dark:bg-[#F2ECE4] text-[#EFF0FA] dark:text-[#141619] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-salat-next-bg text-salat-next-text px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>تثبيت التطبيق</span>
@@ -225,37 +225,37 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col gap-4 text-start shadow-2xl animate-sheet-enter"
+              className="w-full max-w-sm rounded-3xl bg-salat-surface border border-salat-border p-5 flex flex-col gap-4 text-start shadow-2xl animate-sheet-enter"
             >
               <div className="flex items-center justify-between">
-                <h3 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                <h3 className="font-title text-base font-bold text-salat-text">
                   تثبيت التطبيق على آيفون وآيباد
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="إغلاق"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32]"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-salat-muted hover:bg-salat-surface-alt"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
-              <ol className="text-sm text-[#504537] dark:text-[#A9ABB4] flex flex-col gap-2.5 leading-relaxed">
+              <ol className="text-sm text-salat-muted flex flex-col gap-2.5 leading-relaxed">
                 <li className="flex items-center gap-2">
-                  <span className="font-bold text-[#805600] dark:text-[#F4B858]">1.</span>
+                  <span className="font-bold text-salat-accent">1.</span>
                   <span>اضغط على زر المشاركة</span>
-                  <Share className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
+                  <Share className="w-4 h-4 text-salat-accent shrink-0" aria-hidden="true" />
                   <span>في شريط متصفح Safari.</span>
                 </li>
                 <li>
-                  <span className="font-bold text-[#805600] dark:text-[#F4B858]">2.</span> مرّر للأسفل واختر{' '}
-                  <strong className="text-[#191C23] dark:text-[#F5F6FA]">إضافة إلى الشاشة الرئيسية</strong>.
+                  <span className="font-bold text-salat-accent">2.</span> مرّر للأسفل واختر{' '}
+                  <strong className="text-salat-text">إضافة إلى الشاشة الرئيسية</strong>.
                 </li>
               </ol>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="w-full rounded-xl bg-[#F4B858] text-[#281800] py-2.5 min-h-[44px] text-sm font-semibold"
+                className="w-full rounded-xl bg-salat-accent-strong text-salat-on-accent-strong py-2.5 min-h-[44px] text-sm font-semibold"
               >
                 فهمت
               </button>

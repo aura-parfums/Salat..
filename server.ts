@@ -13,58 +13,80 @@ const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) ||
 
 interface CacheEntry {
   data: unknown;
-  expiresAt: number;
+  freshUntil: number;
+  staleUntil: number;
 }
 
 const cache = new Map<string, CacheEntry>();
+const inFlight = new Map<string, Promise<{ status: number; body: unknown }>>();
 
-function getCached(key: string): unknown | null {
+function getCachedEntry(key: string): { data: unknown; isFresh: boolean } | null {
   const entry = cache.get(key);
   if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
+  const now = Date.now();
+  if (now > entry.staleUntil) {
     cache.delete(key);
     return null;
   }
-  return entry.data;
+  return { data: entry.data, isFresh: now <= entry.freshUntil };
 }
 
-function setCached(key: string, data: unknown, ttlMs: number): void {
-  cache.set(key, { data, expiresAt: Date.now() + ttlMs });
+function setCached(key: string, data: unknown, freshMs: number, staleMs = freshMs * 6): void {
+  const now = Date.now();
+  cache.set(key, {
+    data,
+    freshUntil: now + freshMs,
+    staleUntil: now + Math.max(freshMs, staleMs),
+  });
 }
 
 const QURAN_API_BASE = 'https://api.alquran.cloud/v1';
+const ALADHAN_API_BASE = 'https://api.aladhan.com/v1';
 
 async function fetchExternalJson(url: string, retries = 1): Promise<{ status: number; body: unknown }> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-
-  try {
-    const response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-
-    if ((response.status === 429 || response.status >= 500) && retries > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      return fetchExternalJson(url, retries - 1);
-    }
-
-    const text = await response.text();
-    try {
-      const parsed = JSON.parse(text) as unknown;
-      return { status: response.status, body: parsed };
-    } catch {
-      return { status: 502, body: { error: 'Invalid JSON response from upstream API' } };
-    }
-  } catch (err) {
-    if (retries > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      return fetchExternalJson(url, retries - 1);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeout);
+  const existing = inFlight.get(url);
+  if (existing) {
+    return existing;
   }
+
+  const run = (async (): Promise<{ status: number; body: unknown }> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5500);
+
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+
+      if ((response.status === 429 || response.status >= 500) && retries > 0) {
+        inFlight.delete(url);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return fetchExternalJson(url, retries - 1);
+      }
+
+      const text = await response.text();
+      try {
+        const parsed = JSON.parse(text) as unknown;
+        return { status: response.status, body: parsed };
+      } catch {
+        return { status: 502, body: { error: 'Invalid JSON response from upstream API' } };
+      }
+    } catch (err) {
+      if (retries > 0) {
+        inFlight.delete(url);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return fetchExternalJson(url, retries - 1);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeout);
+      inFlight.delete(url);
+    }
+  })();
+
+  inFlight.set(url, run);
+  return run;
 }
 
 async function fetchUpstreamJson(upstreamPath: string): Promise<{ status: number; body: unknown }> {
@@ -85,19 +107,31 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // 2. Available Moroccan Cities (cached for 6 hours)
+  // 2. Available Moroccan Cities (cached 6h fresh, 48h stale fallback)
   app.get('/api/v1/available-cities', async (_req: Request, res: Response) => {
     const cacheKey = 'available-cities';
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
+      return;
+    }
+
+    if (cached && !cached.isFresh) {
+      void fetchUpstreamJson('/api/v1/available-cities')
+        .then(({ status, body }) => {
+          if (status >= 200 && status < 300) {
+            setCached(cacheKey, body, 6 * 60 * 60 * 1000, 48 * 60 * 60 * 1000);
+          }
+        })
+        .catch(() => {});
+      res.json(cached.data);
       return;
     }
 
     try {
       const { status, body } = await fetchUpstreamJson('/api/v1/available-cities');
       if (status >= 200 && status < 300) {
-        setCached(cacheKey, body, 6 * 60 * 60 * 1000);
+        setCached(cacheKey, body, 6 * 60 * 60 * 1000, 48 * 60 * 60 * 1000);
       }
       res.status(status).json(body);
     } catch {
@@ -105,7 +139,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // 3. Prayer Times for a City (cached for 30 minutes per cityId)
+  // 3. Prayer Times for a Moroccan City (30m fresh, 24h stale-while-revalidate)
   app.get('/api/v1/prayer-times', async (req: Request, res: Response) => {
     const rawCityId = req.query.cityId;
     const cityIdStr = typeof rawCityId === 'string' ? rawCityId.trim() : '';
@@ -116,16 +150,28 @@ async function startServer(): Promise<void> {
     }
 
     const cacheKey = `prayer-times:${cityIdStr}`;
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
+      return;
+    }
+
+    if (cached && !cached.isFresh) {
+      void fetchUpstreamJson(`/api/v1/prayer-times?cityId=${cityIdStr}`)
+        .then(({ status, body }) => {
+          if (status >= 200 && status < 300) {
+            setCached(cacheKey, body, 30 * 60 * 1000, 24 * 60 * 60 * 1000);
+          }
+        })
+        .catch(() => {});
+      res.json(cached.data);
       return;
     }
 
     try {
       const { status, body } = await fetchUpstreamJson(`/api/v1/prayer-times?cityId=${cityIdStr}`);
       if (status >= 200 && status < 300) {
-        setCached(cacheKey, body, 30 * 60 * 1000);
+        setCached(cacheKey, body, 30 * 60 * 1000, 24 * 60 * 60 * 1000);
       }
       res.status(status).json(body);
     } catch {
@@ -133,12 +179,74 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // 3b. International / GPS Monthly Prayer Calendar via AlAdhan API (cached 6h fresh, 48h stale)
+  app.get('/api/v1/aladhan-calendar', async (req: Request, res: Response) => {
+    const year = Number(req.query.year);
+    const month = Number(req.query.month);
+    const lat = Number(req.query.latitude);
+    const lng = Number(req.query.longitude);
+    const method = Number(req.query.method || 3);
+    const tz = typeof req.query.timezonestring === 'string' ? req.query.timezonestring.trim() : '';
+
+    if (
+      !Number.isInteger(year) ||
+      year < 2020 ||
+      year > 2100 ||
+      !Number.isInteger(month) ||
+      month < 1 ||
+      month > 12 ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng)
+    ) {
+      res.status(400).json({ error: 'Invalid calendar query parameters' });
+      return;
+    }
+
+    const safeMethod = Number.isInteger(method) && method >= 0 && method <= 99 ? method : 3;
+    const cacheKey = `aladhan:${year}:${month}:${lat.toFixed(3)}:${lng.toFixed(3)}:${safeMethod}:${tz}`;
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
+      return;
+    }
+
+    const params = new URLSearchParams({
+      latitude: String(lat),
+      longitude: String(lng),
+      method: String(safeMethod),
+    });
+    if (tz) params.set('timezonestring', tz);
+    const upstreamUrl = `${ALADHAN_API_BASE}/calendar/${year}/${month}?${params.toString()}`;
+
+    if (cached && !cached.isFresh) {
+      void fetchExternalJson(upstreamUrl)
+        .then(({ status, body }) => {
+          if (status >= 200 && status < 300) {
+            setCached(cacheKey, body, 6 * 60 * 60 * 1000, 48 * 60 * 60 * 1000);
+          }
+        })
+        .catch(() => {});
+      res.json(cached.data);
+      return;
+    }
+
+    try {
+      const { status, body } = await fetchExternalJson(upstreamUrl);
+      if (status >= 200 && status < 300) {
+        setCached(cacheKey, body, 6 * 60 * 60 * 1000, 48 * 60 * 60 * 1000);
+      }
+      res.status(status).json(body);
+    } catch {
+      res.status(502).json({ error: 'Failed to load AlAdhan calendar from upstream API' });
+    }
+  });
+
   // 4. OpenAPI Specification
   app.get('/api-docs.json', async (_req: Request, res: Response) => {
     const cacheKey = 'api-docs';
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
       return;
     }
 
@@ -156,9 +264,9 @@ async function startServer(): Promise<void> {
   // 5. Quran: List of all 114 Surahs (cached for 24 hours)
   app.get('/api/v1/quran/surahs', async (_req: Request, res: Response) => {
     const cacheKey = 'quran:surahs';
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
       return;
     }
 
@@ -169,6 +277,10 @@ async function startServer(): Promise<void> {
       }
       res.status(status).json(body);
     } catch {
+      if (cached) {
+        res.json(cached.data);
+        return;
+      }
       res.status(502).json({ error: 'Failed to load Surah directory' });
     }
   });
@@ -184,9 +296,9 @@ async function startServer(): Promise<void> {
     }
 
     const cacheKey = `quran:surah:${surahNum}`;
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
       return;
     }
 
@@ -199,6 +311,10 @@ async function startServer(): Promise<void> {
       }
       res.status(status).json(body);
     } catch {
+      if (cached) {
+        res.json(cached.data);
+        return;
+      }
       res.status(502).json({ error: 'Failed to load Surah verses' });
     }
   });
@@ -214,9 +330,9 @@ async function startServer(): Promise<void> {
     }
 
     const cacheKey = `quran:page:${pageNum}`;
-    const cached = getCached(cacheKey);
-    if (cached) {
-      res.json(cached);
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      res.json(cached.data);
       return;
     }
 
@@ -323,7 +439,141 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // 10. Android APK metadata & direct download when binary exists on disk
+  // 10. Android APK metadata, GitHub auto-release sync & direct download
+  const GITHUB_REPO_FILE = path.resolve(__dirname, '.salat-github-repo.json');
+  let runtimeGithubRepo = '';
+
+  const normalizeGithubRepo = (raw: string): string => {
+    const cleaned = String(raw || '')
+      .trim()
+      .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+      .replace(/\.git$/i, '')
+      .replace(/^\/+|\/+$/g, '');
+    const parts = cleaned.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      const candidate = `${parts[0]}/${parts[1]}`;
+      if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(candidate)) {
+        return candidate;
+      }
+    }
+    return '';
+  };
+
+  const getConfiguredGithubRepo = (queryRepo?: string): string => {
+    if (queryRepo) {
+      const q = normalizeGithubRepo(queryRepo);
+      if (q) return q;
+    }
+    const envRepo = normalizeGithubRepo(
+      process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO || ''
+    );
+    if (envRepo) return envRepo;
+    if (runtimeGithubRepo) return runtimeGithubRepo;
+    try {
+      if (fs.existsSync(GITHUB_REPO_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(GITHUB_REPO_FILE, 'utf8')) as {
+          githubRepo?: string;
+        };
+        const saved = normalizeGithubRepo(parsed?.githubRepo || '');
+        if (saved) {
+          runtimeGithubRepo = saved;
+          return saved;
+        }
+      }
+    } catch {
+      // Ignore file read error
+    }
+    return '';
+  };
+
+  const fetchGithubReleaseMeta = async (repo: string) => {
+    const cacheKey = `gh-release:${repo}`;
+    const cached = getCachedEntry(cacheKey);
+    if (cached?.isFresh) {
+      return cached.data as {
+        available: boolean;
+        source: 'github';
+        downloadUrl: string;
+        directGithubUrl: string;
+        version: string;
+        versionCode: number;
+        minAndroid: string;
+        sizeLabel: string;
+        releaseNotes: string;
+        updatedAt: string;
+        githubRepo: string;
+      } | null;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      try {
+        const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'Salat-App-Portal',
+          },
+          signal: controller.signal,
+        });
+        if (!ghRes.ok) {
+          return cached?.data ?? null;
+        }
+        const release = (await ghRes.json()) as {
+          tag_name?: string;
+          name?: string;
+          body?: string;
+          published_at?: string;
+          assets?: Array<{
+            name?: string;
+            browser_download_url?: string;
+            size?: number;
+          }>;
+        };
+        const assets = Array.isArray(release.assets) ? release.assets : [];
+        const apkAsset =
+          assets.find((a) => a.name?.toLowerCase() === 'salat-latest.apk') ||
+          assets.find((a) => a.name?.toLowerCase().endsWith('.apk'));
+
+        if (!apkAsset?.browser_download_url) {
+          return cached?.data ?? null;
+        }
+
+        const version = String(release.tag_name || release.name || '1.0.0')
+          .replace(/^v/i, '')
+          .trim();
+        const buildMatch = `${release.tag_name || ''} ${release.body || ''}`.match(
+          /build[:\s#-]*(\d+)/i
+        );
+        const versionCode = buildMatch ? Number(buildMatch[1]) : 1;
+        const sizeLabel = apkAsset.size
+          ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB`
+          : '~18 MB';
+
+        const meta = {
+          available: true,
+          source: 'github' as const,
+          downloadUrl: `/api/v1/apk-download?repo=${encodeURIComponent(repo)}`,
+          directGithubUrl: apkAsset.browser_download_url,
+          version,
+          versionCode,
+          minAndroid: 'Android 7.0+',
+          sizeLabel,
+          releaseNotes: release.body || '',
+          updatedAt: release.published_at || '',
+          githubRepo: repo,
+        };
+        // Short 2-minute cache so every new GitHub build reflects on the website automatically
+        setCached(cacheKey, meta, 2 * 60 * 1000, 24 * 60 * 60 * 1000);
+        return meta;
+      } finally {
+        clearTimeout(timeout);
+      }
+    } catch {
+      return cached?.data ?? null;
+    }
+  };
+
   const findApkPath = (): string | null => {
     const candidates = [
       path.resolve(__dirname, 'public/downloads/salat.apk'),
@@ -338,18 +588,53 @@ async function startServer(): Promise<void> {
     return null;
   };
 
-  app.get('/api/v1/apk-meta', (_req: Request, res: Response) => {
+  app.post('/api/v1/apk-source', express.json({ limit: '8kb' }), (req: Request, res: Response) => {
+    const rawRepo = typeof req.body?.githubRepo === 'string' ? req.body.githubRepo : '';
+    const normalized = normalizeGithubRepo(rawRepo);
+    if (!normalized) {
+      res.status(400).json({ error: 'صيغة مستودع GitHub غير صحيحة، مثال: username/salat-app' });
+      return;
+    }
+    runtimeGithubRepo = normalized;
+    try {
+      fs.writeFileSync(
+        GITHUB_REPO_FILE,
+        JSON.stringify({ githubRepo: normalized, updatedAt: new Date().toISOString() }),
+        'utf8'
+      );
+    } catch {
+      // Keep in-memory setting even if filesystem is read-only
+    }
+    cache.delete(`gh-release:${normalized}`);
+    res.json({ ok: true, githubRepo: normalized });
+  });
+
+  app.get('/api/v1/apk-meta', async (req: Request, res: Response) => {
     const externalUrl = process.env.VITE_APK_DOWNLOAD_URL?.trim() || '';
+    const queryRepo = typeof req.query.repo === 'string' ? req.query.repo : '';
+    const githubRepo = getConfiguredGithubRepo(queryRepo);
     const apkPath = findApkPath();
+
+    if (githubRepo) {
+      const ghMeta = await fetchGithubReleaseMeta(githubRepo);
+      if (ghMeta) {
+        res.json(ghMeta);
+        return;
+      }
+    }
+
     if (apkPath) {
       const stats = fs.statSync(apkPath);
       const sizeMb = (stats.size / (1024 * 1024)).toFixed(1);
       res.json({
         available: true,
+        source: 'local',
         downloadUrl: '/api/v1/apk-download',
         version: '1.0.0',
+        versionCode: 1,
         minAndroid: 'Android 7.0+',
         sizeLabel: `${sizeMb} MB`,
+        githubRepo,
       });
       return;
     }
@@ -357,30 +642,49 @@ async function startServer(): Promise<void> {
     if (externalUrl) {
       res.json({
         available: true,
+        source: 'env',
         downloadUrl: externalUrl,
         version: '1.0.0',
+        versionCode: 1,
         minAndroid: 'Android 7.0+',
         sizeLabel: 'APK',
+        githubRepo,
       });
       return;
     }
 
     res.json({
       available: false,
+      source: 'none',
       downloadUrl: null,
       version: '1.0.0',
+      versionCode: 1,
       minAndroid: 'Android 7.0+',
       sizeLabel: '~18 MB',
+      githubRepo,
     });
   });
 
-  app.get('/api/v1/apk-download', (_req: Request, res: Response) => {
+  app.get('/api/v1/apk-download', async (req: Request, res: Response) => {
+    const queryRepo = typeof req.query.repo === 'string' ? req.query.repo : '';
+    const githubRepo = getConfiguredGithubRepo(queryRepo);
+
+    if (githubRepo) {
+      const ghMeta = (await fetchGithubReleaseMeta(githubRepo)) as {
+        directGithubUrl?: string;
+      } | null;
+      if (ghMeta?.directGithubUrl) {
+        res.redirect(302, ghMeta.directGithubUrl);
+        return;
+      }
+    }
+
     const apkPath = findApkPath();
     if (!apkPath) {
       res.status(404).json({ error: 'APK binary not packaged on this server' });
       return;
     }
-    res.download(apkPath, 'Salat-v1.0.0.apk');
+    res.download(apkPath, 'Salat-latest.apk');
   });
 
   // Ensure unknown /api routes always return JSON rather than SPA index.html

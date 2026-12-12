@@ -50,11 +50,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
@@ -125,7 +130,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             pendingGeolocationCallback = null
             pendingGeolocationOrigin = null
         }
-        promptOverlayPermissionIfNeeded()
+        if (isOnboardingDoneNative()) {
+            promptOverlayPermissionIfNeeded()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -193,8 +200,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (::webView.isInitialized && webView.canGoBack()) {
-                    webView.goBack()
+                if (::webView.isInitialized) {
+                    webView.evaluateJavascript(
+                        "(function(){ return window.__salatHandleAndroidBack ? Boolean(window.__salatHandleAndroidBack()) : false; })()"
+                    ) { result ->
+                        val handled = result?.trim()?.trim('"') == "true"
+                        if (!handled) {
+                            if (webView.canGoBack()) {
+                                webView.goBack()
+                            } else {
+                                moveTaskToBack(true)
+                            }
+                        }
+                    }
                 } else {
                     moveTaskToBack(true)
                 }
@@ -216,10 +234,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (::webView.isInitialized) return
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#0D1522"))
+            setBackgroundColor(Color.parseColor("#10131A"))
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            isScrollbarFadingEnabled = true
             isHapticFeedbackEnabled = true
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -336,7 +355,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
+    private fun isOnboardingDoneNative(): Boolean {
+        return getSharedPreferences("salat_native_prefs", Context.MODE_PRIVATE)
+            .getBoolean("onboarding_completed_v1", false)
+    }
+
     private fun maybeRequestInitialPermissions() {
+        if (!isOnboardingDoneNative()) return
         if (permissionsRequested) return
         permissionsRequested = true
         requestInitialPermissions()
@@ -369,6 +394,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         PrayerScheduler.scheduleNextPrayers(this)
+        if (PrayerScheduler.getSettings(this).reminderMode == "strict_lock" &&
+            PrayerScheduler.getPendingLocks(this).isNotEmpty()
+        ) {
+            try {
+                val ensureIntent = Intent(this, PrayerOverlayService::class.java).apply {
+                    action = PrayerOverlayService.ACTION_ENSURE_LOCK_ACTIVE
+                }
+                ContextCompat.startForegroundService(this, ensureIntent)
+            } catch (_: Exception) {
+            }
+        }
         if (::webView.isInitialized) {
             injectNativeSyncBridge(webView)
         }
@@ -637,6 +673,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val q = if (query.isNullOrBlank()) "" else "?$query"
                 "https://api-salah.vercel.app/api/v1/prayer-times$q"
             }
+            path == "/api/v1/aladhan-calendar" -> {
+                val parsedUri = Uri.parse(fullUrl)
+                val cal = Calendar.getInstance()
+                val year = parsedUri.getQueryParameter("year")?.ifBlank { null }
+                    ?: cal.get(Calendar.YEAR).toString()
+                val month = parsedUri.getQueryParameter("month")?.ifBlank { null }
+                    ?: (cal.get(Calendar.MONTH) + 1).toString()
+                val lat = parsedUri.getQueryParameter("latitude")?.ifBlank { null } ?: "30.354"
+                val lng = parsedUri.getQueryParameter("longitude")?.ifBlank { null } ?: "-9.476"
+                val method = parsedUri.getQueryParameter("method")?.ifBlank { null } ?: "21"
+                val tz = parsedUri.getQueryParameter("timezonestring")?.ifBlank { null }
+                    ?: "Africa/Casablanca"
+                "https://api.aladhan.com/v1/calendar/${Uri.encode(year)}/${Uri.encode(month)}?latitude=${Uri.encode(lat)}&longitude=${Uri.encode(lng)}&method=${Uri.encode(method)}&timezonestring=${Uri.encode(tz)}"
+            }
             path == "/api/v1/health" -> "https://api-salah.vercel.app/api/v1/health"
             else -> null
         }
@@ -660,29 +710,66 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return text.startsWith("{") || text.startsWith("[")
         }
 
-        try {
-            val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 10000
-                setRequestProperty("Accept", "application/json")
+        fun fetchAndSaveUpstream(): ByteArray? {
+            return try {
+                val conn = (URL(upstreamUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4500
+                    readTimeout = 6000
+                    setRequestProperty("Accept", "application/json")
+                }
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.readBytes()
+                    if (isValidJsonPayload(bytes)) {
+                        cacheFile.writeBytes(bytes)
+                        bytes
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+            } catch (_: Exception) {
+                null
             }
-            if (conn.responseCode in 200..299) {
-                val bytes = conn.inputStream.readBytes()
-                if (isValidJsonPayload(bytes)) {
-                    cacheFile.writeBytes(bytes)
+        }
+
+        // Fast SWR cache hit: serve valid cache immediately (<6h fresh) & refresh asynchronously after 3h
+        if (cacheFile.exists()) {
+            val ageMs = System.currentTimeMillis() - cacheFile.lastModified()
+            val freshWindowMs = if (path.startsWith("/api/v1/quran/")) 24 * 3600_000L else 6 * 3600_000L
+            if (ageMs in 0L..freshWindowMs) {
+                val cachedBytes = cacheFile.readBytes()
+                if (isValidJsonPayload(cachedBytes)) {
+                    if (ageMs > 3 * 3600_000L) {
+                        Thread { fetchAndSaveUpstream() }.start()
+                    }
                     return WebResourceResponse(
                         "application/json",
                         "UTF-8",
                         200,
                         "OK",
                         mapOf("Content-Type" to "application/json; charset=utf-8"),
-                        ByteArrayInputStream(bytes)
+                        ByteArrayInputStream(cachedBytes)
                     )
+                } else {
+                    cacheFile.delete()
                 }
             }
-        } catch (_: Exception) {
         }
 
+        val freshBytes = fetchAndSaveUpstream()
+        if (freshBytes != null) {
+            return WebResourceResponse(
+                "application/json",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Content-Type" to "application/json; charset=utf-8"),
+                ByteArrayInputStream(freshBytes)
+            )
+        }
+
+        // Stale fallback when offline
         if (cacheFile.exists()) {
             val cachedBytes = cacheFile.readBytes()
             if (isValidJsonPayload(cachedBytes)) {
@@ -714,12 +801,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             (function() {
               if (!window.SalatNative) return;
               try {
+                var logs = JSON.parse(localStorage.getItem('prayer_app_completed_v1') || '{}');
+                var locks = JSON.parse(localStorage.getItem('prayer_app_pending_locks_v1') || '[]');
+                if (!Array.isArray(locks)) locks = [];
+                var confirmedList = [];
+                var locksUpdated = false;
+
                 var pendingNative = window.SalatNative.consumeConfirmedPrayers();
                 if (pendingNative && pendingNative !== '[]') {
                   var list = JSON.parse(pendingNative);
                   if (Array.isArray(list) && list.length > 0) {
-                    var logs = JSON.parse(localStorage.getItem('prayer_app_completed_v1') || '{}');
-                    var locks = JSON.parse(localStorage.getItem('prayer_app_pending_locks_v1') || '[]');
+                    confirmedList = list;
                     list.forEach(function(item) {
                       if (!logs[item.dateKey]) logs[item.dateKey] = {};
                       logs[item.dateKey][item.prayerId] = true;
@@ -727,14 +819,45 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                       locks = locks.filter(function(l) { return l.key !== k; });
                     });
                     localStorage.setItem('prayer_app_completed_v1', JSON.stringify(logs));
-                    localStorage.setItem('prayer_app_pending_locks_v1', JSON.stringify(locks));
-                    var existingQueue = Array.isArray(window.__salatPendingRewardConfirmations)
-                      ? window.__salatPendingRewardConfirmations
-                      : [];
-                    window.__salatPendingRewardConfirmations = existingQueue.concat(list);
-                    window.dispatchEvent(new CustomEvent('salat-native-synced', { detail: list }));
+                    locksUpdated = true;
                   }
                 }
+
+                if (window.SalatNative.getPendingLocksJson) {
+                  var nativeLocksRaw = window.SalatNative.getPendingLocksJson();
+                  if (nativeLocksRaw && nativeLocksRaw !== '[]') {
+                    var nativeLocks = JSON.parse(nativeLocksRaw);
+                    if (Array.isArray(nativeLocks)) {
+                      nativeLocks.forEach(function(nl) {
+                        var alreadyDone = logs[nl.dateKey] && logs[nl.dateKey][nl.prayerId];
+                        if (!alreadyDone && !locks.some(function(x) { return x.key === nl.key; })) {
+                          locks.push(nl);
+                          locksUpdated = true;
+                        }
+                      });
+                    }
+                  }
+                }
+
+                if (locksUpdated) {
+                  var orderMap = { fajr: 0, sunrise: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5 };
+                  locks.sort(function(a, b) {
+                    if (a.dateKey !== b.dateKey) return String(a.dateKey).localeCompare(String(b.dateKey));
+                    return (orderMap[a.prayerId] || 0) - (orderMap[b.prayerId] || 0);
+                  });
+                  localStorage.setItem('prayer_app_pending_locks_v1', JSON.stringify(locks));
+                }
+
+                if (confirmedList.length > 0) {
+                  var existingQueue = Array.isArray(window.__salatPendingRewardConfirmations)
+                    ? window.__salatPendingRewardConfirmations
+                    : [];
+                  window.__salatPendingRewardConfirmations = existingQueue.concat(confirmedList);
+                  window.dispatchEvent(new CustomEvent('salat-native-synced', { detail: confirmedList }));
+                } else if (locksUpdated) {
+                  window.dispatchEvent(new CustomEvent('salat-native-synced', { detail: [] }));
+                }
+
                 if (!window.__salatNativeHooked) {
                   window.__salatNativeHooked = true;
                   var origSetItem = localStorage.setItem.bind(localStorage);
@@ -743,6 +866,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     if (k === 'prayer_app_city_v1') window.SalatNative.syncCity(v);
                     if (k === 'prayer_app_completed_v1') window.SalatNative.syncCompleted(v);
                     if (k === 'prayer_app_settings_v1') window.SalatNative.syncSettings(v);
+                    if (k === 'prayer_app_pending_locks_v1' && window.SalatNative.syncPendingLocks) {
+                      window.SalatNative.syncPendingLocks(v);
+                    }
                   };
                   var city = localStorage.getItem('prayer_app_city_v1');
                   if (city) window.SalatNative.syncCity(city);
@@ -807,8 +933,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val am = getSystemService(AlarmManager::class.java)
             if (am != null && !am.canScheduleExactAlarms()) {
                 try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
-                    return
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
                 } catch (_: Exception) {
                 }
             }
@@ -823,7 +953,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             Uri.parse("package:$packageName")
                         )
                     )
-                    return
                 } catch (_: Exception) {
                 }
             }
@@ -862,6 +991,35 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         @JavascriptInterface
         fun syncCompleted(completedJson: String) {
             PrayerScheduler.syncConfirmedFromWeb(context, completedJson)
+        }
+
+        @JavascriptInterface
+        fun syncPendingLocks(locksJson: String) {
+            PrayerScheduler.syncPendingLocksFromWeb(context, locksJson)
+        }
+
+        @JavascriptInterface
+        fun getPendingLocksJson(): String {
+            return PrayerScheduler.getPendingLocksJson(context)
+        }
+
+        @JavascriptInterface
+        fun syncThemeColors(bgHex: String, isDark: Boolean) {
+            runOnUiThread {
+                try {
+                    val parsedBg = Color.parseColor(bgHex)
+                    window.statusBarColor = parsedBg
+                    window.navigationBarColor = parsedBg
+                    if (::webView.isInitialized) {
+                        webView.setBackgroundColor(parsedBg)
+                    }
+                    WindowCompat.getInsetsController(window, window.decorView)?.apply {
+                        isAppearanceLightStatusBars = !isDark
+                        isAppearanceLightNavigationBars = !isDark
+                    }
+                } catch (_: Exception) {
+                }
+            }
         }
 
         @JavascriptInterface
@@ -1243,6 +1401,237 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             } catch (_: Exception) {
                 false
             }
+        }
+
+        @JavascriptInterface
+        fun hasNotificationAccess(): Boolean {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val enabledInSystem = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                nm?.areNotificationsEnabled() == true
+            } else {
+                true
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return enabledInSystem && ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+            return enabledInSystem
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    try {
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                        } else {
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                        }
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun isOnboardingCompleted(): Boolean {
+            return context.getSharedPreferences("salat_native_prefs", Context.MODE_PRIVATE)
+                .getBoolean("onboarding_completed_v1", false)
+        }
+
+        @JavascriptInterface
+        fun setOnboardingCompleted(done: Boolean) {
+            context.getSharedPreferences("salat_native_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("onboarding_completed_v1", done)
+                .apply()
+        }
+
+        @JavascriptInterface
+        fun getAppVersionInfo(): String {
+            return try {
+                val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getPackageInfo(
+                        packageName,
+                        PackageManager.PackageInfoFlags.of(0L)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getPackageInfo(packageName, 0)
+                }
+                val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pInfo.longVersionCode.toInt()
+                } else {
+                    @Suppress("DEPRECATION")
+                    pInfo.versionCode
+                }
+                val repoResId = resources.getIdentifier("salat_github_repo", "string", packageName)
+                val repo = if (repoResId != 0) getString(repoResId).trim() else ""
+                JSONObject().apply {
+                    put("versionName", pInfo.versionName ?: "1.0.0")
+                    put("versionCode", versionCode)
+                    put("githubRepo", repo)
+                }.toString()
+            } catch (_: Exception) {
+                "{\"versionName\":\"1.0.0\",\"versionCode\":1,\"githubRepo\":\"\"}"
+            }
+        }
+
+        @JavascriptInterface
+        fun hasInstallPackagesAccess(): Boolean {
+            return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                packageManager.canRequestPackageInstalls()
+        }
+
+        @JavascriptInterface
+        fun openInstallPackagesSettings() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        private fun emitUpdateProgress(status: String, progress: Int, message: String = "") {
+            val payload = JSONObject().apply {
+                put("status", status)
+                put("progress", progress)
+                put("message", message)
+            }.toString()
+            if (::webView.isInitialized) {
+                webView.post {
+                    webView.evaluateJavascript(
+                        "window.__onSalatUpdateProgress && window.__onSalatUpdateProgress($payload);",
+                        null
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallApk(apkUrl: String): Boolean {
+            val cleanUrl = apkUrl.trim()
+            if (!cleanUrl.startsWith("https://")) {
+                emitUpdateProgress("error", 0, "رابط التحديث غير صالح")
+                return false
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !packageManager.canRequestPackageInstalls()
+            ) {
+                emitUpdateProgress(
+                    "needs_permission",
+                    0,
+                    "اسمح للتطبيق بتثبيت التحديثات ثم أعد الضغط للتثبيت"
+                )
+                openInstallPackagesSettings()
+                return false
+            }
+
+            Thread {
+                emitUpdateProgress("downloading", 2, "جارٍ تحميل التحديث الجديد...")
+                var conn: HttpURLConnection? = null
+                try {
+                    var currentUrl = cleanUrl
+                    var redirects = 0
+                    while (redirects < 5) {
+                        val url = URL(currentUrl)
+                        conn = (url.openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 15000
+                            readTimeout = 60000
+                            instanceFollowRedirects = false
+                            setRequestProperty("User-Agent", "Salat-Android-Updater")
+                        }
+                        val code = conn.responseCode
+                        if (code in 300..399) {
+                            val loc = conn.getHeaderField("Location")
+                            conn.disconnect()
+                            if (loc.isNullOrBlank()) break
+                            currentUrl = loc
+                            redirects++
+                        } else {
+                            break
+                        }
+                    }
+
+                    val activeConn = conn ?: throw Exception("Connection unavailable")
+                    if (activeConn.responseCode !in 200..299) {
+                        throw Exception("HTTP ${activeConn.responseCode}")
+                    }
+
+                    val totalBytes = activeConn.contentLengthLong
+                    val updateDir = File(context.cacheDir, "apk_updates").apply { mkdirs() }
+                    val apkFile = File(updateDir, "salat-update.apk")
+
+                    activeConn.inputStream.use { input ->
+                        FileOutputStream(apkFile).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var downloaded = 0L
+                            var lastPct = 2
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                if (totalBytes > 0) {
+                                    val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(2, 99)
+                                    if (pct >= lastPct + 3 || pct == 99) {
+                                        lastPct = pct
+                                        emitUpdateProgress("downloading", pct, "جارٍ التحميل ($pct%)")
+                                    }
+                                }
+                            }
+                            output.flush()
+                        }
+                    }
+
+                    emitUpdateProgress("installing", 100, "جارٍ فتح مثبت التحديث...")
+                    val apkUri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${context.packageName}.fileprovider",
+                        apkFile
+                    )
+                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runOnUiThread {
+                        startActivity(installIntent)
+                    }
+                } catch (_: Exception) {
+                    emitUpdateProgress("error", 0, "تعذّر تحميل التحديث، تأكد من الاتصال بالإنترنت")
+                } finally {
+                    try {
+                        conn?.disconnect()
+                    } catch (_: Exception) {
+                    }
+                }
+            }.start()
+            return true
         }
     }
 }

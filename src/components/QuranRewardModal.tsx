@@ -20,7 +20,7 @@ const FlatQuranSeal: React.FC<{ type: QuranRewardState['type'] }> = ({ type }) =
       <div className="relative w-24 h-24 flex items-center justify-center">
         <svg
           viewBox="0 0 112 112"
-          className="w-24 h-24 text-[#805600] dark:text-[#F4B858]"
+          className="w-24 h-24 text-salat-accent"
           fill="none"
           aria-hidden="true"
         >
@@ -84,7 +84,7 @@ const FlatQuranSeal: React.FC<{ type: QuranRewardState['type'] }> = ({ type }) =
         viewBox="0 0 72 72"
         className={`w-16 h-16 ${
           type === 'special'
-            ? 'text-[#805600] dark:text-[#F4B858]'
+            ? 'text-salat-accent'
             : 'text-[#175B36] dark:text-[#3BC493]'
         }`}
         fill="none"
@@ -117,7 +117,7 @@ const FlatQuranSeal: React.FC<{ type: QuranRewardState['type'] }> = ({ type }) =
       <MushafBookIcon
         className={`w-7 h-7 absolute ${
           type === 'special'
-            ? 'text-[#805600] dark:text-[#F4B858]'
+            ? 'text-salat-accent'
             : 'text-[#175B36] dark:text-[#3BC493]'
         }`}
         aria-hidden={true}
@@ -174,13 +174,13 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
         onClick={onClose}
       >
         <div
-          className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#FAF7F0] dark:bg-[#141821] border-t sm:border border-[#E3D9C8] dark:border-[#2A303E] p-5 sm:p-6 flex flex-col items-center text-center gap-4 animate-reward-enter"
+          className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-salat-surface border-t sm:border border-salat-border p-5 sm:p-6 flex flex-col items-center text-center gap-4 animate-reward-enter"
           onClick={(e) => e.stopPropagation()}
         >
           {isKhatmah && (
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 bg-[#805600] dark:bg-[#F4B858]"
+              className="absolute inset-x-0 top-0 h-1 bg-salat-accent"
             />
           )}
 
@@ -192,7 +192,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
               onClose();
             }}
             aria-label="إغلاق"
-            className="absolute top-3 end-3 w-11 h-11 rounded-full flex items-center justify-center text-[#6B5D4D] dark:text-[#98A0B0] hover:bg-[#EFE8D8] dark:hover:bg-[#1E2433] transition-colors"
+            className="absolute top-3 end-3 w-11 h-11 rounded-full flex items-center justify-center text-salat-muted hover:bg-salat-surface-alt transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -207,7 +207,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
             <span
               className={`text-xs font-semibold ${
                 isKhatmah || isSpecial
-                  ? 'text-[#805600] dark:text-[#F4B858]'
+                  ? 'text-salat-accent'
                   : 'text-[#175B36] dark:text-[#3BC493]'
               }`}
             >
@@ -217,27 +217,27 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
                 ? 'موضع مبارك من كتاب الله'
                 : 'مكافأة التلاوة وإتمام السورة'}
             </span>
-            <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#1A1814] dark:text-[#F5F6FA] text-balance">
+            <h2 className="font-headline text-xl sm:text-2xl font-bold text-salat-text text-balance">
               {reward.title}
             </h2>
-            <p className="font-body text-sm leading-relaxed text-[#5C5040] dark:text-[#A9ABB4]">
+            <p className="font-body text-sm leading-relaxed text-salat-muted">
               {reward.subtitle}
             </p>
           </div>
 
           {/* Newly Unlocked Quran Honor Callout with Bespoke Medallion */}
           {newBadges.length > 0 && (
-            <div className="w-full rounded-2xl bg-[#F4B858]/14 dark:bg-[#F4B858]/12 border border-[#805600]/30 dark:border-[#F4B858]/40 px-3.5 py-2.5 flex items-center gap-3 text-start">
+            <div className="w-full rounded-2xl bg-salat-accent-strong/14 border border-salat-accent/35 px-3.5 py-2.5 flex items-center gap-3 text-start">
               <BadgeMedallion
                 emblem={newBadges[0].emblem}
                 unlocked={true}
                 sizeClass="w-12 h-12"
               />
               <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-bold text-[#805600] dark:text-[#FFD9A3]">
+                <span className="block text-[11px] font-bold text-salat-accent">
                   وسام قرآن جديد
                 </span>
-                <span className="block font-title text-sm font-bold text-[#1A1814] dark:text-[#F5F6FA] truncate">
+                <span className="block font-title text-sm font-bold text-salat-text truncate">
                   {newBadges.map((b) => b.titleAr).join(' · ')}
                 </span>
               </div>
@@ -245,58 +245,58 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
           )}
 
           {/* Authentic Hadith Virtue Card */}
-          <div className="w-full rounded-2xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] px-4 py-3.5 flex flex-col gap-1.5">
-            <p className="font-body text-[13.5px] leading-[1.85] font-medium text-[#1A1814] dark:text-[#F5F6FA]">
+          <div className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border px-4 py-3.5 flex flex-col gap-1.5">
+            <p className="font-body text-[13.5px] leading-[1.85] font-medium text-salat-text">
               {reward.quote}
             </p>
-            <span className="text-xs font-medium text-[#805600] dark:text-[#F4B858]">
+            <span className="text-xs font-medium text-salat-accent">
               {reward.source}
             </span>
           </div>
 
           {/* Authentic Khatmah Dua Card */}
           {isKhatmah && reward.dua && (
-            <div className="w-full rounded-2xl bg-[#805600]/8 dark:bg-[#F4B858]/10 border border-[#805600]/25 dark:border-[#F4B858]/35 px-4 py-3.5 flex flex-col gap-1">
-              <span className="text-xs font-bold text-[#805600] dark:text-[#FFD9A3]">
+            <div className="w-full rounded-2xl bg-salat-accent/10 border border-salat-accent/30 px-4 py-3.5 flex flex-col gap-1">
+              <span className="text-xs font-bold text-salat-accent">
                 دعاء ختم القرآن
               </span>
-              <p className="font-quran text-base leading-[1.9] text-[#1A1814] dark:text-[#F5F6FA]">
+              <p className="font-quran text-base leading-[1.9] text-salat-text">
                 {reward.dua}
               </p>
             </div>
           )}
 
           {/* Quran Progress Summary Strip + Khatmah Completion Bar */}
-          <div className="w-full rounded-2xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] p-3.5 flex flex-col gap-3">
-            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-[#E3D9C8] dark:divide-[#2A303E]">
+          <div className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border p-3.5 flex flex-col gap-3">
+            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-salat-divider">
               <div className="flex flex-col items-center gap-0.5 px-1">
-                <span className="font-display text-lg font-bold text-[#1A1814] dark:text-[#F5F6FA] tabular-nums">
+                <span className="font-display text-lg font-bold text-salat-text tabular-nums">
                   {reward.completedSurahsCount}/114
                 </span>
-                <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">سورة مكتملة</span>
+                <span className="text-[11px] text-salat-muted">سورة مكتملة</span>
               </div>
               <div className="flex flex-col items-center gap-0.5 px-1">
                 <span className="font-display text-lg font-bold text-[#175B36] dark:text-[#3BC493] tabular-nums">
                   {reward.readPagesCount}/604
                 </span>
-                <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">صفحة مقروءة</span>
+                <span className="text-[11px] text-salat-muted">صفحة مقروءة</span>
               </div>
               <div className="flex flex-col items-center gap-0.5 px-1">
-                <span className="font-display text-lg font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
+                <span className="font-display text-lg font-bold text-salat-accent tabular-nums">
                   {reward.khatmahCount}
                 </span>
-                <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">الختمات</span>
+                <span className="text-[11px] text-salat-muted">الختمات</span>
               </div>
             </div>
 
-            <div className="border-t border-[#E3D9C8] dark:border-[#2A303E] pt-2.5 flex flex-col gap-1.5 text-start">
+            <div className="border-t border-salat-divider pt-2.5 flex flex-col gap-1.5 text-start">
               <div className="flex items-center justify-between text-[11px] tabular-nums">
-                <span className="font-semibold text-[#5C5040] dark:text-[#A9ABB4]">
+                <span className="font-semibold text-salat-muted">
                   تقدّم الختمة الحالية
                 </span>
-                <span className="font-bold text-[#805600] dark:text-[#F4B858]">{khatmahPct}%</span>
+                <span className="font-bold text-salat-accent">{khatmahPct}%</span>
               </div>
-              <div className="w-full h-1.5 rounded-full bg-[#E3D9C8] dark:bg-[#262C3A] overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-salat-border overflow-hidden">
                 <div
                   className="h-full rounded-full bg-[#175B36] dark:bg-[#3BC493] transition-all duration-300"
                   style={{ width: `${Math.max(4, khatmahPct)}%` }}
@@ -314,7 +314,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
                 uiSounds.playSoftTap();
                 onClose();
               }}
-              className="w-full inline-flex items-center justify-center rounded-2xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#1E1300] px-6 py-3.5 min-h-[48px] text-sm font-bold transition-opacity hover:opacity-92 active:scale-[0.98]"
+              className="w-full inline-flex items-center justify-center rounded-2xl bg-salat-accent text-salat-on-accent px-6 py-3.5 min-h-[48px] text-sm font-bold transition-opacity hover:opacity-92 active:scale-[0.98]"
             >
               <span>الحمد لله</span>
             </button>
@@ -327,9 +327,9 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
                   uiSounds.playSoftTap();
                   setShareOpen(true);
                 }}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] text-[#1A1814] dark:text-[#F5F6FA] px-4 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-text px-4 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
               >
-                <ShareCardIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+                <ShareCardIcon className="w-4 h-4 text-salat-accent" aria-hidden={true} />
                 <span>مشاركة الإنجاز</span>
               </button>
 
@@ -342,7 +342,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
                     onStartNewKhatmah();
                     onClose();
                   }}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] text-[#1A1814] dark:text-[#F5F6FA] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-text px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#175B36] dark:text-[#3BC493]" aria-hidden="true" />
                   <span>ختمة جديدة</span>

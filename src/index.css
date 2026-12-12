@@ -39,16 +39,77 @@
   --color-dark-inverse-on-surface: #141619;
 }
 
+@theme inline {
+  --color-salat-bg: var(--salat-bg);
+  --color-salat-surface: var(--salat-surface);
+  --color-salat-surface-soft: var(--salat-surface-soft);
+  --color-salat-surface-alt: var(--salat-surface-alt);
+  --color-salat-border: var(--salat-border);
+  --color-salat-divider: var(--salat-divider);
+  --color-salat-text: var(--salat-text);
+  --color-salat-muted: var(--salat-muted);
+  --color-salat-accent: var(--salat-accent);
+  --color-salat-accent-strong: var(--salat-accent-strong);
+  --color-salat-accent-glow: var(--salat-accent-glow);
+  --color-salat-on-accent: var(--salat-on-accent);
+  --color-salat-on-accent-strong: var(--salat-on-accent-strong);
+  --color-salat-next-bg: var(--salat-next-bg);
+  --color-salat-next-text: var(--salat-next-text);
+  --color-salat-next-accent: var(--salat-next-accent);
+}
+
+:root {
+  --salat-bg: #F9F9FF;
+  --salat-surface: #FAF7F0;
+  --salat-surface-soft: #F3EDE0;
+  --salat-surface-alt: #EFE9DC;
+  --salat-border: #E0D4BE;
+  --salat-divider: #E6DCCA;
+  --color-scheme-mode: light;
+  --salat-text: #191C23;
+  --salat-muted: #5E5242;
+  --salat-accent: #805600;
+  --salat-accent-strong: #F4B858;
+  --salat-accent-glow: #805600;
+  --salat-on-accent: #FFFFFF;
+  --salat-on-accent-strong: #281800;
+  --salat-next-bg: #2D3038;
+  --salat-next-text: #EFF0FA;
+  --salat-next-accent: #F4B858;
+}
+
+html.dark {
+  --salat-bg: #10131A;
+  --salat-surface: #141821;
+  --salat-surface-soft: #191C23;
+  --salat-surface-alt: #1D2027;
+  --salat-border: #2A2E37;
+  --salat-divider: #222836;
+  --salat-text: #F5F6FA;
+  --salat-muted: #A9ABB4;
+  --salat-accent: #F4B858;
+  --salat-accent-strong: #F4B858;
+  --salat-accent-glow: #FFD9A3;
+  --salat-on-accent: #281800;
+  --salat-on-accent-strong: #281800;
+  --salat-next-bg: #F2ECE4;
+  --salat-next-text: #141619;
+  --salat-next-accent: #805600;
+}
+
 @layer base {
   html {
     font-family: "IBM Plex Sans Arabic", sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     overscroll-behavior-y: contain;
+    scroll-behavior: smooth;
     overflow-x: clip;
   }
 
   body {
+    background-color: var(--salat-bg);
+    color: var(--salat-text);
     overscroll-behavior-y: contain;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
@@ -157,15 +218,17 @@
 
 @keyframes tab-enter {
   0% {
-    opacity: 0.72;
+    opacity: 0.78;
+    transform: translate3d(0, 4px, 0);
   }
   100% {
     opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-tab-enter {
-  animation: tab-enter 95ms ease-out backwards;
+  animation: tab-enter 135ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes sheet-enter {

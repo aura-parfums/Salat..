@@ -94,7 +94,7 @@ function getCelestialSkyClasses(period: CelestialPeriod): {
 
 function getPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean): React.ReactNode {
   const cls = `w-[17px] h-[17px] shrink-0 ${
-    isNext ? 'text-[#F4B858] dark:text-[#805600]' : 'text-[#805600]/80 dark:text-[#D5B77E]/85'
+    isNext ? 'text-salat-next-accent' : 'text-salat-accent/85'
   }`;
   switch (prayerId) {
     case 'fajr':
@@ -313,7 +313,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
         <div className="lg:col-span-5 flex flex-col gap-5">
           <section
             aria-label="العد التنازلي للصلاة القادمة"
-            className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl lg:rounded-3xl lg:border lg:border-[#D4C4B1]/40 dark:lg:border-[#2A2E37] pb-7 mb-4 lg:mb-0 shadow-md dark:shadow-none"
+            className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl lg:rounded-3xl lg:border lg:border-salat-border/60 pb-7 mb-4 lg:mb-0 shadow-md dark:shadow-none"
           >
             <div className="absolute inset-0">
               {!heroImgFailed ? (
@@ -540,19 +540,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             <div
               role="status"
               aria-label="تذكير الصيام المستحب"
-              className="rounded-2xl bg-[#F4B858]/12 dark:bg-[#F4B858]/10 border border-[#F4B858]/35 px-4 py-3 flex items-center justify-between gap-3"
+              className="rounded-2xl bg-salat-accent/12 border border-salat-accent/35 px-4 py-3 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#F4B858]/20 text-[#805600] dark:text-[#FFD9A3] shrink-0">
+                <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-salat-accent/20 text-salat-accent-glow shrink-0">
                   <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden={true} />
                 </span>
                 <div className="flex flex-col min-w-0">
-                  <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                  <span className="font-title text-sm font-semibold text-salat-text truncate">
                     {fastingStatus.today.isFasting
                       ? `اليوم: ${fastingStatus.today.labelAr}`
                       : `غداً: ${fastingStatus.tomorrow.labelAr}`}
                   </span>
-                  <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">
+                  <span className="text-[11px] text-salat-muted">
                     {fastingStatus.today.isFasting
                       ? 'سنّة نبوية مباركة · تقبّل الله صيامك'
                       : 'سنّة نبوية · يصلك تذكير السحور قبل الفجر'}
@@ -564,20 +564,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
           <section
             aria-label="مواقيت الصلاة اليومية"
-            className="lg:rounded-3xl lg:bg-[#F2F3FD] dark:lg:bg-[#191C23] lg:border lg:border-[#D4C4B1] dark:lg:border-[#2A2E37] lg:p-6"
+            className="lg:rounded-3xl lg:bg-salat-surface lg:border lg:border-salat-border lg:p-6"
           >
             {showRepeatPrompt && activeRepeatPrayer && (
               <div
                 key={activeRepeatPrayer.key}
-                className="mb-3 rounded-2xl bg-[#F4B858]/16 border border-[#F4B858]/45 px-4 py-3 flex items-center justify-between gap-3 animate-tab-enter"
+                className="mb-3 rounded-2xl bg-salat-accent/15 border border-salat-accent/45 px-4 py-3 flex items-center justify-between gap-3 animate-tab-enter"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <MinaretBellIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#FFD9A3] shrink-0" aria-hidden={true} />
+                  <MinaretBellIcon className="w-[18px] h-[18px] text-salat-accent-glow shrink-0" aria-hidden={true} />
                   <div className="flex flex-col min-w-0">
-                    <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                    <span className="font-title text-sm font-bold text-salat-text truncate">
                       حان وقت صلاة {activeRepeatPrayer.prayerNameAr}
                     </span>
-                    <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                    <span className="text-[11px] text-salat-muted tabular-nums">
                       {activeRepeatPrayer.time24h} · يستمر التذكير حتى تأكيد الصلاة
                     </span>
                   </div>
@@ -591,7 +591,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                       activeRepeatPrayer.dateKey
                     );
                   }}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[40px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-salat-accent-strong text-salat-on-accent-strong px-3.5 py-2 min-h-[40px] text-xs font-bold transition-transform active:scale-95 hover:opacity-90"
                 >
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
                   <span>صلّيت</span>
@@ -600,13 +600,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
             )}
 
             {/* Refined Daily Progress Header */}
-            <div className="flex items-center justify-between mb-3 pb-3 border-b border-[#D4C4B1]/70 dark:border-[#2A2E37]">
+            <div className="flex items-center justify-between mb-3 pb-3 border-b border-salat-divider">
               <div className="flex items-center gap-2.5">
-                <h2 className="font-title text-base lg:text-lg font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+                <h2 className="font-title text-base lg:text-lg font-semibold text-salat-text">
                   مواقيت الصلاة
                 </h2>
                 {streakDays > 0 && (
-                  <span className="text-xs text-[#805600] dark:text-[#F4B858] tabular-nums">
+                  <span className="text-xs text-salat-accent tabular-nums">
                     ·{' '}
                     {streakDays === 1
                       ? 'يوم واحد مواظبة'
@@ -627,7 +627,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                       triggerHaptic('celebrate');
                       onOpenFullDayReward();
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858]/18 border border-[#F4B858]/40 px-2.5 py-1.5 text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] transition-opacity hover:opacity-85"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-salat-accent/18 border border-salat-accent/40 px-2.5 py-1.5 text-xs font-semibold text-salat-accent-glow transition-opacity hover:opacity-85"
                   >
                     <RubElHizbAwardIcon className="w-4 h-4" aria-hidden={true} />
                     <span className="tabular-nums">مكتملة 5/5</span>
@@ -646,14 +646,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                             title={p.nameAr}
                             className={`h-1.5 w-4 rounded-full transition-colors duration-200 ${
                               done
-                                ? 'bg-[#805600] dark:bg-[#F4B858]'
-                                : 'bg-[#D4C4B1]/70 dark:bg-[#2A2E37]'
+                                ? 'bg-salat-accent'
+                                : 'bg-salat-border/75'
                             }`}
                           />
                         );
                       })}
                     </div>
-                    <span className="text-xs font-medium text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                    <span className="text-xs font-medium text-salat-muted tabular-nums">
                       {completedCount}/5
                     </span>
                   </>
@@ -665,18 +665,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-2.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] px-3.5 py-2 flex items-center gap-2 text-xs text-[#504537] dark:text-[#D6D8E0] animate-tab-enter"
+                className="mb-2.5 rounded-xl bg-salat-surface-soft border border-salat-border px-3.5 py-2 flex items-center gap-2 text-xs text-salat-muted animate-tab-enter"
               >
                 {rowFeedback.kind === 'done' ? (
                   <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 ) : (
-                  <PrayerLockIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden={true} />
+                  <PrayerLockIcon className="w-4 h-4 text-salat-accent shrink-0" aria-hidden={true} />
                 )}
                 <span className="tabular-nums">{rowFeedback.text}</span>
               </div>
             )}
 
-            <ul className="contain-card flex flex-col divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/80">
+            <ul className="contain-card flex flex-col divide-y divide-salat-divider">
               {schedule.prayers.map((prayer) => {
                 const isNext = prayer.id === schedule.nextPrayer.id;
                 const isDone = Boolean(completedPrayers[prayer.id]);
@@ -695,9 +695,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                     <div
                       className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color] duration-150 ${
                         isNext
-                          ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-sm'
+                          ? 'rounded-2xl bg-salat-next-bg text-salat-next-text border border-salat-accent/70 shadow-sm'
                           : hasRipple
-                          ? 'rounded-xl bg-[#F4B858]/10'
+                          ? 'rounded-xl bg-salat-accent/10'
                           : 'rounded-xl'
                       }`}
                     >
@@ -722,7 +722,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                                 ? `صلاة ${prayer.nameAr} مغلقة حتى يحين وقتها`
                                 : `تسجيل أداء صلاة ${prayer.nameAr}`
                             }
-                            className={`relative -m-2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${
+                            className={`relative -m-2 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent ${
                               isShaking ? 'animate-lock-shake' : ''
                             }`}
                           >
@@ -730,21 +730,21 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                               className={`relative inline-flex items-center justify-center w-[26px] h-[26px] rounded-full border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 ${
                                 isDone
                                   ? isNext
-                                    ? 'bg-[#F4B858] border-[#F4B858] text-[#281800]'
-                                    : 'bg-[#805600]/15 dark:bg-[#F4B858]/20 border-[#805600] dark:border-[#F4B858] text-[#805600] dark:text-[#F4B858]'
+                                    ? 'bg-salat-accent-strong border-salat-accent-strong text-salat-on-accent-strong'
+                                    : 'bg-salat-accent/16 border-salat-accent text-salat-accent'
                                   : isFutureLocked
                                   ? isNext
-                                    ? 'border-[#EFF0FA]/25 dark:border-[#141619]/25 bg-white/10 dark:bg-[#141619]/10 text-[#EFF0FA]/70 dark:text-[#141619]/65'
-                                    : 'border-[#D4C4B1] dark:border-[#2A2E37] bg-[#ECEDF8] dark:bg-[#1D2027] text-[#8A7D6B] dark:text-[#6E7280]'
+                                    ? 'border-salat-next-text/25 bg-salat-next-text/10 text-salat-next-text/70'
+                                    : 'border-salat-border bg-salat-surface-soft text-salat-muted'
                                   : isNext
-                                  ? 'border-[#EFF0FA]/40 dark:border-[#141619]/35 hover:border-[#F4B858]'
-                                  : 'border-[#D4C4B1] dark:border-[#343946] hover:border-[#F4B858]/80'
+                                  ? 'border-salat-next-text/40 hover:border-salat-accent-strong'
+                                  : 'border-salat-border hover:border-salat-accent/80'
                               }`}
                             >
                               {hasRipple && (
                                 <span
                                   aria-hidden="true"
-                                  className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F4B858] animate-golden-ripple"
+                                  className="pointer-events-none absolute inset-0 rounded-full border-2 border-salat-accent animate-golden-ripple"
                                 />
                               )}
                               {isDone ? (
@@ -761,12 +761,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         <span
                           className={`font-title text-base font-semibold transition-opacity ${
                             isNext
-                              ? 'text-[#EFF0FA] dark:text-[#141619]'
+                              ? 'text-salat-next-text'
                               : isDone
-                              ? 'text-[#191C23]/70 dark:text-[#F5F6FA]/70'
+                              ? 'text-salat-text/70'
                               : isFutureLocked
-                              ? 'text-[#191C23]/80 dark:text-[#F5F6FA]/75'
-                              : 'text-[#191C23] dark:text-[#F5F6FA]'
+                              ? 'text-salat-text/80'
+                              : 'text-salat-text'
                           }`}
                         >
                           {prayer.nameAr}
@@ -775,7 +775,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {isNext && (
-                          <span className="rounded-full bg-[#F4B858]/20 dark:bg-[#805600]/12 px-2 py-0.5 text-[10px] font-bold text-[#FFD9A3] dark:text-[#805600]">
+                          <span className="rounded-full bg-salat-next-accent/18 px-2 py-0.5 text-[10px] font-bold text-salat-next-accent">
                             التالية
                           </span>
                         )}
@@ -783,10 +783,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         <span
                           className={`text-[15px] tabular-nums ${
                             isNext
-                              ? 'font-title font-semibold text-[#EFF0FA] dark:text-[#141619]'
+                              ? 'font-title font-semibold text-salat-next-text'
                               : isDone
-                              ? 'font-body font-normal text-[#504537]/65 dark:text-[#A9ABB4]/65'
-                              : 'font-body font-normal text-[#504537] dark:text-[#A9ABB4]'
+                              ? 'font-body font-normal text-salat-muted/65'
+                              : 'font-body font-normal text-salat-muted'
                           }`}
                         >
                           {prayer.formatted12h}
@@ -801,19 +801,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
 
           {/* Prayer Commitment Streak & Achievements Summary Card */}
           <section aria-label="سلسلة الالتزام بالصلاة والإنجازات">
-            <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#161A24] border border-[#E3D9C8] dark:border-[#2A303E] p-4 flex flex-col gap-3.5">
+            <div className="rounded-2xl bg-salat-surface border border-salat-border p-4 flex flex-col gap-3.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-11 h-11 rounded-2xl bg-[#805600]/12 dark:bg-[#F4B858]/16 border border-[#805600]/25 dark:border-[#F4B858]/35 flex items-center justify-center text-[#805600] dark:text-[#F4B858] shrink-0">
+                  <span className="w-11 h-11 rounded-2xl bg-salat-accent/14 border border-salat-accent/30 flex items-center justify-center text-salat-accent shrink-0">
                     <LanternStreakIcon className="w-6 h-6" aria-hidden={true} />
                   </span>
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-title text-sm font-bold text-[#1A1814] dark:text-[#F5F6FA] truncate">
+                      <h3 className="font-title text-sm font-bold text-salat-text truncate">
                         سلسلة الالتزام: {formatStreakDaysAr(achievementsSummary.streak.currentStreakDays)}
                       </h3>
                     </div>
-                    <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0] tabular-nums truncate">
+                    <span className="text-[11px] text-salat-muted tabular-nums truncate">
                       {achievementsSummary.streak.rankTitleAr} · أطول سلسلة{' '}
                       {formatStreakDaysAr(achievementsSummary.streak.bestStreakDays)}
                     </span>
@@ -827,7 +827,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                     uiSounds.playSoftTap();
                     onOpenAchievements();
                   }}
-                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#F3EDE0] dark:bg-[#1E2433] border border-[#E3D9C8] dark:border-[#2F3647] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#F4B858] hover:opacity-90 active:scale-[0.97] tabular-nums"
+                  className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border px-3 py-2 min-h-[40px] text-xs font-semibold text-salat-accent hover:opacity-90 active:scale-[0.97] tabular-nums"
                 >
                   <RubElHizbAwardIcon className="w-4 h-4" aria-hidden={true} />
                   <span>
@@ -845,7 +845,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                     uiSounds.playSoftTap();
                     onOpenAchievements();
                   }}
-                  className="w-full flex items-center justify-between gap-2 rounded-xl bg-[#F3EDE0]/75 dark:bg-[#121620] border border-[#E3D9C8]/80 dark:border-[#252B38] px-3 py-2 text-start hover:opacity-95"
+                  className="w-full flex items-center justify-between gap-2 rounded-xl bg-salat-surface-soft/80 border border-salat-border/80 px-3 py-2 text-start hover:opacity-95"
                 >
                   <div className="flex items-center gap-1.5 overflow-hidden">
                     {achievementsSummary.badges
@@ -860,7 +860,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         />
                       ))}
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#805600] dark:text-[#F4B858] shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-salat-accent shrink-0">
                     <span>عرض الكل</span>
                     <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
@@ -876,24 +876,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   onOpenAchievements();
                 }}
                 aria-label="عرض تفاصيل سلسلة الالتزام والأوسمة"
-                className="w-full grid grid-cols-7 gap-1.5 text-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858]"
+                className="w-full grid grid-cols-7 gap-1.5 text-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent"
               >
                 {achievementsSummary.streak.last7Days.map((day) => (
                   <div
                     key={day.dateKey}
                     className={`flex flex-col items-center gap-1 rounded-xl py-2 px-0.5 border ${
                       day.isToday
-                        ? 'bg-[#F3EDE0] dark:bg-[#1D2332] border-[#805600]/45 dark:border-[#F4B858]/50'
+                        ? 'bg-salat-surface-soft border-salat-accent/55'
                         : day.isComplete
                         ? 'bg-[#175B36]/10 dark:bg-[#3BC493]/12 border-[#175B36]/25 dark:border-[#3BC493]/30'
-                        : 'bg-[#F3EDE0]/45 dark:bg-[#121620] border-[#E3D9C8]/70 dark:border-[#252B38]'
+                        : 'bg-salat-surface-soft/45 border-salat-border/70'
                     }`}
                   >
                     <span
                       className={`text-[10px] font-semibold ${
                         day.isToday
-                          ? 'text-[#805600] dark:text-[#F4B858]'
-                          : 'text-[#6B5D4D] dark:text-[#98A0B0]'
+                          ? 'text-salat-accent'
+                          : 'text-salat-muted'
                       }`}
                     >
                       {day.dayShortAr}
@@ -903,7 +903,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                         <Check className="w-3 h-3 stroke-[3]" aria-hidden="true" />
                       </span>
                     ) : (
-                      <span className="w-5 h-5 rounded-full bg-[#FAF7F0] dark:bg-[#191E2A] border border-[#DCD1BE] dark:border-[#2D3445] flex items-center justify-center text-[10px] font-bold text-[#6B5D4D] dark:text-[#98A0B0] tabular-nums">
+                      <span className="w-5 h-5 rounded-full bg-salat-surface border border-salat-border flex items-center justify-center text-[10px] font-bold text-salat-muted tabular-nums">
                         {day.completedCount}
                       </span>
                     )}
@@ -940,20 +940,20 @@ const HadithCard: React.FC<HadithCardProps> = React.memo(({ hadith, onOpenHadith
 
   return (
     <>
-      <div className="relative rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5 hover:bg-[#ECEDF8] dark:hover:bg-[#1D2027]">
+      <div className="relative rounded-2xl bg-salat-surface border border-salat-border transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5 hover:bg-salat-surface-soft">
         <button
           type="button"
           onClick={onOpenHadith}
-          className="w-full text-start p-4 sm:p-5 flex flex-col gap-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858]"
+          className="w-full text-start p-4 sm:p-5 flex flex-col gap-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent"
         >
           <div className="w-full flex items-center justify-between ps-10 sm:ps-0 pe-10">
-            <h3 className="font-title text-base font-semibold text-[#191C23] dark:text-[#F5F6FA] inline-flex items-center gap-2">
-              <HadithScrollIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+            <h3 className="font-title text-base font-semibold text-salat-text inline-flex items-center gap-2">
+              <HadithScrollIcon className="w-[18px] h-[18px] text-salat-accent" aria-hidden={true} />
               <span>حديث اليوم</span>
             </h3>
-            <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+            <ChevronLeft className="w-4 h-4 text-salat-accent" aria-hidden="true" />
           </div>
-          <p className="font-body text-[13px] leading-[1.75] text-[#504537] dark:text-[#A9ABB4]">
+          <p className="font-body text-[13px] leading-[1.75] text-salat-muted">
             {hadith.preview}
           </p>
         </button>
@@ -967,7 +967,7 @@ const HadithCard: React.FC<HadithCardProps> = React.memo(({ hadith, onOpenHadith
           }}
           aria-label="مشاركة حديث اليوم كبطاقة"
           title="مشاركة بطاقة الحديث"
-          className="absolute top-3 end-3 w-9 h-9 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] flex items-center justify-center text-[#805600] dark:text-[#F4B858] hover:border-[#F4B858] active:scale-95 transition-transform"
+          className="absolute top-3 end-3 w-9 h-9 rounded-xl bg-salat-surface-soft border border-salat-border flex items-center justify-center text-salat-accent hover:border-salat-accent active:scale-95 transition-transform"
         >
           <ShareCardIcon className="w-4 h-4" aria-hidden={true} />
         </button>

@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Eye, EyeOff, RotateCcw } from 'lucide-react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Layers,
+  List,
+  RotateCcw,
+} from 'lucide-react';
 import {
   CrescentMoonIcon,
   FajrDawnIcon,
@@ -17,6 +26,7 @@ import { uiSounds } from '../utils/uiSounds';
 import { RealisticTasbih } from './RealisticTasbih';
 
 export type AdhkarScreenTab = AdhkarCategoryId | 'tasbih';
+type AdhkarViewMode = 'list' | 'focus';
 
 interface AdhkarScreenProps {
   todayDateKey: string;
@@ -34,6 +44,7 @@ interface AdhkarScreenProps {
 }
 
 const STORAGE_ADHKAR_PROGRESS_KEY = 'prayer_app_adhkar_progress_v1';
+const STORAGE_ADHKAR_VIEW_KEY = 'prayer_app_adhkar_view_mode_v1';
 
 interface DailyWirdItem {
   id: string;
@@ -137,8 +148,89 @@ function writeAdhkarProgressSync(state: StoredAdhkarProgress): void {
   }
 }
 
+function loadPreferredViewMode(): AdhkarViewMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_ADHKAR_VIEW_KEY);
+    if (raw === 'focus' || raw === 'list') return raw;
+  } catch {
+    // Ignore
+  }
+  return 'list';
+}
+
 const TOTAL_DAILY_DHIKR_ITEMS =
   ADHKAR_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0) + 1;
+
+/** Compact circular SVG ring for Dhikr counters */
+const CounterRing: React.FC<{
+  remaining: number;
+  target: number;
+  done: boolean;
+  size?: 'sm' | 'lg';
+}> = ({ remaining, target, done, size = 'sm' }) => {
+  const isLg = size === 'lg';
+  const dim = isLg ? 74 : 44;
+  const stroke = isLg ? 4.5 : 3;
+  const r = (dim - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const completedCount = Math.max(0, target - remaining);
+  const ratio = target > 0 ? Math.min(1, completedCount / target) : 0;
+  const dashOffset = circ * (1 - ratio);
+
+  return (
+    <span
+      className={`relative inline-flex items-center justify-center shrink-0 tabular-nums ${
+        isLg ? 'w-[74px] h-[74px]' : 'w-11 h-11'
+      }`}
+    >
+      <svg
+        width={dim}
+        height={dim}
+        viewBox={`0 0 ${dim} ${dim}`}
+        className="-rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx={dim / 2}
+          cy={dim / 2}
+          r={r}
+          fill="none"
+          className="stroke-salat-border/70"
+          strokeWidth={stroke}
+        />
+        {(ratio > 0 || done) && (
+          <circle
+            cx={dim / 2}
+            cy={dim / 2}
+            r={r}
+            fill="none"
+            className={
+              done ? 'stroke-[#175B36] dark:stroke-[#3BC493]' : 'stroke-salat-accent'
+            }
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={done ? 0 : dashOffset}
+            style={{ transition: 'stroke-dashoffset 180ms ease-out' }}
+          />
+        )}
+      </svg>
+      <span
+        className={`absolute inset-0 flex items-center justify-center font-display font-bold ${
+          done
+            ? 'text-[#175B36] dark:text-[#3BC493]'
+            : 'text-salat-text'
+        } ${isLg ? 'text-xl' : 'text-xs'}`}
+      >
+        {done ? (
+          <Check className={isLg ? 'w-7 h-7 stroke-[2.6]' : 'w-4 h-4 stroke-[2.6]'} aria-hidden="true" />
+        ) : (
+          remaining
+        )}
+      </span>
+    </span>
+  );
+};
 
 export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
   ({
@@ -155,13 +247,19 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
     const [activeTab, setActiveTab] = useState<AdhkarScreenTab>(
       () => initialTab ?? getSuggestedTabForPeriod(celestialPeriod)
     );
-    const [hideCompleted, setHideCompleted] = useState(false);
+    const [viewMode, setViewMode] = useState<AdhkarViewMode>(loadPreferredViewMode);
+    const [focusIndex, setFocusIndex] = useState<number>(0);
+    // Completed Adhkar hide automatically by default so only remaining Adhkar stay on screen
+    const [hideCompleted, setHideCompleted] = useState(true);
+    const [justCompletedIds, setJustCompletedIds] = useState<Record<string, boolean>>({});
     const [progress, setProgress] = useState<StoredAdhkarProgress>(() =>
       loadAdhkarProgress(todayDateKey)
     );
 
     const pendingPersistRef = useRef<StoredAdhkarProgress | null>(null);
     const persistTimerRef = useRef<number | null>(null);
+    const autoAdvanceTimerRef = useRef<number | null>(null);
+    const vanishTimersRef = useRef<Record<string, number>>({});
 
     useEffect(() => {
       if (initialTab) {
@@ -201,18 +299,25 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
       return () => {
         document.removeEventListener('visibilitychange', handleHide);
         window.removeEventListener('pagehide', flushPendingPersist);
+        if (autoAdvanceTimerRef.current !== null) {
+          window.clearTimeout(autoAdvanceTimerRef.current);
+        }
+        Object.values(vanishTimersRef.current).forEach((tId) => window.clearTimeout(tId));
         flushPendingPersist();
       };
     }, [flushPendingPersist]);
 
     useEffect(() => {
       setProgress(loadAdhkarProgress(todayDateKey));
+      setJustCompletedIds({});
     }, [todayDateKey]);
 
     const dailyWird = useMemo(() => getDailyWirdForDate(todayDateKey), [todayDateKey]);
     const dailyWirdCount = progress.counts[dailyWird.id] ?? 0;
     const isDailyWirdDone = dailyWirdCount >= dailyWird.targetCount;
-    const dailyWirdPct = Math.min(100, Math.round((dailyWirdCount / dailyWird.targetCount) * 100));
+    const dailyWirdRemaining = Math.max(0, dailyWird.targetCount - dailyWirdCount);
+    const showDailyWird =
+      !hideCompleted || !isDailyWirdDone || Boolean(justCompletedIds[dailyWird.id]);
 
     const completedDailyItems = useMemo(() => {
       return (
@@ -223,11 +328,6 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         ) + (isDailyWirdDone ? 1 : 0)
       );
     }, [progress.counts, isDailyWirdDone]);
-
-    const dailyPct = Math.min(
-      100,
-      Math.round((completedDailyItems / Math.max(1, TOTAL_DAILY_DHIKR_ITEMS)) * 100)
-    );
 
     const activeCategory = useMemo(
       () =>
@@ -244,14 +344,64 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
       ).length;
     }, [activeCategory, progress.counts]);
 
+    const categoryPct = activeCategory
+      ? Math.round((completedInCategory / Math.max(1, activeCategory.items.length)) * 100)
+      : 0;
+
+    // Visible items in List Mode: hides finished items automatically (after brief check flash) when hideCompleted is on
     const visibleItems = useMemo(() => {
       if (!activeCategory) return [];
       if (!hideCompleted) return activeCategory.items;
-      return activeCategory.items.filter((i) => (progress.counts[i.id] ?? 0) < i.targetCount);
-    }, [activeCategory, hideCompleted, progress.counts]);
+      return activeCategory.items.filter(
+        (i) => (progress.counts[i.id] ?? 0) < i.targetCount || Boolean(justCompletedIds[i.id])
+      );
+    }, [activeCategory, hideCompleted, progress.counts, justCompletedIds]);
+
+    // In Focus Mode: only walk through incomplete items when hideCompleted is active
+    const focusItems = useMemo(() => {
+      if (!activeCategory) return [];
+      if (!hideCompleted) return activeCategory.items;
+      const remaining = activeCategory.items.filter(
+        (i) => (progress.counts[i.id] ?? 0) < i.targetCount || Boolean(justCompletedIds[i.id])
+      );
+      return remaining;
+    }, [activeCategory, hideCompleted, progress.counts, justCompletedIds]);
+
+    useEffect(() => {
+      setFocusIndex(0);
+    }, [activeCategory?.id]);
+
+    const handleSwitchViewMode = (mode: AdhkarViewMode) => {
+      if (mode === viewMode) return;
+      triggerHaptic('tap');
+      uiSounds.playSoftTap();
+      setViewMode(mode);
+      setFocusIndex(0);
+      try {
+        localStorage.setItem(STORAGE_ADHKAR_VIEW_KEY, mode);
+      } catch {
+        // Ignore storage error
+      }
+    };
+
+    const triggerCompletionFlash = useCallback((itemId: string) => {
+      setJustCompletedIds((prev) => ({ ...prev, [itemId]: true }));
+      if (vanishTimersRef.current[itemId]) {
+        window.clearTimeout(vanishTimersRef.current[itemId]);
+      }
+      vanishTimersRef.current[itemId] = window.setTimeout(() => {
+        delete vanishTimersRef.current[itemId];
+        setJustCompletedIds((prev) => {
+          if (!prev[itemId]) return prev;
+          const next = { ...prev };
+          delete next[itemId];
+          return next;
+        });
+      }, 280);
+    }, []);
 
     const handleIncrementDhikr = useCallback(
-      (itemId: string, targetCount: number) => {
+      (itemId: string, targetCount: number, advanceFocusAfterDone = false) => {
         setProgress((prev) => {
           const current = prev.counts[itemId] ?? 0;
           if (current >= targetCount) return prev;
@@ -265,10 +415,43 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           if (nextVal >= targetCount) {
             triggerHaptic('success');
             uiSounds.playTasbihCycleChime();
+            triggerCompletionFlash(itemId);
+
+            if (advanceFocusAfterDone && !hideCompleted && activeCategory) {
+              if (autoAdvanceTimerRef.current !== null) {
+                window.clearTimeout(autoAdvanceTimerRef.current);
+              }
+              autoAdvanceTimerRef.current = window.setTimeout(() => {
+                setFocusIndex((curIdx) => {
+                  const total = activeCategory.items.length;
+                  return curIdx + 1 < total ? curIdx + 1 : curIdx;
+                });
+              }, 320);
+            }
           } else {
             triggerHaptic('tap');
             uiSounds.playTasbihTick();
           }
+          return nextState;
+        });
+      },
+      [todayDateKey, schedulePersist, triggerCompletionFlash, hideCompleted, activeCategory]
+    );
+
+    const handleResetSingleDhikr = useCallback(
+      (itemId: string, e?: React.MouseEvent) => {
+        e?.stopPropagation();
+        triggerHaptic('tap');
+        uiSounds.playSoftTap();
+        setProgress((prev) => {
+          if (!prev.counts[itemId]) return prev;
+          const nextCounts = { ...prev.counts };
+          delete nextCounts[itemId];
+          const nextState: StoredAdhkarProgress = {
+            dateKey: todayDateKey,
+            counts: nextCounts,
+          };
+          schedulePersist(nextState);
           return nextState;
         });
       },
@@ -291,81 +474,89 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         schedulePersist(nextState);
         return nextState;
       });
+      setFocusIndex(0);
     }, [activeCategory, todayDateKey, schedulePersist]);
 
+    const safeFocusIndex = focusItems.length > 0 ? Math.min(Math.max(0, focusIndex), focusItems.length - 1) : 0;
+    const focusedItem = focusItems[safeFocusIndex] ?? null;
+
     return (
-      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-28 flex flex-col gap-5">
-        {/* Minimalist Typographic Header (Zero heavy banner image) */}
-        <header className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
+      <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-28 flex flex-col gap-4">
+        {/* Minimal Calm Header */}
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <CounterRing
+              remaining={Math.max(0, TOTAL_DAILY_DHIKR_ITEMS - completedDailyItems)}
+              target={TOTAL_DAILY_DHIKR_ITEMS}
+              done={completedDailyItems >= TOTAL_DAILY_DHIKR_ITEMS}
+            />
             <div className="flex flex-col gap-0.5 min-w-0">
-              <h1 className="font-display text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA] leading-tight">
+              <h1 className="font-display text-2xl font-bold text-salat-text leading-tight">
                 الأذكار والمسبحة
               </h1>
-              <p className="text-xs text-[#665946] dark:text-[#9CA3B2] tabular-nums">
-                حصنك اليومي · أنجزت {completedDailyItems} من {TOTAL_DAILY_DHIKR_ITEMS} ({dailyPct}%)
+              <p className="text-xs text-salat-muted tabular-nums">
+                {completedDailyItems >= TOTAL_DAILY_DHIKR_ITEMS
+                  ? 'أتممت أذكار اليوم بحمد الله'
+                  : `تبقّى ${TOTAL_DAILY_DHIKR_ITEMS - completedDailyItems} ذِكر لليوم`}
               </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onToggleUiSounds && (
-                <button
-                  type="button"
-                  onClick={onToggleUiSounds}
-                  aria-label={uiSoundsEnabled ? 'كتم الصوت' : 'تفعيل الصوت'}
-                  className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#F3EDE0] dark:bg-[#171B24] border border-[#E0D4BE] dark:border-[#262C38] text-[#504537] dark:text-[#D5D9E2]"
-                >
-                  {uiSoundsEnabled ? (
-                    <SoundWaveOnIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
-                  ) : (
-                    <SoundWaveOffIcon className="w-[18px] h-[18px]" aria-hidden={true} />
-                  )}
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  uiSounds.playSoftTap();
-                  onToggleTheme();
-                }}
-                aria-label={theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
-                className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#F3EDE0] dark:bg-[#171B24] border border-[#E0D4BE] dark:border-[#262C38] text-[#805600] dark:text-[#FFD9A3]"
-              >
-                {theme === 'dark' ? (
-                  <SunRadiantIcon className="w-[18px] h-[18px]" aria-hidden={true} />
-                ) : (
-                  <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden={true} />
-                )}
-              </button>
             </div>
           </div>
 
-          {/* Slim 2px Daily Progress Rule */}
-          <div className="w-full h-[3px] rounded-full bg-[#E6DCCA] dark:bg-[#1E232E] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#805600] dark:bg-[#F4B858]"
-              style={{ width: `${Math.max(3, dailyPct)}%` }}
-            />
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onToggleUiSounds && (
+              <button
+                type="button"
+                onClick={onToggleUiSounds}
+                aria-label={uiSoundsEnabled ? 'كتم الصوت' : 'تفعيل الصوت'}
+                className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-salat-surface-soft border border-salat-border text-salat-muted active:scale-95 transition-transform"
+              >
+                {uiSoundsEnabled ? (
+                  <SoundWaveOnIcon className="w-[18px] h-[18px] text-salat-accent" aria-hidden={true} />
+                ) : (
+                  <SoundWaveOffIcon className="w-[18px] h-[18px]" aria-hidden={true} />
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                uiSounds.playSoftTap();
+                onToggleTheme();
+              }}
+              aria-label={theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي'}
+              className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-salat-surface-soft border border-salat-border text-salat-accent-glow active:scale-95 transition-transform"
+            >
+              {theme === 'dark' ? (
+                <SunRadiantIcon className="w-[18px] h-[18px]" aria-hidden={true} />
+              ) : (
+                <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden={true} />
+              )}
+            </button>
           </div>
         </header>
 
-        {/* Clean Segmented Tabs with Bespoke Islamic Icons */}
+        {/* Simple 4-Tab Bar */}
         <nav
           aria-label="أقسام الأذكار والمسبحة"
-          className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#EFE9DC] dark:bg-[#161A23] border border-[#E0D4BE] dark:border-[#252B37]"
+          className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-salat-surface-alt border border-salat-border"
         >
           {ADHKAR_CATEGORIES.map((cat) => {
             const isTabActive = activeTab === cat.id;
             const catLabel =
               cat.id === 'morning' ? 'الصباح' : cat.id === 'evening' ? 'المساء' : 'بعد الصلاة';
+            const catRemaining = cat.items.filter(
+              (i) => (progress.counts[i.id] ?? 0) < i.targetCount
+            ).length;
+            const catAllDone = catRemaining === 0;
             const CatIcon =
               cat.id === 'morning'
                 ? FajrDawnIcon
                 : cat.id === 'evening'
                 ? MaghribSunsetIcon
                 : MosqueHomeIcon;
+
             return (
               <button
                 key={cat.id}
@@ -375,17 +566,31 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   uiSounds.playSoftTap();
                   setActiveTab(cat.id);
                 }}
-                className={`min-h-[44px] py-2 px-1 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
+                className={`min-h-[46px] py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors whitespace-nowrap ${
                   isTabActive
-                    ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
-                    : 'text-[#665946] dark:text-[#9CA3B2]'
+                    ? 'bg-salat-accent text-salat-on-accent'
+                    : 'text-salat-muted hover:text-salat-text'
                 }`}
               >
-                <CatIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden={true} />
-                <span>{catLabel}</span>
+                <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-title font-bold">
+                  <CatIcon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+                  <span>{catLabel}</span>
+                </span>
+                <span
+                  className={`text-[10px] tabular-nums ${
+                    isTabActive
+                      ? 'opacity-90'
+                      : catAllDone
+                      ? 'text-[#175B36] dark:text-[#3BC493] font-bold'
+                      : 'opacity-70'
+                  }`}
+                >
+                  {catAllDone ? 'مكتمل ✓' : `تبقّى ${catRemaining}`}
+                </span>
               </button>
             );
           })}
+
           <button
             type="button"
             onClick={() => {
@@ -393,180 +598,341 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               uiSounds.playSoftTap();
               setActiveTab('tasbih');
             }}
-            className={`min-h-[44px] py-2 px-1 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
+            className={`min-h-[46px] py-1.5 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors whitespace-nowrap ${
               activeTab === 'tasbih'
-                ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
-                : 'text-[#665946] dark:text-[#9CA3B2]'
+                ? 'bg-salat-accent text-salat-on-accent'
+                : 'text-salat-muted hover:text-salat-text'
             }`}
           >
-            <TasbihBeadsIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden={true} />
-            <span>المسبحة</span>
+            <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-title font-bold">
+              <TasbihBeadsIcon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+              <span>المسبحة</span>
+            </span>
+            <span className={`text-[10px] ${activeTab === 'tasbih' ? 'opacity-90' : 'opacity-70'}`}>
+              تسبيح حر
+            </span>
           </button>
         </nav>
 
-        {/* Main Content: Either Adhkar Editorial List OR Realistic Physical Misbaha */}
+        {/* Main Content */}
         {activeCategory ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Compact Daily Wird Sidebar / Top Strip */}
-            <div className="lg:col-span-4">
+          <div className="flex flex-col gap-4">
+            {/* Compact Daily Wird Row (automatically hides once completed when hideCompleted is true) */}
+            {showDailyWird && (
               <button
                 type="button"
                 onClick={() => handleIncrementDhikr(dailyWird.id, dailyWird.targetCount)}
-                className={`relative overflow-hidden w-full text-start rounded-2xl border p-4 sm:p-5 flex flex-col gap-2 transition-opacity ${
+                className={`w-full text-start rounded-3xl border px-4 sm:px-5 py-4 flex items-center justify-between gap-4 transition-all active:scale-[0.99] ${
                   isDailyWirdDone
-                    ? 'bg-[#F3EDE0] dark:bg-[#141821] border-[#E0D4BE] dark:border-[#242A36] opacity-75'
-                    : 'bg-[#FAF7F0] dark:bg-[#171C26] border-[#C9A45B] dark:border-[#F4B858]/50'
+                    ? 'bg-salat-surface-soft border-salat-border opacity-75'
+                    : 'bg-salat-surface border-salat-accent/45 hover:border-salat-accent'
                 }`}
               >
-                <div className="w-full flex items-center justify-between gap-2 text-xs">
-                  <span className="font-title font-bold text-[#805600] dark:text-[#F4B858]">
+                <div className="flex flex-col gap-1 min-w-0 flex-1">
+                  <span className="text-[11px] font-title font-bold text-salat-accent">
                     {dailyWird.titleAr}
                   </span>
-                  <span className="font-bold tabular-nums text-[#665946] dark:text-[#FFD9A3]">
-                    {isDailyWirdDone
-                      ? 'مكتمل ✓'
-                      : `${Math.max(0, dailyWird.targetCount - dailyWirdCount)} / ${dailyWird.targetCount}`}
-                  </span>
+                  <p className="font-[var(--font-quran)] text-[19px] sm:text-[21px] leading-[1.85] text-salat-text">
+                    {dailyWird.textAr}
+                  </p>
                 </div>
 
-                <p className="font-[var(--font-quran)] text-[20px] leading-[1.85] text-[#191C23] dark:text-[#F5F6FA]">
-                  {dailyWird.textAr}
-                </p>
-
-                <span className="text-[11px] text-[#665946] dark:text-[#9CA3B2] leading-relaxed">
-                  {dailyWird.virtueAr}
-                </span>
-
-                {!isDailyWirdDone && dailyWirdPct > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 right-0 h-[3px] bg-[#805600] dark:bg-[#F4B858]"
-                    style={{ width: `${dailyWirdPct}%` }}
-                  />
-                )}
+                <CounterRing
+                  remaining={dailyWirdRemaining}
+                  target={dailyWird.targetCount}
+                  done={isDailyWirdDone}
+                />
               </button>
-            </div>
+            )}
 
-            {/* Clean Hairline Adhkar Reading Sheet */}
+            {/* Simple Category Reading Sheet */}
             <section
               aria-label={activeCategory.labelAr}
-              className="lg:col-span-8 rounded-3xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#E0D4BE] dark:border-[#242A36] overflow-hidden"
+              className="rounded-3xl bg-salat-surface border border-salat-border overflow-hidden"
             >
-              <div className="px-4 sm:px-6 py-4 border-b border-[#E6DCCA] dark:border-[#222836] flex items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <h2 className="font-title text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                    {activeCategory.labelAr}
-                  </h2>
-                  <span className="text-xs text-[#665946] dark:text-[#9CA3B2] tabular-nums">
-                    {completedInCategory} من {activeCategory.items.length} مكتمل
-                  </span>
+              {/* Streamlined Header: Category Name, View Switch & Show/Hide Toggle */}
+              <div className="px-4 sm:px-6 py-3.5 border-b border-salat-divider flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <h2 className="font-title text-base font-bold text-salat-text truncate">
+                      {activeCategory.labelAr}
+                    </h2>
+                    <span className="text-xs text-salat-muted tabular-nums shrink-0">
+                      ({completedInCategory}/{activeCategory.items.length})
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* List vs Focus switcher */}
+                    <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-salat-surface-alt border border-salat-border">
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchViewMode('list')}
+                        aria-label="عرض القائمة"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition-colors ${
+                          viewMode === 'list'
+                            ? 'bg-salat-accent text-salat-on-accent'
+                            : 'text-salat-muted hover:text-salat-text'
+                        }`}
+                      >
+                        <List className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>القائمة</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchViewMode('focus')}
+                        aria-label="ذِكر بذكر"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition-colors ${
+                          viewMode === 'focus'
+                            ? 'bg-salat-accent text-salat-on-accent'
+                            : 'text-salat-muted hover:text-salat-text'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>ذِكر بذكر</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                {/* Slim Progress Bar */}
+                <div className="w-full h-[3px] rounded-full bg-salat-divider overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-salat-accent transition-[width] duration-300"
+                    style={{ width: `${Math.max(completedInCategory > 0 ? 4 : 0, categoryPct)}%` }}
+                  />
+                </div>
+              </div>
+
+              {viewMode === 'focus' ? (
+                focusedItem ? (
+                  /* MODE A: ULTRA-SIMPLE GUIDED FOCUS CARD */
+                  <div className="p-5 sm:p-7 flex flex-col items-center text-center gap-5">
+                    {focusedItem.titleAr && (
+                      <span className="font-title text-xs font-bold text-salat-accent">
+                        {focusedItem.titleAr}
+                      </span>
+                    )}
+
+                    <p className="font-[var(--font-quran)] text-[24px] sm:text-[28px] leading-[1.95] text-salat-text max-w-2xl">
+                      {focusedItem.textAr}
+                    </p>
+
+                    <p className="text-xs text-salat-muted leading-relaxed max-w-md">
+                      {focusedItem.virtueAr}
+                    </p>
+
+                    {(() => {
+                      const count = progress.counts[focusedItem.id] ?? 0;
+                      const isDone = count >= focusedItem.targetCount;
+                      const remaining = Math.max(0, focusedItem.targetCount - count);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleIncrementDhikr(focusedItem.id, focusedItem.targetCount, true)
+                          }
+                          aria-label={isDone ? 'تم إكمال هذا الذكر' : 'اضغط لعد الذكر'}
+                          className={`flex flex-col items-center gap-2 rounded-3xl px-8 py-4 transition-transform active:scale-95 ${
+                            isDone
+                              ? 'bg-[#175B36]/12 dark:bg-[#3BC493]/14'
+                              : 'bg-salat-surface-soft border border-salat-border hover:border-salat-accent'
+                          }`}
+                        >
+                          <CounterRing
+                            remaining={remaining}
+                            target={focusedItem.targetCount}
+                            done={isDone}
+                            size="lg"
+                          />
+                          <span className="text-xs font-bold text-salat-muted">
+                            {isDone ? 'اكتمل بحمد الله' : 'اضغط للتكرار'}
+                          </span>
+                        </button>
+                      );
+                    })()}
+
+                    <div className="w-full pt-3 border-t border-salat-divider flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={safeFocusIndex <= 0}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          setFocusIndex((i) => Math.max(0, i - 1));
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-salat-surface-soft border border-salat-border px-4 min-h-[44px] text-xs font-bold text-salat-text disabled:opacity-40"
+                      >
+                        <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        <span>السابق</span>
+                      </button>
+
+                      <span className="text-xs text-salat-muted tabular-nums">
+                        {safeFocusIndex + 1} من {focusItems.length}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={safeFocusIndex >= focusItems.length - 1}
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          setFocusIndex((i) => Math.min(focusItems.length - 1, i + 1));
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-salat-accent text-salat-on-accent px-4 min-h-[44px] text-xs font-bold disabled:opacity-40"
+                      >
+                        <span>التالي</span>
+                        <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-6 py-12 text-center flex flex-col items-center gap-3">
+                    <span className="w-12 h-12 rounded-full bg-[#175B36]/15 dark:bg-[#3BC493]/18 text-[#175B36] dark:text-[#3BC493] flex items-center justify-center">
+                      <Check className="w-6 h-6" aria-hidden="true" />
+                    </span>
+                    <p className="font-title text-sm font-bold text-salat-text">
+                      أتممت جميع أذكار هذا القسم بحمد الله
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setHideCompleted(false)}
+                        className="rounded-xl bg-salat-surface-alt border border-salat-border px-4 py-2.5 min-h-[44px] text-xs font-bold text-salat-text"
+                      >
+                        عرض الأذكار المكتملة
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResetCategory}
+                        className="rounded-xl bg-salat-accent text-salat-on-accent px-4 py-2.5 min-h-[44px] text-xs font-bold"
+                      >
+                        إعادة القراءة
+                      </button>
+                    </div>
+                  </div>
+                )
+              ) : visibleItems.length === 0 ? (
+                <div className="px-6 py-12 text-center flex flex-col items-center gap-3">
+                  <span className="w-12 h-12 rounded-full bg-[#175B36]/15 dark:bg-[#3BC493]/18 text-[#175B36] dark:text-[#3BC493] flex items-center justify-center">
+                    <Check className="w-6 h-6" aria-hidden="true" />
+                  </span>
+                  <p className="font-title text-sm font-bold text-salat-text">
+                    أتممت جميع أذكار هذا القسم اليوم، تقبّل الله منك
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setHideCompleted(false)}
+                      className="rounded-xl bg-salat-surface-alt border border-salat-border px-4 py-2.5 min-h-[44px] text-xs font-bold text-salat-text"
+                    >
+                      عرض المكتمل
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetCategory}
+                      className="rounded-xl bg-salat-accent text-salat-on-accent px-4 py-2.5 min-h-[44px] text-xs font-bold"
+                    >
+                      إعادة القراءة
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* MODE B: ULTRA-SIMPLE LIST (TAP ANYWHERE TO COUNT; FINISHED DISAPPEARS CLEANLY) */
+                <ul className="divide-y divide-salat-divider">
+                  {visibleItems.map((item) => {
+                    const count = progress.counts[item.id] ?? 0;
+                    const isDone = count >= item.targetCount;
+                    const remaining = Math.max(0, item.targetCount - count);
+
+                    return (
+                      <li key={item.id} className="cv-dhikr-item">
+                        <div
+                          onClick={() => handleIncrementDhikr(item.id, item.targetCount)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleIncrementDhikr(item.id, item.targetCount);
+                            }
+                          }}
+                          className={`w-full text-start px-4 sm:px-6 py-4 flex items-center justify-between gap-4 cursor-pointer active:bg-salat-surface-alt transition-opacity duration-200 ${
+                            isDone ? 'opacity-50' : 'hover:bg-salat-surface-soft/50'
+                          }`}
+                        >
+                          <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                            {item.titleAr && (
+                              <span className="font-title text-xs font-bold text-salat-accent">
+                                {item.titleAr}
+                              </span>
+                            )}
+
+                            <p className="font-[var(--font-quran)] text-[20px] sm:text-[22px] leading-[1.9] text-salat-text">
+                              {item.textAr}
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-salat-muted">
+                              <span className="leading-relaxed">{item.virtueAr}</span>
+                              {!hideCompleted && count > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleResetSingleDhikr(item.id, e)}
+                                  className="text-salat-accent font-semibold underline shrink-0"
+                                >
+                                  إعادة
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            <CounterRing
+                              remaining={remaining}
+                              target={item.targetCount}
+                              done={isDone}
+                            />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {/* Subtle Footer Controls only when needed */}
+              {(completedInCategory > 0 || !hideCompleted) && (
+                <div className="px-4 sm:px-6 py-3 border-t border-salat-divider bg-salat-surface-soft/40 flex flex-wrap items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => setHideCompleted((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD2BC] dark:border-[#2A303E] bg-[#F3EDE0] dark:bg-[#1A1F2B] px-2.5 min-h-[38px] text-xs font-semibold text-[#504537] dark:text-[#C4C9D4]"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setHideCompleted((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-semibold text-salat-muted hover:text-salat-text"
                   >
                     {hideCompleted ? (
-                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <>
+                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>عرض المكتمل ({completedInCategory})</span>
+                      </>
                     ) : (
-                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>إخفاء المكتمل تلقائياً</span>
+                      </>
                     )}
-                    <span>{hideCompleted ? 'عرض الكل' : 'إخفاء المكتمل'}</span>
                   </button>
 
                   {completedInCategory > 0 && (
                     <button
                       type="button"
                       onClick={handleResetCategory}
-                      aria-label="إعادة ضبط القسم"
-                      className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#DFD2BC] dark:border-[#2A303E] bg-[#F3EDE0] dark:bg-[#1A1F2B] text-[#504537] dark:text-[#C4C9D4]"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-semibold text-salat-muted hover:text-salat-text"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>تصفير القسم</span>
                     </button>
                   )}
                 </div>
-              </div>
-
-              {visibleItems.length === 0 ? (
-                <div className="px-6 py-12 text-center flex flex-col items-center gap-3">
-                  <span className="w-11 h-11 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
-                    <Check className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <p className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                    أتممت جميع أذكار هذا القسم اليوم، تقبّل الله منك
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleResetCategory}
-                    className="rounded-xl bg-[#EFE9DC] dark:bg-[#1C212D] px-4 py-2 min-h-[40px] text-xs font-bold text-[#805600] dark:text-[#FFD9A3]"
-                  >
-                    إعادة القراءة من جديد
-                  </button>
-                </div>
-              ) : (
-                <ul className="divide-y divide-[#E6DCCA] dark:divide-[#222836]">
-                  {visibleItems.map((item) => {
-                    const count = progress.counts[item.id] ?? 0;
-                    const isDone = count >= item.targetCount;
-                    const remaining = Math.max(0, item.targetCount - count);
-                    const pct = Math.min(100, Math.round((count / item.targetCount) * 100));
-
-                    return (
-                      <li key={item.id} className="cv-dhikr-item">
-                        <button
-                          type="button"
-                          onClick={() => handleIncrementDhikr(item.id, item.targetCount)}
-                          className={`relative w-full text-start px-4 sm:px-6 py-5 flex flex-col gap-3 active:bg-[#EFE9DC] dark:active:bg-[#1B202C] ${
-                            isDone ? 'opacity-55' : ''
-                          }`}
-                        >
-                          <div className="w-full flex items-center justify-between gap-3">
-                            <span className="font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] truncate">
-                              {item.titleAr ?? 'ذكر'}
-                            </span>
-
-                            <span
-                              className={`inline-flex items-center gap-1.5 text-xs font-bold tabular-nums shrink-0 ${
-                                isDone
-                                  ? 'text-emerald-700 dark:text-emerald-400'
-                                  : 'text-[#191C23] dark:text-[#FFD9A3]'
-                              }`}
-                            >
-                              {isDone ? (
-                                <>
-                                  <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                                  <span>تم</span>
-                                </>
-                              ) : (
-                                <span>
-                                  المتبقي {remaining} من {item.targetCount}
-                                </span>
-                              )}
-                            </span>
-                          </div>
-
-                          <p className="font-[var(--font-quran)] text-[21px] sm:text-[23px] leading-[1.95] text-[#191C23] dark:text-[#F5F6FA]">
-                            {item.textAr}
-                          </p>
-
-                          <span className="text-xs leading-relaxed text-[#665946] dark:text-[#9CA3B2]">
-                            {item.virtueAr}
-                          </span>
-
-                          {pct > 0 && !isDone && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute bottom-0 right-0 h-[2.5px] bg-[#805600] dark:bg-[#F4B858]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
               )}
             </section>
           </div>

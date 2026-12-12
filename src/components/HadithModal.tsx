@@ -45,21 +45,21 @@ export const HadithModal: React.FC<HadithModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-6 pb-safe flex flex-col gap-5 max-h-[85vh] animate-sheet-enter"
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-salat-surface border-t sm:border border-salat-border p-6 pb-safe flex flex-col gap-5 max-h-[85vh] animate-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1 rounded-full bg-[#D4C4B1] dark:bg-[#2A2E37] mx-auto sm:hidden" />
+        <div className="w-10 h-1 rounded-full bg-salat-border mx-auto sm:hidden" />
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-accent flex items-center justify-center shrink-0">
               <HadithScrollIcon className="w-[18px] h-[18px]" aria-hidden={true} />
             </span>
             <div className="flex flex-col gap-0.5">
-              <h2 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+              <h2 className="font-title text-lg font-bold text-salat-text">
                 حديث اليوم
               </h2>
-              <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+              <span className="text-xs text-salat-muted">
                 {hadith.narrator} · {hadith.source}
               </span>
             </div>
@@ -70,7 +70,7 @@ export const HadithModal: React.FC<HadithModalProps> = ({
               type="button"
               onClick={() => setShareOpen(true)}
               aria-label="مشاركة الحديث كبطاقة"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858]/16 border border-[#F4B858]/40 px-3 py-2 min-h-[40px] text-xs font-bold text-[#805600] dark:text-[#FFD9A3] hover:opacity-85 transition-opacity"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-salat-accent/15 border border-salat-accent/40 px-3 py-2 min-h-[40px] text-xs font-bold text-salat-accent-glow hover:opacity-85 transition-opacity"
             >
               <ShareCardIcon className="w-4 h-4" aria-hidden={true} />
               <span>مشاركة</span>
@@ -80,7 +80,7 @@ export const HadithModal: React.FC<HadithModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors"
+              className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-salat-muted hover:bg-salat-surface-alt transition-colors"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -90,30 +90,30 @@ export const HadithModal: React.FC<HadithModalProps> = ({
         <div className="overflow-y-auto py-1">
           <p
             key={hadith.id}
-            className="font-body text-[15px] leading-[28px] text-[#191C23] dark:text-[#F5F6FA] animate-tab-enter"
+            className="font-body text-[15px] leading-[28px] text-salat-text animate-tab-enter"
           >
             {hadith.fullText}
           </p>
         </div>
 
-        <div className="flex items-center justify-between pt-3 border-t border-[#D4C4B1]/70 dark:border-[#2A2E37]">
+        <div className="flex items-center justify-between pt-3 border-t border-salat-divider">
           <button
             type="button"
             onClick={onPrev}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-salat-text hover:bg-salat-surface-alt transition-colors"
           >
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
             <span>السابق</span>
           </button>
 
-          <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+          <span className="text-xs text-salat-muted tabular-nums">
             {currentIndex + 1} / {totalCount}
           </span>
 
           <button
             type="button"
             onClick={onNext}
-            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-[#191C23] dark:text-[#F5F6FA] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 min-h-[44px] text-xs font-medium text-salat-text hover:bg-salat-surface-alt transition-colors"
           >
             <span>التالي</span>
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />

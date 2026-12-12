@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.icu.util.ULocale
+import android.net.Uri
 import android.os.Build
 import com.batoulapps.adhan.CalculationMethod
 import com.batoulapps.adhan.CalculationParameters
@@ -49,6 +50,15 @@ data class PrayerWidgetSnapshot(
     val progressPercent: Int
 )
 
+data class PendingLockItem(
+    val key: String,
+    val dateKey: String,
+    val prayerId: String,
+    val prayerNameAr: String,
+    val time24h: String,
+    val triggeredAt: Long
+)
+
 object PrayerScheduler {
 
     private const val PREFS_NAME = "salat_native_prefs"
@@ -59,6 +69,8 @@ object PrayerScheduler {
     private const val KEY_NATIVE_CONFIRMED_SET = "native_confirmed_set"
     private const val KEY_ACTIVE_REPEAT_KEY = "active_repeat_key"
     private const val KEY_PENDING_CONFIRM_SYNC = "pending_confirm_sync"
+    private const val KEY_PENDING_LOCKS_JSON = "pending_locks_json"
+    private const val KEY_FIRED_ADHAN_KEYS = "fired_adhan_keys"
     private const val KEY_PREV_DND_FILTER = "prev_dnd_filter"
     private const val REPEAT_REQUEST_CODE = 5100
 
@@ -130,12 +142,205 @@ object PrayerScheduler {
         return if (filter >= 0) filter else null
     }
 
+    private fun prayerOrderIndex(prayerId: String): Int {
+        return when (prayerId) {
+            "fajr" -> 0
+            "sunrise" -> 1
+            "dhuhr" -> 2
+            "asr" -> 3
+            "maghrib" -> 4
+            "isha" -> 5
+            else -> 6
+        }
+    }
+
+    fun markAdhanFired(context: Context, dateKey: String, prayerId: String) {
+        if (dateKey.isBlank() || prayerId.isBlank()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getStringSet(KEY_FIRED_ADHAN_KEYS, emptySet()) ?: emptySet()
+        val updated = existing.toMutableSet()
+        updated.add("$dateKey-$prayerId")
+        val finalSet = if (updated.size > 40) updated.toList().takeLast(40).toSet() else updated
+        prefs.edit().putStringSet(KEY_FIRED_ADHAN_KEYS, finalSet).apply()
+    }
+
+    fun isAdhanFired(context: Context, dateKey: String, prayerId: String): Boolean {
+        if (dateKey.isBlank() || prayerId.isBlank()) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getStringSet(KEY_FIRED_ADHAN_KEYS, null) ?: return false
+        return existing.contains("$dateKey-$prayerId")
+    }
+
+    private fun sortAndFilterPendingLocks(
+        context: Context,
+        items: List<PendingLockItem>
+    ): List<PendingLockItem> {
+        val deduped = LinkedHashMap<String, PendingLockItem>()
+        for (item in items) {
+            if (item.dateKey.isBlank() || item.prayerId.isBlank()) continue
+            if (isPrayerConfirmed(context, item.dateKey, item.prayerId)) continue
+            val k = "${item.dateKey}-${item.prayerId}"
+            if (!deduped.containsKey(k)) {
+                deduped[k] = item.copy(key = k)
+            }
+        }
+        return deduped.values.sortedWith(
+            compareBy<PendingLockItem>({ it.dateKey }, { prayerOrderIndex(it.prayerId) })
+        )
+    }
+
+    private fun savePendingLocks(context: Context, items: List<PendingLockItem>) {
+        val arr = JSONArray()
+        for (item in items) {
+            arr.put(
+                JSONObject().apply {
+                    put("key", item.key)
+                    put("dateKey", item.dateKey)
+                    put("prayerId", item.prayerId)
+                    put("prayerNameAr", item.prayerNameAr)
+                    put("time24h", item.time24h)
+                    put("triggeredAt", item.triggeredAt)
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PENDING_LOCKS_JSON, arr.toString())
+            .apply()
+    }
+
+    fun getPendingLocks(context: Context): List<PendingLockItem> {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_PENDING_LOCKS_JSON, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<PendingLockItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val dateKey = obj.optString("dateKey", "")
+                val prayerId = obj.optString("prayerId", "")
+                val prayerNameAr = obj.optString("prayerNameAr", "")
+                val time24h = obj.optString("time24h", "")
+                val triggeredAt = obj.optLong("triggeredAt", System.currentTimeMillis())
+                val key = obj.optString("key", "$dateKey-$prayerId")
+                if (dateKey.isNotBlank() && prayerId.isNotBlank()) {
+                    list.add(
+                        PendingLockItem(
+                            key = key,
+                            dateKey = dateKey,
+                            prayerId = prayerId,
+                            prayerNameAr = prayerNameAr.ifBlank { "الصلاة" },
+                            time24h = time24h,
+                            triggeredAt = triggeredAt
+                        )
+                    )
+                }
+            }
+            val cleaned = sortAndFilterPendingLocks(context, list)
+            if (cleaned.size != list.size) {
+                savePendingLocks(context, cleaned)
+            }
+            cleaned
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getPendingLocksJson(context: Context): String {
+        val locks = getPendingLocks(context)
+        val arr = JSONArray()
+        for (item in locks) {
+            arr.put(
+                JSONObject().apply {
+                    put("key", item.key)
+                    put("dateKey", item.dateKey)
+                    put("prayerId", item.prayerId)
+                    put("prayerNameAr", item.prayerNameAr)
+                    put("time24h", item.time24h)
+                    put("triggeredAt", item.triggeredAt)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    fun enqueuePendingLock(
+        context: Context,
+        dateKey: String,
+        prayerId: String,
+        prayerNameAr: String,
+        time24h: String,
+        triggeredAt: Long = System.currentTimeMillis()
+    ): List<PendingLockItem> {
+        if (dateKey.isBlank() || prayerId.isBlank()) return getPendingLocks(context)
+        val current = getPendingLocks(context).toMutableList()
+        val key = "$dateKey-$prayerId"
+        if (current.none { it.key == key } && !isPrayerConfirmed(context, dateKey, prayerId)) {
+            current.add(
+                PendingLockItem(
+                    key = key,
+                    dateKey = dateKey,
+                    prayerId = prayerId,
+                    prayerNameAr = prayerNameAr.ifBlank { "الصلاة" },
+                    time24h = time24h,
+                    triggeredAt = triggeredAt
+                )
+            )
+        }
+        val sorted = sortAndFilterPendingLocks(context, current)
+        savePendingLocks(context, sorted)
+        return sorted
+    }
+
+    fun removePendingLock(context: Context, dateKey: String, prayerId: String): List<PendingLockItem> {
+        val targetKey = "$dateKey-$prayerId"
+        val current = getPendingLocks(context).filterNot { it.key == targetKey }
+        val sorted = sortAndFilterPendingLocks(context, current)
+        savePendingLocks(context, sorted)
+        return sorted
+    }
+
+    fun syncPendingLocksFromWeb(context: Context, locksJson: String) {
+        if (locksJson.isBlank() || locksJson == "null") return
+        try {
+            val arr = JSONArray(locksJson)
+            val incoming = mutableListOf<PendingLockItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val dateKey = obj.optString("dateKey", "")
+                val prayerId = obj.optString("prayerId", "")
+                val prayerNameAr = obj.optString("prayerNameAr", "")
+                val time24h = obj.optString("time24h", "")
+                val triggeredAt = obj.optLong("triggeredAt", System.currentTimeMillis())
+                if (dateKey.isNotBlank() && prayerId.isNotBlank()) {
+                    incoming.add(
+                        PendingLockItem(
+                            key = "$dateKey-$prayerId",
+                            dateKey = dateKey,
+                            prayerId = prayerId,
+                            prayerNameAr = prayerNameAr.ifBlank { "الصلاة" },
+                            time24h = time24h,
+                            triggeredAt = triggeredAt
+                        )
+                    )
+                }
+            }
+            val cleaned = sortAndFilterPendingLocks(context, incoming)
+            savePendingLocks(context, cleaned)
+        } catch (_: Exception) {
+        }
+    }
+
     fun syncConfirmedFromWeb(context: Context, completedJson: String) {
         if (completedJson.isBlank() || completedJson == "null") return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putString(KEY_CONFIRMED_KEYS, completedJson)
             .apply()
+
+        // Prune any pending locks that are now confirmed from web
+        val currentLocks = getPendingLocks(context)
+        savePendingLocks(context, currentLocks)
 
         val activeRepeatKey = prefs.getString(KEY_ACTIVE_REPEAT_KEY, null) ?: return
         val splitIndex = activeRepeatKey.lastIndexOf('-')
@@ -177,6 +382,8 @@ object PrayerScheduler {
             .putString(KEY_PENDING_CONFIRM_SYNC, arr.toString())
             .putStringSet(KEY_NATIVE_CONFIRMED_SET, updatedSet)
             .apply()
+
+        removePendingLock(context, dateKey, prayerId)
 
         val activeRepeatKey = prefs.getString(KEY_ACTIVE_REPEAT_KEY, null)
         if (activeRepeatKey == "$dateKey-$prayerId") {
@@ -437,24 +644,30 @@ object PrayerScheduler {
 
     fun computeUpcomingPrayers(context: Context): List<ScheduledPrayer> {
         val nowMs = System.currentTimeMillis()
-        return buildCombinedTimeline(context, 0, 1)
-            .filter { it.triggerAtMs > nowMs + 2000L }
+        return buildCombinedTimeline(context, 0, 2)
+            .filter {
+                it.triggerAtMs > nowMs - 20_000L &&
+                    !isPrayerConfirmed(context, it.dateKey, it.id) &&
+                    !isAdhanFired(context, it.dateKey, it.id)
+            }
     }
 
     fun scheduleNextPrayers(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val (cityNameAr, lat, lng) = getCityInfo(context)
         val settings = getSettings(context)
-        val upcoming = computeUpcomingPrayers(context).take(5)
+        val upcoming = computeUpcomingPrayers(context).take(10)
         val nowMs = System.currentTimeMillis()
 
-        // 1. Adhan Alarms (1000..1004) + Pre-Adhan Alerts (3000..3004)
+        // 1. Adhan Alarms (1000..1009) + Pre-Adhan Alerts (3000..3009)
         upcoming.forEachIndexed { index, prayer ->
             val shouldFadeIn =
                 settings.fadeInMode == "all" ||
                     (settings.fadeInMode == "fajr" && prayer.id == "fajr")
 
             val adhanIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                action = "com.salat.prayer.ACTION_ADHAN_${prayer.dateKey}_${prayer.id}"
+                data = Uri.parse("salat://adhan/${prayer.dateKey}/${prayer.id}")
                 putExtra("alarmType", "adhan")
                 putExtra("prayerId", prayer.id)
                 putExtra("prayerNameAr", prayer.nameAr)
@@ -464,11 +677,12 @@ object PrayerScheduler {
                 putExtra("voiceId", settings.adhanVoiceId)
                 putExtra("fadeIn", shouldFadeIn)
             }
+            val safeTriggerAtMs = maxOf(prayer.triggerAtMs, nowMs + 250L)
             scheduleExact(
                 alarmManager = alarmManager,
                 context = context,
                 requestCode = 1000 + index,
-                triggerAtMs = prayer.triggerAtMs,
+                triggerAtMs = safeTriggerAtMs,
                 intent = adhanIntent,
                 useAlarmClock = true
             )
@@ -477,6 +691,8 @@ object PrayerScheduler {
                 val preTriggerAt = prayer.triggerAtMs - settings.preAdhanMinutes * 60_000L
                 if (preTriggerAt > nowMs + 2000L) {
                     val preIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                        action = "com.salat.prayer.ACTION_PRE_ADHAN_${prayer.dateKey}_${prayer.id}"
+                        data = Uri.parse("salat://pre_adhan/${prayer.dateKey}/${prayer.id}")
                         putExtra("alarmType", "pre_adhan")
                         putExtra("prayerId", prayer.id)
                         putExtra("prayerNameAr", prayer.nameAr)
@@ -499,6 +715,11 @@ object PrayerScheduler {
             } else {
                 cancelAlarm(alarmManager, context, 3000 + index)
             }
+        }
+
+        for (unusedIndex in upcoming.size until 10) {
+            cancelAlarm(alarmManager, context, 1000 + unusedIndex)
+            cancelAlarm(alarmManager, context, 3000 + unusedIndex)
         }
 
         // 2. Last Third of Night Alert (4001) & Friday Reminders (4002, 4003)
@@ -630,6 +851,20 @@ object PrayerScheduler {
             cancelAlarm(alarmManager, context, 4004)
             cancelAlarm(alarmManager, context, 4005)
         }
+
+        // 4. Daily rolling maintenance alarm (4900) so future prayers never run out even offline
+        val nextRescheduleCal = Calendar.getInstance(tz).apply {
+            timeInMillis = nowMs
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 10)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val rescheduleIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra("alarmType", "reschedule_tick")
+        }
+        scheduleExact(alarmManager, context, 4900, nextRescheduleCal.timeInMillis, rescheduleIntent, false)
 
         SalatCircularWidgetProvider.updateAllWidgets(context)
     }

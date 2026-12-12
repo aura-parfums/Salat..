@@ -36,7 +36,7 @@ export interface DailyPrayerSchedule {
   localDateKey: string;
   todayHijriDay?: number;
   tomorrowHijriDay?: number;
-  source: 'habous-api' | 'astronomical';
+  source: 'habous-api' | 'aladhan-api' | 'astronomical';
   lastThirdNightTime: Date;
   lastThirdNightFormatted: string;
 }
@@ -197,7 +197,7 @@ interface CachedDayBase {
   localDateKey: string;
   todayHijriDay?: number;
   tomorrowHijriDay?: number;
-  source: 'habous-api' | 'astronomical';
+  source: 'habous-api' | 'aladhan-api' | 'astronomical';
   lastThirdNightTime: Date;
   lastThirdNightFormatted: string;
   qiblaDegrees: number;
@@ -247,7 +247,7 @@ function computeDayBase(
     isObligatory,
   });
 
-  // Match today & tomorrow from api-salah.vercel.app if available
+  // Match today & tomorrow from Habous or AlAdhan API timings if available
   const findApiDay = (y: number, m: number, d: number): ApiPrayerTimingDay | undefined =>
     apiTimings?.find((entry) => {
       const mNum = MONTH_NAME_TO_NUMBER[entry.date.gregorian.month.toLowerCase()] ?? 0;
@@ -271,10 +271,10 @@ function computeDayBase(
   let hijriDateAr = '';
   let todayHijriDay: number | undefined;
   let tomorrowHijriDay: number | undefined;
-  let source: 'habous-api' | 'astronomical' = 'astronomical';
+  let source: 'habous-api' | 'aladhan-api' | 'astronomical' = 'astronomical';
 
   if (todayApi) {
-    source = 'habous-api';
+    source = todayApi.source ?? 'habous-api';
     const mk = (id: PrayerId, nameAr: string, hhmm: string, isObligatory: boolean): PrayerEntry => {
       const dt = wallClockToDate(localParts.year, localParts.month, localParts.day, hhmm, city.timeZone);
       return buildEntry(id, nameAr, dt, isObligatory);

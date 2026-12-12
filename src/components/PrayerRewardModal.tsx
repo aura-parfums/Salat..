@@ -113,7 +113,7 @@ const FlatPrayerSeal: React.FC<{ isFullDay: boolean; streakDays: number }> = ({
       <div className="relative w-24 h-24 flex items-center justify-center">
         <svg
           viewBox="0 0 112 112"
-          className="w-24 h-24 text-[#805600] dark:text-[#F4B858]"
+          className="w-24 h-24 text-salat-accent"
           fill="none"
           aria-hidden="true"
         >
@@ -299,14 +299,14 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
         onClick={onClose}
       >
         <div
-          className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#FAF7F0] dark:bg-[#141821] border-t sm:border border-[#E3D9C8] dark:border-[#2A303E] p-5 sm:p-6 flex flex-col items-center text-center gap-4 animate-reward-enter"
+          className="relative w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-salat-surface border-t sm:border border-salat-border p-5 sm:p-6 flex flex-col items-center text-center gap-4 animate-reward-enter"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Crisp top accent rule for Special 5-of-5 Celebration */}
           {isFullDay && (
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 top-0 h-1 bg-[#805600] dark:bg-[#F4B858]"
+              className="absolute inset-x-0 top-0 h-1 bg-salat-accent"
             />
           )}
 
@@ -319,7 +319,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
               onClose();
             }}
             aria-label="إغلاق"
-            className="absolute top-3 end-3 w-11 h-11 rounded-full flex items-center justify-center text-[#6B5D4D] dark:text-[#98A0B0] hover:bg-[#EFE8D8] dark:hover:bg-[#1E2433] transition-colors"
+            className="absolute top-3 end-3 w-11 h-11 rounded-full flex items-center justify-center text-salat-muted hover:bg-salat-surface-alt transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -334,7 +334,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
             <span
               className={`text-xs font-semibold tabular-nums ${
                 isFullDay
-                  ? 'text-[#805600] dark:text-[#F4B858]'
+                  ? 'text-salat-accent'
                   : 'text-[#175B36] dark:text-[#3BC493]'
               }`}
             >
@@ -342,10 +342,10 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                 ? 'مكافأة اليوم الكامل · 5 من 5 صلوات'
                 : `تم تسجيل الصلاة · ${reward.completedCount} من 5 اليوم`}
             </span>
-            <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#1A1814] dark:text-[#F5F6FA] text-balance">
+            <h2 className="font-headline text-xl sm:text-2xl font-bold text-salat-text text-balance">
               {isFullDay ? honorTitle : blessing.title}
             </h2>
-            <p className="font-body text-sm leading-relaxed text-[#5C5040] dark:text-[#A9ABB4]">
+            <p className="font-body text-sm leading-relaxed text-salat-muted">
               {isFullDay
                 ? 'هنيئاً لك بهذا الثبات والمحافظة؛ فقد أتممت الصلوات الخمس اليوم كاملةً.'
                 : blessing.dua}
@@ -354,17 +354,17 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
 
           {/* Newly Unlocked Honor Callout with Bespoke Medallion */}
           {newBadges.length > 0 && (
-            <div className="w-full rounded-2xl bg-[#F4B858]/14 dark:bg-[#F4B858]/12 border border-[#805600]/30 dark:border-[#F4B858]/40 px-3.5 py-2.5 flex items-center gap-3 text-start">
+            <div className="w-full rounded-2xl bg-salat-accent-strong/14 border border-salat-accent/35 px-3.5 py-2.5 flex items-center gap-3 text-start">
               <BadgeMedallion
                 emblem={newBadges[0].emblem}
                 unlocked={true}
                 sizeClass="w-12 h-12"
               />
               <div className="flex-1 min-w-0">
-                <span className="block text-[11px] font-bold text-[#805600] dark:text-[#FFD9A3]">
+                <span className="block text-[11px] font-bold text-salat-accent">
                   {newBadges.length === 1 ? 'وسام إنجاز جديد' : `${newBadges.length} أوسمة إنجاز جديدة`}
                 </span>
-                <span className="block font-title text-sm font-bold text-[#1A1814] dark:text-[#F5F6FA] truncate">
+                <span className="block font-title text-sm font-bold text-salat-text truncate">
                   {newBadges.map((b) => b.titleAr).join(' · ')}
                 </span>
               </div>
@@ -372,13 +372,13 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
           )}
 
           {/* Authentic Verse / Hadith Reflection */}
-          <div className="w-full rounded-2xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] px-4 py-3.5 flex flex-col gap-1.5">
-            <p className="font-body text-[13.5px] leading-[1.85] font-medium text-[#1A1814] dark:text-[#F5F6FA]">
+          <div className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border px-4 py-3.5 flex flex-col gap-1.5">
+            <p className="font-body text-[13.5px] leading-[1.85] font-medium text-salat-text">
               {isFullDay
                 ? '«أَرَأَيْتُمْ لَوْ أَنَّ نَهْرًا بِبَابِ أَحَدِكُمْ يَغْتَسِلُ مِنْهُ كُلَّ يَوْمٍ خَمْسَ مَرَّاتٍ، هَلْ يَبْقَىٰ مِنْ دَرَنِهِ شَيْءٌ؟ قَالُوا: لَا يَبْقَىٰ مِنْ دَرَنِهِ شَيْءٌ. قَالَ: فَذَٰلِكَ مَثَلُ الصَّلَوَاتِ الْخَمْسِ، يَمْحُو اللَّهُ بِهِنَّ الْخَطَايَا»'
                 : blessing.quote}
             </p>
-            <span className="text-xs font-medium text-[#805600] dark:text-[#F4B858]">
+            <span className="text-xs font-medium text-salat-accent">
               {isFullDay ? 'متفق عليه (البخاري ومسلم)' : blessing.source}
             </span>
           </div>
@@ -395,18 +395,18 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                     className={`flex flex-col items-center gap-1 rounded-xl py-2 px-1 border transition-colors ${
                       done
                         ? isFullDay
-                          ? 'bg-[#805600]/12 dark:bg-[#F4B858]/16 border-[#805600]/35 dark:border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]'
+                          ? 'bg-salat-accent/14 border-salat-accent/40 text-salat-accent'
                           : isJustCompleted
                           ? 'bg-[#175B36]/14 dark:bg-[#3BC493]/18 border-[#175B36]/55 dark:border-[#3BC493]/55 text-[#175B36] dark:text-[#3BC493]'
-                          : 'bg-[#F3EDE0] dark:bg-[#1B222E] border-[#D8CBB6] dark:border-[#323B4B] text-[#1A1814] dark:text-[#F5F6FA]'
-                        : 'bg-transparent border-[#E3D9C8]/80 dark:border-[#252B37] text-[#847665] dark:text-[#70788A]'
+                          : 'bg-salat-surface-soft border-salat-border text-salat-text'
+                        : 'bg-transparent border-salat-border/70 text-salat-muted'
                     }`}
                   >
                     <span
                       className={`w-4 h-4 rounded-full flex items-center justify-center ${
                         done
                           ? isFullDay
-                            ? 'bg-[#805600] dark:bg-[#F4B858] text-white dark:text-[#1A1200]'
+                            ? 'bg-salat-accent text-salat-on-accent'
                             : 'bg-[#175B36] dark:bg-[#3BC493] text-white dark:text-[#082217]'
                           : 'border border-current opacity-40'
                       }`}
@@ -422,10 +422,10 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
             </div>
 
             {!isFullDay && (
-              <div className="flex items-center justify-between text-xs text-[#6B5D4D] dark:text-[#98A0B0] px-0.5 tabular-nums">
+              <div className="flex items-center justify-between text-xs text-salat-muted px-0.5 tabular-nums">
                 <span>{getRemainingText(reward.completedCount)}</span>
                 {reward.streakDays > 0 && (
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#805600] dark:text-[#F4B858]">
+                  <span className="inline-flex items-center gap-1 font-semibold text-salat-accent">
                     <LanternStreakIcon className="w-4 h-4" aria-hidden={true} />
                     <span>{formatStreakDaysAr(reward.streakDays)}</span>
                   </span>
@@ -436,22 +436,22 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
 
           {/* Special Full-Day Streak & Milestone Progress Panel */}
           {isFullDay && (
-            <div className="w-full rounded-2xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] p-3.5 flex flex-col gap-3">
+            <div className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border p-3.5 flex flex-col gap-3">
               {/* 3-Column Unboxed Metrics */}
-              <div className="grid grid-cols-3 divide-x divide-x-reverse divide-[#E3D9C8] dark:divide-[#2A303E]">
+              <div className="grid grid-cols-3 divide-x divide-x-reverse divide-salat-divider">
                 <div className="flex flex-col items-center gap-0.5 px-1">
-                  <span className="font-display text-xl font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
+                  <span className="font-display text-xl font-bold text-salat-accent tabular-nums">
                     {reward.streakDays}
                   </span>
-                  <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">
+                  <span className="text-[11px] text-salat-muted">
                     السلسلة الحالية
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-0.5 px-1">
-                  <span className="font-display text-xl font-bold text-[#1A1814] dark:text-[#F5F6FA] tabular-nums">
+                  <span className="font-display text-xl font-bold text-salat-text tabular-nums">
                     {bestStreak}
                   </span>
-                  <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">
+                  <span className="text-[11px] text-salat-muted">
                     أطول سلسلة
                   </span>
                 </div>
@@ -459,7 +459,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                   <span className="font-display text-xl font-bold text-[#175B36] dark:text-[#3BC493] tabular-nums">
                     {reward.totalFullDays}
                   </span>
-                  <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0]">
+                  <span className="text-[11px] text-salat-muted">
                     أيام مكتملة
                   </span>
                 </div>
@@ -467,18 +467,18 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
 
               {/* Next Streak Milestone Progress Bar */}
               {reward.nextMilestone && reward.nextMilestone.remainingDays > 0 && (
-                <div className="border-t border-[#E3D9C8] dark:border-[#2A303E] pt-2.5 flex flex-col gap-1.5 text-start">
+                <div className="border-t border-salat-divider pt-2.5 flex flex-col gap-1.5 text-start">
                   <div className="flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="font-semibold text-[#1A1814] dark:text-[#F5F6FA]">
+                    <span className="font-semibold text-salat-text">
                       الوسام القادم: {reward.nextMilestone.titleAr}
                     </span>
-                    <span className="text-[#805600] dark:text-[#F4B858] font-semibold">
+                    <span className="text-salat-accent font-semibold">
                       {reward.streakDays} / {reward.nextMilestone.targetDays}
                     </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#E3D9C8] dark:bg-[#262C3A] overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-salat-border overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#805600] dark:bg-[#F4B858] transition-all duration-300"
+                      className="h-full rounded-full bg-salat-accent transition-all duration-300"
                       style={{ width: `${Math.max(8, reward.nextMilestone.progressPct)}%` }}
                     />
                   </div>
@@ -496,7 +496,7 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                 uiSounds.playSoftTap();
                 onClose();
               }}
-              className="w-full inline-flex items-center justify-center rounded-2xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#1E1300] px-6 py-3.5 min-h-[48px] text-sm font-bold transition-opacity hover:opacity-92 active:scale-[0.98]"
+              className="w-full inline-flex items-center justify-center rounded-2xl bg-salat-accent text-salat-on-accent px-6 py-3.5 min-h-[48px] text-sm font-bold transition-opacity hover:opacity-92 active:scale-[0.98]"
             >
               <span>الحمد لله</span>
             </button>
@@ -509,9 +509,9 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                   uiSounds.playSoftTap();
                   setShareOpen(true);
                 }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] text-[#1A1814] dark:text-[#F5F6FA] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-text px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
               >
-                <ShareCardIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+                <ShareCardIcon className="w-4 h-4 text-salat-accent" aria-hidden={true} />
                 <span>مشاركة الإنجاز</span>
               </button>
 
@@ -524,16 +524,16 @@ export const PrayerRewardModal: React.FC<PrayerRewardModalProps> = ({
                     onClose();
                     onOpenAchievements();
                   }}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] text-[#1A1814] dark:text-[#F5F6FA] px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-text px-3 py-2.5 min-h-[44px] text-xs font-semibold hover:opacity-90 active:scale-[0.98]"
                 >
-                  <RubElHizbAwardIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+                  <RubElHizbAwardIcon className="w-4 h-4 text-salat-accent" aria-hidden={true} />
                   <span>الأوسمة والسلسلة</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex items-center justify-center rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#E3D9C8] dark:border-[#2A303E] text-[#5C5040] dark:text-[#A9ABB4] px-3 py-2.5 min-h-[44px] text-xs font-semibold"
+                  className="inline-flex items-center justify-center rounded-xl bg-salat-surface-soft border border-salat-border text-salat-muted px-3 py-2.5 min-h-[44px] text-xs font-semibold"
                 >
                   <span>إغلاق</span>
                 </button>

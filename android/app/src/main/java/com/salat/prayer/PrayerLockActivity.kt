@@ -29,6 +29,8 @@ class PrayerLockActivity : AppCompatActivity() {
 
     private var isConfirmed = false
     private var prayerId = "maghrib"
+    private var prayerNameAr = "المغرب"
+    private var time24h = ""
     private var dateKey = ""
     private var playsAudioLocally = false
     private var localPlayer: MediaPlayer? = null
@@ -45,6 +47,7 @@ class PrayerLockActivity : AppCompatActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
             findViewById<View>(R.id.reminderContainer)?.visibility = View.VISIBLE
+            refreshReminderQueueViews()
         }
     }
 
@@ -76,6 +79,7 @@ class PrayerLockActivity : AppCompatActivity() {
             stopLocalPlayer()
             findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
             findViewById<View>(R.id.reminderContainer)?.visibility = View.VISIBLE
+            refreshReminderQueueViews()
             if (!playsAudioLocally) {
                 try {
                     ContextCompat.startForegroundService(
@@ -89,28 +93,56 @@ class PrayerLockActivity : AppCompatActivity() {
         }
 
         btnConfirmPrayer.setOnClickListener {
-            isConfirmed = true
-            stopLocalPlayer()
-            PrayerScheduler.markPrayerConfirmedNatively(this, dateKey, prayerId)
+            val currentLocks = PrayerScheduler.getPendingLocks(this)
+            val target = currentLocks.firstOrNull()
+            if (target != null) {
+                PrayerScheduler.markPrayerConfirmedNatively(this, target.dateKey, target.prayerId)
+            } else {
+                PrayerScheduler.markPrayerConfirmedNatively(this, dateKey, prayerId)
+            }
             sendBroadcast(
                 Intent(PrayerOverlayService.ACTION_PRAYER_CONFIRMED_LOCALLY).setPackage(packageName)
             )
-            try {
-                stopService(Intent(this, PrayerOverlayService::class.java))
-            } catch (_: Exception) {
+
+            val remaining = PrayerScheduler.getPendingLocks(this)
+            if (remaining.isNotEmpty()) {
+                isConfirmed = false
+                val next = remaining.first()
+                prayerId = next.prayerId
+                prayerNameAr = next.prayerNameAr
+                time24h = next.time24h
+                dateKey = next.dateKey
+                findViewById<View>(R.id.adhanContainer)?.visibility = View.GONE
+                findViewById<View>(R.id.reminderContainer)?.visibility = View.VISIBLE
+                refreshReminderQueueViews()
+                try {
+                    ContextCompat.startForegroundService(
+                        this,
+                        Intent(this, PrayerOverlayService::class.java)
+                            .setAction(PrayerOverlayService.ACTION_ENSURE_LOCK_ACTIVE)
+                    )
+                } catch (_: Exception) {
+                }
+            } else {
+                isConfirmed = true
+                stopLocalPlayer()
+                try {
+                    stopService(Intent(this, PrayerOverlayService::class.java))
+                } catch (_: Exception) {
+                }
+                try {
+                    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    nm?.cancel(PrayerOverlayService.NOTIFICATION_ID)
+                } catch (_: Exception) {
+                }
+                finish()
             }
-            try {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                nm?.cancel(PrayerOverlayService.NOTIFICATION_ID)
-            } catch (_: Exception) {
-            }
-            finish()
         }
 
         // Completely block system Back button while unconfirmed
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Intentionally blocked until prayer is confirmed
+                // Intentionally blocked until all pending prayers are confirmed
             }
         })
 
@@ -135,39 +167,104 @@ class PrayerLockActivity : AppCompatActivity() {
         hideSystemBars()
     }
 
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        if (PrayerScheduler.getSettings(this).reminderMode == "strict_lock") {
+            val locks = PrayerScheduler.getPendingLocks(this)
+            if (locks.isNotEmpty()) {
+                refreshReminderQueueViews()
+            } else if (isConfirmed) {
+                finish()
+            }
+        }
+    }
+
+    private fun refreshReminderQueueViews() {
+        val reminderPrayerName = findViewById<TextView>(R.id.reminderPrayerName) ?: return
+        val reminderPrayerTime = findViewById<TextView>(R.id.reminderPrayerTime) ?: return
+        val reminderMosqueImage = findViewById<ImageView>(R.id.reminderMosqueImage) ?: return
+        val btnConfirmPrayer = findViewById<Button>(R.id.btnConfirmPrayer) ?: return
+
+        val singleLockNoticeRow = findViewById<View>(R.id.singleLockNoticeRow)
+        val overlapContainer = findViewById<View>(R.id.overlapContainer)
+        val overlapCountBadge = findViewById<TextView>(R.id.overlapCountBadge)
+        val missedPrayersText = findViewById<TextView>(R.id.missedPrayersText)
+        val missedPrayerTimeText = findViewById<TextView>(R.id.missedPrayerTimeText)
+        val currentPrayerText = findViewById<TextView>(R.id.currentPrayerText)
+        val currentPrayerTimeText = findViewById<TextView>(R.id.currentPrayerTimeText)
+        val overlapHintText = findViewById<TextView>(R.id.overlapHintText)
+
+        val locks = PrayerScheduler.getPendingLocks(this)
+        if (locks.size > 1) {
+            val firstMissed = locks.first()
+            val latestCurrent = locks.last()
+            val missedItems = locks.dropLast(1)
+            reminderPrayerName.text = "الصلاة الفائتة: صلاة ${firstMissed.prayerNameAr}"
+            reminderPrayerTime.text = firstMissed.time24h
+            reminderMosqueImage.setImageResource(getMosqueDrawableForPrayer(firstMissed.prayerId))
+
+            singleLockNoticeRow?.visibility = View.GONE
+            overlapContainer?.visibility = View.VISIBLE
+            overlapHintText?.visibility = View.VISIBLE
+            overlapCountBadge?.text = "1 من ${locks.size}"
+            missedPrayersText?.text = missedItems.joinToString(" + ") { "صلاة ${it.prayerNameAr}" }
+            missedPrayerTimeText?.text = firstMissed.time24h
+            currentPrayerText?.text = "صلاة ${latestCurrent.prayerNameAr}"
+            currentPrayerTimeText?.text = latestCurrent.time24h
+            overlapHintText?.text =
+                "أكّد الصلاة الفائتة (${firstMissed.prayerNameAr}) أولاً، وتبقى الشاشة لصلاة ${locks[1].prayerNameAr}"
+            btnConfirmPrayer.text = "أقسم بالله أني صليت ${firstMissed.prayerNameAr}"
+        } else {
+            val active = locks.firstOrNull()
+            val displayId = active?.prayerId ?: prayerId
+            val displayName = active?.prayerNameAr ?: prayerNameAr
+            val displayTime = active?.time24h ?: time24h
+            reminderPrayerName.text = "صلاة $displayName"
+            reminderPrayerTime.text = displayTime
+            reminderMosqueImage.setImageResource(getMosqueDrawableForPrayer(displayId))
+
+            singleLockNoticeRow?.visibility = View.VISIBLE
+            overlapContainer?.visibility = View.GONE
+            overlapHintText?.visibility = View.GONE
+            btnConfirmPrayer.text = "أقسم بالله العلي العظيم أني صليت"
+        }
+    }
+
+    private fun getMosqueDrawableForPrayer(id: String): Int {
+        return when (id) {
+            "fajr" -> R.drawable.mosque_fajr
+            "dhuhr" -> R.drawable.mosque_dhuhr
+            "asr" -> R.drawable.mosque_asr
+            "maghrib" -> R.drawable.mosque_maghrib
+            else -> R.drawable.mosque_isha
+        }
+    }
+
     private fun applyIntentExtras(srcIntent: Intent?) {
         val i = srcIntent ?: return
         isConfirmed = false
         prayerId = i.getStringExtra("prayerId") ?: "maghrib"
-        val prayerNameAr = i.getStringExtra("prayerNameAr") ?: "المغرب"
+        prayerNameAr = i.getStringExtra("prayerNameAr") ?: "المغرب"
         val cityNameAr = i.getStringExtra("cityNameAr") ?: "الدار البيضاء"
-        val time24h = i.getStringExtra("time24h") ?: ""
+        time24h = i.getStringExtra("time24h") ?: ""
         dateKey = i.getStringExtra("dateKey") ?: ""
         val reminderMode = i.getBooleanExtra("reminderMode", false)
         playsAudioLocally = i.getBooleanExtra("playAudioLocally", false)
         val voiceId = i.getStringExtra("voiceId") ?: "default"
 
+        if (PrayerScheduler.getSettings(this).reminderMode == "strict_lock" && dateKey.isNotBlank()) {
+            PrayerScheduler.enqueuePendingLock(this, dateKey, prayerId, prayerNameAr, time24h)
+        }
+
         val adhanContainer = findViewById<View>(R.id.adhanContainer)
         val reminderContainer = findViewById<View>(R.id.reminderContainer)
         val adhanTitle = findViewById<TextView>(R.id.adhanPrayerTitle)
         val adhanCity = findViewById<TextView>(R.id.adhanCityText)
-        val reminderPrayerName = findViewById<TextView>(R.id.reminderPrayerName)
-        val reminderPrayerTime = findViewById<TextView>(R.id.reminderPrayerTime)
-        val reminderMosqueImage = findViewById<ImageView>(R.id.reminderMosqueImage)
 
         adhanTitle.text = "صلاة $prayerNameAr"
         adhanCity.text = cityNameAr
-        reminderPrayerName.text = "صلاة $prayerNameAr"
-        reminderPrayerTime.text = time24h
-        reminderMosqueImage.setImageResource(
-            when (prayerId) {
-                "fajr" -> R.drawable.mosque_fajr
-                "dhuhr" -> R.drawable.mosque_dhuhr
-                "asr" -> R.drawable.mosque_asr
-                "maghrib" -> R.drawable.mosque_maghrib
-                else -> R.drawable.mosque_isha
-            }
-        )
+        refreshReminderQueueViews()
 
         if (reminderMode) {
             adhanContainer.visibility = View.GONE
@@ -180,6 +277,7 @@ class PrayerLockActivity : AppCompatActivity() {
                     runOnUiThread {
                         adhanContainer.visibility = View.GONE
                         reminderContainer.visibility = View.VISIBLE
+                        refreshReminderQueueViews()
                     }
                 }
             }
@@ -188,7 +286,7 @@ class PrayerLockActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isConfirmed && !isFinishing && !playsAudioLocally) {
+        if (!isConfirmed && !isFinishing && PrayerScheduler.getPendingLocks(this).isNotEmpty()) {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
             if (km?.isKeyguardLocked != true && canOverlay) {

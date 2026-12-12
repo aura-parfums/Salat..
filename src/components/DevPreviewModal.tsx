@@ -25,6 +25,7 @@ interface DevPreviewModalProps {
   onPreviewSurahReward: () => void;
   onPreviewKhatmahReward: () => void;
   onReplaySplash: () => void;
+  onReplayOnboarding?: () => void;
   onClose: () => void;
 }
 
@@ -41,6 +42,7 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
   onPreviewSurahReward,
   onPreviewKhatmahReward,
   onReplaySplash,
+  onReplayOnboarding,
   onClose,
 }) => {
   if (!isOpen) return null;
@@ -167,6 +169,20 @@ export const DevPreviewModal: React.FC<DevPreviewModalProps> = ({
               <Sparkles className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
               <span>معاينة شاشة البداية والأيقونة الجديدة (Splash)</span>
             </button>
+
+            {onReplayOnboarding && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onReplayOnboarding();
+                }}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#10131A] border border-[#2A2E37] text-[#F5F6FA] px-4 py-2.5 min-h-[44px] text-xs font-semibold hover:border-[#F4B858]/50 transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
+                <span>معاينة شاشات الترحيب وتفعيل الأذونات</span>
+              </button>
+            )}
           </section>
 
           {/* 2. Adhan Screen & Strict Lock Preview */}

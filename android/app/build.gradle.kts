@@ -8,11 +8,16 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        val ciVersionCode = (project.findProperty("SALAT_VERSION_CODE") as String?)?.toIntOrNull() ?: 1
+        val ciVersionName = (project.findProperty("SALAT_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
+        val ciGithubRepo = (project.findProperty("SALAT_GITHUB_REPO") as String?)?.trim() ?: ""
+
         applicationId = "com.salat.prayer"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = ciVersionCode
+        versionName = ciVersionName
+        resValue("string", "salat_github_repo", ciGithubRepo)
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

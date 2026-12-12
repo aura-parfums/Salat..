@@ -37,11 +37,20 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
     setImgFailed(false);
   }, [mosqueImage.src]);
 
-  // Trap Back Button (popstate), Escape key, and tab close while locked
+  // Trap Back Button (popstate), Escape key, body scroll, and tab close while locked
   useEffect(() => {
     if (!currentLock) return;
 
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     void acquireScreenWakeLock();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void acquireScreenWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     // Push a guard entry into browser history so Back button stays on the lock screen
     try {
@@ -89,6 +98,8 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
     window.addEventListener('keydown', handleKeyDown, true);
 
     return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('keydown', handleKeyDown, true);
@@ -102,6 +113,8 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
   if (!currentLock) return null;
 
   const hasOverlap = pendingQueue.length > 1;
+  const missedPrayers = hasOverlap ? pendingQueue.slice(0, -1) : [];
+  const latestPrayer = pendingQueue[pendingQueue.length - 1];
   const remainingAfterCurrent = pendingQueue.slice(1);
   const isFromPreviousDay = currentLock.dateKey !== todayDateKey;
 
@@ -113,7 +126,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
       aria-label={`تذكير قفل الصلاة — صلاة ${currentLock.prayerNameAr}`}
     >
       {/* Top Mosque Photo Header matching the active prayer's time of day */}
-      <header className="relative w-full h-64 sm:h-72 overflow-hidden shrink-0">
+      <header className="relative w-full h-56 sm:h-64 overflow-hidden shrink-0">
         {!imgFailed ? (
           <img
             src={mosqueImage.src}
@@ -129,7 +142,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
       </header>
 
       {/* Reminder Message & Overlap Queue */}
-      <main className="flex-1 flex flex-col items-center justify-start text-center px-5 pt-4 gap-3.5 relative z-10 max-w-md mx-auto w-full">
+      <main className="flex-1 flex flex-col items-center justify-start text-center px-5 pt-3 gap-3 relative z-10 max-w-md mx-auto w-full">
         <h1 className="font-headline text-[28px] leading-[36px] font-bold text-[#F5F6FA] text-balance">
           حان وقت الصلاة
         </h1>
@@ -144,7 +157,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
           className="inline-flex items-center gap-2 rounded-full bg-[#191C23] border border-[#F4B858]/30 px-4 py-1.5 text-[#F5F6FA] mt-1"
         >
           <span className="text-xs font-medium">
-            صلاة {currentLock.prayerNameAr}
+            {hasOverlap ? 'الصلاة الفائتة: ' : ''}صلاة {currentLock.prayerNameAr}
             {isFromPreviousDay ? ' (الأمس)' : ''}
           </span>
           <span className="text-[#A9ABB4]" aria-hidden="true">
@@ -155,13 +168,13 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
           </span>
         </div>
 
-        {/* Clear Pending Prayers List when more than one prayer awaits confirmation */}
+        {/* Clear Pending Prayers List showing BOTH الصلاة الفائتة and الصلاة الحالية */}
         {hasOverlap ? (
-          <div className="w-full mt-2 rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-2.5 text-start">
+          <div className="w-full mt-1.5 rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-2.5 text-start">
             <div className="flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#FFD9A3]">
                 <PrayerLockIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>صلوات بانتظار أدائها</span>
+                <span>تداخل الصلوات · بانتظار التأكيد</span>
               </span>
               <span className="text-[#A9ABB4] tabular-nums">
                 1 من {pendingQueue.length}
@@ -169,33 +182,35 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
             </div>
 
             <div className="flex flex-col divide-y divide-[#2A2E37]/70">
-              {/* Active prayer being confirmed right now */}
-              <div className="flex items-center justify-between py-2 text-xs">
-                <span className="font-semibold text-[#F4B858]">
-                  أدِّ أولاً: صلاة {currentLock.prayerNameAr}
-                  {isFromPreviousDay ? ' (الأمس)' : ''}
-                </span>
-                <span className="text-[#F5F6FA] tabular-nums">
-                  {currentLock.time24h}
-                </span>
-              </div>
-
-              {/* Subsequent waiting prayers */}
-              {remainingAfterCurrent.map((queued) => (
-                <div
-                  key={queued.key}
-                  className="flex items-center justify-between py-2 text-xs text-[#A9ABB4]"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-[#A9ABB4]/70" aria-hidden="true" />
-                    <span>
-                      تليها: صلاة {queued.prayerNameAr}
-                      {queued.dateKey !== todayDateKey ? ' (الأمس)' : ''}
+              {/* Missed Prayer(s) */}
+              {missedPrayers.map((missed, idx) => (
+                <div key={missed.key} className="flex items-center justify-between py-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="rounded-md bg-[#F4B858]/20 text-[#FFD9A3] px-1.5 py-0.5 text-[10px] font-bold shrink-0">
+                      الصلاة الفائتة
                     </span>
-                  </span>
-                  <span className="tabular-nums">{queued.time24h}</span>
+                    <span className={idx === 0 ? 'font-bold text-[#F4B858]' : 'font-medium text-[#F5F6FA]'}>
+                      صلاة {missed.prayerNameAr}
+                      {missed.dateKey !== todayDateKey ? ' (الأمس)' : ''}
+                    </span>
+                  </div>
+                  <span className="text-[#F5F6FA] tabular-nums shrink-0">{missed.time24h}</span>
                 </div>
               ))}
+
+              {/* Current Prayer */}
+              <div className="flex items-center justify-between py-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="rounded-md bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 text-[10px] font-bold shrink-0">
+                    الصلاة الحالية
+                  </span>
+                  <span className="font-semibold text-[#F5F6FA] inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-emerald-300/80" aria-hidden="true" />
+                    <span>صلاة {latestPrayer.prayerNameAr}</span>
+                  </span>
+                </div>
+                <span className="text-[#FFD9A3] tabular-nums shrink-0">{latestPrayer.time24h}</span>
+              </div>
             </div>
           </div>
         ) : (
@@ -207,7 +222,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
       </main>
 
       {/* Bottom Accountability Confirmation CTA (No exit or skip allowed) */}
-      <footer className="w-full max-w-md mx-auto px-5 pb-8 pt-5 flex flex-col items-center gap-2.5 relative z-10 shrink-0">
+      <footer className="w-full max-w-md mx-auto px-5 pb-8 pt-4 flex flex-col items-center gap-2.5 relative z-10 shrink-0">
         {backBlockedAlert && (
           <div
             role="status"
@@ -218,7 +233,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
         )}
         {hasOverlap && (
           <span className="text-xs text-[#A9ABB4] text-center">
-            أكّد صلاة {currentLock.prayerNameAr} أولاً، ثم تنتقل مباشرة لصلاة{' '}
+            أكّد الصلاة الفائتة (صلاة {currentLock.prayerNameAr}) أولاً، وتبقى الشاشة لصلاة{' '}
             {remainingAfterCurrent[0].prayerNameAr}
           </span>
         )}
@@ -227,7 +242,11 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
           onClick={() => onConfirmCurrentPrayer(currentLock)}
           className="w-full inline-flex items-center justify-center rounded-2xl bg-[#F2ECE4] text-[#141619] px-6 py-4 min-h-[52px] text-[15px] font-semibold transition-all duration-150 hover:opacity-95 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
         >
-          <span>أقسم بالله العلي العظيم أني صليت</span>
+          <span>
+            {hasOverlap
+              ? `أقسم بالله أني صليت ${currentLock.prayerNameAr}`
+              : 'أقسم بالله العلي العظيم أني صليت'}
+          </span>
         </button>
       </footer>
     </div>

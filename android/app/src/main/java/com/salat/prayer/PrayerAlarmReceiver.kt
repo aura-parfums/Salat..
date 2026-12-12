@@ -36,6 +36,11 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val alarmType = intent.getStringExtra("alarmType") ?: "adhan"
 
         when (alarmType) {
+            "reschedule_tick" -> {
+                PrayerScheduler.scheduleNextPrayers(context)
+                return
+            }
+
             "restore_dnd" -> {
                 restoreAutoDnd(context)
                 return
@@ -193,6 +198,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             return
         }
 
+        // Mark this prayer Adhan as triggered so imminent reschedules never drop next prayer or double-fire
+        PrayerScheduler.markAdhanFired(context, dateKey, prayerId)
+
         val settings = PrayerScheduler.getSettings(context)
         val voiceId = intent.getStringExtra("voiceId") ?: settings.adhanVoiceId
         val fadeIn = if (intent.hasExtra("fadeIn")) {
@@ -242,7 +250,17 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        // Strict Lock Mode: Keep CPU awake across BroadcastReceiver -> ForegroundService startup without waking screen prematurely before FullScreenIntent
+        // Strict Lock Mode: Persist prayer into pending lock queue immediately (preserving any unconfirmed previous prayer)
+        PrayerScheduler.enqueuePendingLock(
+            context = context,
+            dateKey = dateKey,
+            prayerId = prayerId,
+            prayerNameAr = prayerNameAr,
+            time24h = time24h,
+            triggeredAt = System.currentTimeMillis()
+        )
+
+        // Keep CPU awake across BroadcastReceiver -> ForegroundService startup without waking screen prematurely before FullScreenIntent
         var wakeLock: PowerManager.WakeLock? = null
         try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager

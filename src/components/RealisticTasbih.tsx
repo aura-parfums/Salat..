@@ -145,18 +145,18 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
     return (
       <section
         aria-label="المسبحة الدائرية"
-        className="w-full rounded-2xl bg-[#FAF7F0] dark:bg-[#131720] border border-[#DFD5C3] dark:border-[#242936] overflow-hidden"
+        className="w-full rounded-2xl bg-salat-surface border border-salat-border overflow-hidden"
       >
         {/* Top Control Row: Mode + Sound + Reset */}
-        <div className="px-4 sm:px-5 py-3 border-b border-[#E6DCCA] dark:border-[#212633] flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFE9DC] dark:bg-[#0D1017] border border-[#E0D4BE] dark:border-[#232836]">
+        <div className="px-4 sm:px-5 py-3 border-b border-salat-divider flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-salat-surface-alt border border-salat-border">
             <button
               type="button"
               onClick={() => tasbihStore.setMode('fatima')}
               className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
                 state.mode === 'fatima'
-                  ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
-                  : 'text-[#665946] dark:text-[#9CA3B2]'
+                  ? 'bg-salat-accent text-salat-on-accent'
+                  : 'text-salat-muted'
               }`}
             >
               تسبيح ٣٣/٣٣/٣٤
@@ -166,8 +166,8 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
               onClick={() => tasbihStore.setMode('free')}
               className={`px-3 py-1.5 min-h-[38px] rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
                 state.mode === 'free'
-                  ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
-                  : 'text-[#665946] dark:text-[#9CA3B2]'
+                  ? 'bg-salat-accent text-salat-on-accent'
+                  : 'text-salat-muted'
               }`}
             >
               تسبيح مفتوح
@@ -180,10 +180,10 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                 type="button"
                 onClick={onToggleUiSounds}
                 aria-label={uiSoundsEnabled ? 'كتم صوت التسبيح' : 'تفعيل صوت التسبيح'}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#F3EDE0] dark:bg-[#191E29] border border-[#DDD1BE] dark:border-[#282E3B] text-[#504537] dark:text-[#C4C9D4]"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-muted"
               >
                 {uiSoundsEnabled ? (
-                  <SoundWaveOnIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                  <SoundWaveOnIcon className="w-[18px] h-[18px] text-salat-accent" aria-hidden="true" />
                 ) : (
                   <SoundWaveOffIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                 )}
@@ -194,7 +194,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
               type="button"
               onClick={() => tasbihStore.resetCurrent()}
               aria-label="تصفير العداد"
-              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#F3EDE0] dark:bg-[#191E29] border border-[#DDD1BE] dark:border-[#282E3B] text-[#504537] dark:text-[#C4C9D4]"
+              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-salat-surface-soft border border-salat-border text-salat-muted"
             >
               <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -215,10 +215,10 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                     onClick={() => tasbihStore.setFatimaPhase(idx)}
                     className={`rounded-xl border px-2 py-2 min-h-[50px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
                       isActive
-                        ? 'bg-[#2B261E] text-[#FAF5EB] border-[#805600] dark:bg-[#1E2432] dark:text-[#F5F6FA] dark:border-[#F4B858]'
+                        ? 'bg-salat-next-bg text-salat-next-text border-salat-accent'
                         : isDone
                         ? 'bg-[#EEF5F0] dark:bg-[#13221A] border-[#96C7A8] dark:border-[#24523A] text-[#175B36] dark:text-[#7CE0A6]'
-                        : 'bg-[#F3EDE0] dark:bg-[#0F131B] border-[#E0D4BE] dark:border-[#232836] text-[#665946] dark:text-[#9CA3B2]'
+                        : 'bg-salat-surface-soft border-salat-border text-salat-muted'
                     }`}
                   >
                     <span className="font-title text-xs font-bold truncate max-w-full">
@@ -245,8 +245,8 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                     onClick={() => tasbihStore.setFreePhrase(idx)}
                     className={`shrink-0 rounded-xl border px-3 py-2 min-h-[40px] text-xs font-semibold whitespace-nowrap transition-colors ${
                       state.freePhraseIndex === idx
-                        ? 'bg-[#2B261E] text-[#FAF5EB] border-transparent dark:bg-[#F4B858] dark:text-[#281800]'
-                        : 'bg-[#F3EDE0] dark:bg-[#0F131B] border-[#E0D4BE] dark:border-[#232836] text-[#665946] dark:text-[#A9ABB4]'
+                        ? 'bg-salat-accent text-salat-on-accent border-transparent'
+                        : 'bg-salat-surface-soft border-salat-border text-salat-muted'
                     }`}
                   >
                     {phrase}
@@ -254,7 +254,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                 ))}
               </div>
 
-              <div className="flex items-center justify-between text-xs text-[#665946] dark:text-[#9CA3B2]">
+              <div className="flex items-center justify-between text-xs text-salat-muted">
                 <span>الهدف:</span>
                 <div className="inline-flex items-center gap-1">
                   {([33, 100, 0] as FreeTasbihTarget[]).map((t) => (
@@ -264,8 +264,8 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                       onClick={() => tasbihStore.setFreeTarget(t)}
                       className={`px-2.5 py-1 min-h-[32px] rounded-lg text-xs font-bold tabular-nums transition-colors ${
                         state.freeTarget === t
-                          ? 'bg-[#805600]/18 dark:bg-[#F4B858]/22 text-[#805600] dark:text-[#FFD9A3]'
-                          : 'text-[#665946] dark:text-[#9CA3B2]'
+                          ? 'bg-salat-accent/18 text-salat-accent-glow'
+                          : 'text-salat-muted'
                       }`}
                     >
                       {t === 0 ? 'مفتوح' : t}
@@ -283,7 +283,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
             type="button"
             onClick={handleTapBead}
             aria-label={`${activePhrase} — العدد ${count}. اضغط للتسبيح`}
-            className={`relative w-[276px] h-[276px] sm:w-[296px] sm:h-[296px] rounded-full flex items-center justify-center select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] transition-transform duration-75 ${
+            className={`relative w-[276px] h-[276px] sm:w-[296px] sm:h-[296px] rounded-full flex items-center justify-center select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-salat-accent transition-transform duration-75 ${
               pressed ? 'scale-[0.97]' : 'scale-100'
             }`}
           >
@@ -298,7 +298,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                 cx={CX}
                 cy={CY}
                 r={RING_RADIUS - 18}
-                className="fill-[#F3EDE0] dark:fill-[#181D29] stroke-[#E0D4BE] dark:stroke-[#262D3D]"
+                className="fill-salat-surface-soft stroke-salat-border"
                 strokeWidth="1.2"
               />
 
@@ -308,7 +308,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                 cy={CY}
                 r={RING_RADIUS}
                 fill="none"
-                className="stroke-[#D8CBB3] dark:stroke-[#2A3142]"
+                className="stroke-salat-border"
                 strokeWidth="1.6"
               />
 
@@ -337,8 +337,8 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                         b.isFilled
                           ? ''
                           : b.isDivider
-                          ? 'fill-[#C8B99F] dark:fill-[#3C4559]'
-                          : 'fill-[#DDD2BE] dark:fill-[#2B3242]'
+                          ? 'fill-salat-muted/45'
+                          : 'fill-salat-border'
                       }
                     />
                   </g>
@@ -348,31 +348,31 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
 
             {/* Centered Text & Counter Inside the Flat Ring */}
             <div className="relative z-10 flex flex-col items-center justify-center text-center px-8 pointer-events-none">
-              <span className="font-[var(--font-quran)] text-xl sm:text-2xl font-bold text-[#1D1B18] dark:text-[#F5F6FA] leading-snug">
+              <span className="font-[var(--font-quran)] text-xl sm:text-2xl font-bold text-salat-text leading-snug">
                 {activePhrase}
               </span>
 
-              <span className="mt-1.5 font-display text-[56px] sm:text-[62px] leading-none font-bold text-[#1D1B18] dark:text-[#F5F6FA] tabular-nums">
+              <span className="mt-1.5 font-display text-[56px] sm:text-[62px] leading-none font-bold text-salat-text tabular-nums">
                 {count}
               </span>
 
-              <span className="mt-1 text-xs font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
+              <span className="mt-1 text-xs font-bold text-salat-accent tabular-nums">
                 {target > 0 ? `من ${target}` : 'مفتوح'}
               </span>
 
-              <span className="mt-2 text-[11px] text-[#665946] dark:text-[#9CA3B2]">
+              <span className="mt-2 text-[11px] text-salat-muted">
                 اضغط للتسبيح
               </span>
             </div>
           </button>
 
           {/* Daily Stats Line */}
-          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-[#665946] dark:text-[#9CA3B2] tabular-nums">
+          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs text-salat-muted tabular-nums">
             <span>مجموع اليوم: {state.totalToday} تسبيحة</span>
             {state.fatimaCyclesToday > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-bold text-[#805600] dark:text-[#FFD9A3]">
+                <span className="font-bold text-salat-accent-glow">
                   {state.fatimaCyclesToday}{' '}
                   {state.fatimaCyclesToday === 1 ? 'دورة كاملة' : 'دورات كاملة'}
                 </span>
@@ -382,10 +382,10 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
         </div>
 
         {/* Flat Color Switcher + Android Home Screen Widget Action */}
-        <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-[#E6DCCA] dark:border-[#212633] flex flex-col gap-3">
+        <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-salat-divider flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#665946] dark:text-[#9CA3B2]">
-              لون المسبحة: <strong className="text-[#1D1B18] dark:text-[#F5F6FA]">{activeColor.nameAr}</strong>
+            <span className="text-xs font-semibold text-salat-muted">
+              لون المسبحة: <strong className="text-salat-text">{activeColor.nameAr}</strong>
             </span>
 
             <div className="flex items-center gap-1.5" role="radiogroup" aria-label="لون المسبحة">
@@ -403,8 +403,8 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                     onClick={() => tasbihStore.setBeadMaterial(validMat)}
                     className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 min-h-[38px] text-xs font-semibold border transition-colors ${
                       selected
-                        ? 'border-[#805600] dark:border-[#F4B858] bg-[#805600]/10 dark:bg-[#F4B858]/15 text-[#1D1B18] dark:text-[#F5F6FA]'
-                        : 'border-transparent text-[#665946] dark:text-[#9CA3B2]'
+                        ? 'border-salat-accent bg-salat-accent/12 text-salat-text'
+                        : 'border-transparent text-salat-muted'
                     }`}
                   >
                     <span
@@ -423,26 +423,26 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
           <button
             type="button"
             onClick={handlePinAndroidWidget}
-            className="w-full rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#DDD1BE] dark:border-[#293042] hover:border-[#C99B3B] px-4 py-3 min-h-[48px] flex items-center justify-between gap-3 text-start transition-colors"
+            className="w-full rounded-xl bg-salat-surface-soft border border-salat-border hover:border-salat-accent px-4 py-3 min-h-[48px] flex items-center justify-between gap-3 text-start transition-colors"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <WidgetMosaicIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+              <WidgetMosaicIcon className="w-[18px] h-[18px] text-salat-accent shrink-0" aria-hidden="true" />
               <div className="flex flex-col min-w-0">
-                <span className="font-title text-xs sm:text-sm font-bold text-[#1D1B18] dark:text-[#F5F6FA] truncate">
+                <span className="font-title text-xs sm:text-sm font-bold text-salat-text truncate">
                   إضافة ويدجت المسبحة للشاشة الرئيسية (أندرويد)
                 </span>
-                <span className="text-[11px] text-[#665946] dark:text-[#9CA3B2] truncate">
+                <span className="text-[11px] text-salat-muted truncate">
                   سبّح مباشرة من الشاشة الرئيسية بنقرة واحدة بدون فتح التطبيق
                 </span>
               </div>
             </div>
-            <span className="shrink-0 rounded-lg bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#281800] px-3 py-1.5 text-xs font-bold">
+            <span className="shrink-0 rounded-lg bg-salat-accent text-salat-on-accent px-3 py-1.5 text-xs font-bold">
               {isAndroid ? 'إضافة' : floatingWidgetEnabled ? 'مفعّل' : 'تفعيل'}
             </span>
           </button>
 
           {widgetNotice && (
-            <p className="text-center text-xs font-semibold text-[#805600] dark:text-[#FFD9A3]">
+            <p className="text-center text-xs font-semibold text-salat-accent-glow">
               {widgetNotice}
             </p>
           )}

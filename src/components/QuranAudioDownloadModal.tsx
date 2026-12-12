@@ -259,18 +259,18 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
         }
       }}
     >
-      <div className="w-full sm:max-w-2xl max-h-[88dvh] rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] shadow-2xl flex flex-col overflow-hidden animate-sheet-enter">
+      <div className="w-full sm:max-w-2xl max-h-[88dvh] rounded-t-3xl sm:rounded-3xl bg-salat-bg border border-salat-border shadow-2xl flex flex-col overflow-hidden animate-sheet-enter">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#D4C4B1]/70 dark:border-[#2A2E37] flex items-center justify-between gap-3 bg-[#F2F3FD] dark:bg-[#191C23]">
+        <div className="px-5 py-4 border-b border-salat-border/70 flex items-center justify-between gap-3 bg-salat-surface-soft">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-salat-accent/18 text-salat-accent flex items-center justify-center shrink-0">
               <Headphones className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="flex flex-col min-w-0">
-              <h2 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+              <h2 className="font-title text-base font-bold text-salat-text truncate">
                 تحميل التلاوة بدون إنترنت
               </h2>
-              <p className="text-xs text-[#504537] dark:text-[#A9ABB4] truncate">
+              <p className="text-xs text-salat-muted truncate">
                 اختر قارئاً واحداً فقط لحفظ تلاوته دون تحميل باقي القراء
               </p>
             </div>
@@ -280,7 +280,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-salat-muted hover:bg-salat-surface-alt transition-colors shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -291,7 +291,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
           {/* 1. Reciter Picker (Single Reciter Selection) */}
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]">
+              <span className="text-xs font-semibold text-salat-muted">
                 القارئ المختار للتحميل
               </span>
               {selectedReciterId !== activeReciterId && (
@@ -301,7 +301,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     uiSounds.playSoftTap();
                     onSelectReciter(selectedReciterId);
                   }}
-                  className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] hover:underline"
+                  className="text-xs font-semibold text-salat-accent hover:underline"
                 >
                   اعتماد هذا القارئ للتلاوة
                 </button>
@@ -319,12 +319,12 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     onClick={() => handleSwitchReciter(reciter.id)}
                     className={`rounded-2xl border px-3 py-2.5 min-h-[52px] flex flex-col items-start justify-center gap-0.5 text-start transition-colors ${
                       isSelected
-                        ? 'bg-[#F4B858]/16 border-[#F4B858] text-[#191C23] dark:text-[#F5F6FA]'
-                        : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/50'
+                        ? 'bg-salat-accent-strong/16 border-salat-accent text-salat-text'
+                        : 'bg-salat-surface-soft border-salat-border text-salat-text hover:border-salat-accent/50'
                     }`}
                   >
                     <span className="text-xs font-bold leading-snug">{reciter.nameAr}</span>
-                    <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4]">
+                    <span className="text-[11px] text-salat-muted">
                       {isCurrentActive ? 'القارئ الحالي · ' : ''}
                       {reciter.styleAr}
                     </span>
@@ -335,28 +335,28 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
           </div>
 
           {/* 2. Summary & Full Reciter Download Card */}
-          <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-4 flex flex-col gap-3.5">
+          <div className="rounded-2xl bg-salat-surface-soft border border-salat-border p-4 flex flex-col gap-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-col gap-0.5">
-                <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                <span className="font-title text-sm font-bold text-salat-text">
                   تلاوة {selectedReciter.nameAr}
                 </span>
-                <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                <span className="text-xs text-salat-muted tabular-nums">
                   {loadingStats
                     ? 'جارٍ فحص الملفات المحفوظة...'
                     : `${completedSurahsCount} / 114 سورة مكتملة · ${cachedStats.totalAyahs} / ${totalQuranAyahs} آية`}
                 </span>
               </div>
 
-              <span className="rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] px-2.5 py-1 text-xs font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
+              <span className="rounded-xl bg-salat-surface-alt px-2.5 py-1 text-xs font-bold text-salat-accent tabular-nums">
                 {fullPercent}%
               </span>
             </div>
 
             {/* Progress Bar */}
-            <div className="h-2 rounded-full overflow-hidden bg-[#D4C4B1]/45 dark:bg-[#2A2E37]">
+            <div className="h-2 rounded-full overflow-hidden bg-salat-border/45">
               <div
-                className="h-full rounded-full bg-gradient-to-l from-[#F7C266] to-[#E8A73B] transition-all duration-300"
+                className="h-full rounded-full bg-salat-accent-strong transition-all duration-300"
                 style={{
                   width: `${
                     downloadingScope !== null && downloadProgress && downloadProgress.total > 0
@@ -371,7 +371,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
             </div>
 
             {downloadingScope !== null && downloadProgress && (
-              <div className="flex items-center justify-between text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+              <div className="flex items-center justify-between text-xs text-salat-muted tabular-nums">
                 <span>
                   جارٍ التحميل: {downloadProgress.completed} / {downloadProgress.total} آية
                 </span>
@@ -411,8 +411,8 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                   onClick={() => void handleStartDownload()}
                   className={`flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 min-h-[44px] text-xs font-semibold transition-colors ${
                     isFullDone
-                      ? 'bg-[#805600]/12 dark:bg-[#F4B858]/16 border border-[#F4B858]/40 text-[#805600] dark:text-[#FFD9A3]'
-                      : 'bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] hover:opacity-95 disabled:opacity-55'
+                      ? 'bg-salat-accent/14 border border-salat-accent/40 text-salat-accent'
+                      : 'bg-salat-accent-strong text-salat-on-accent-strong hover:opacity-95 disabled:opacity-55'
                   }`}
                 >
                   {loadingSurahs ? (
@@ -451,7 +451,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2.5 min-h-[44px] text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]"
+                      className="rounded-xl border border-salat-border px-3 py-2.5 min-h-[44px] text-xs font-semibold text-salat-muted"
                     >
                       إلغاء
                     </button>
@@ -461,7 +461,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     type="button"
                     onClick={() => setConfirmClear(true)}
                     aria-label="حذف التلاوات المحفوظة لهذا القارئ"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1]/80 dark:border-[#2A2E37] px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#BA1A1A] dark:text-[#FFB4AB] hover:bg-[#BA1A1A]/10 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-salat-border/80 px-3.5 py-2.5 min-h-[44px] text-xs font-semibold text-[#BA1A1A] dark:text-[#FFB4AB] hover:bg-[#BA1A1A]/10 transition-colors"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                     <span>حذف المحفوظ</span>
@@ -474,26 +474,26 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
           {/* 3. Per-Surah Selective Offline Audio List */}
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]">
+              <span className="text-xs font-semibold text-salat-muted">
                 أو حمّل سوراً محددة
               </span>
-              <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+              <span className="text-[11px] text-salat-muted tabular-nums">
                 114 سورة
               </span>
             </div>
 
             {loadingSurahs ? (
-              <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#504537] dark:text-[#A9ABB4]">
-                <Loader2 className="w-4 h-4 animate-spin text-[#F4B858]" aria-hidden="true" />
+              <div className="py-10 flex items-center justify-center gap-2 text-xs text-salat-muted">
+                <Loader2 className="w-4 h-4 animate-spin text-salat-accent" aria-hidden="true" />
                 <span>جارٍ تحميل السور...</span>
               </div>
             ) : surahsError ? (
-              <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col items-center gap-3 text-center">
-                <p className="text-xs text-[#504537] dark:text-[#A9ABB4]">{surahsError}</p>
+              <div className="rounded-2xl bg-salat-surface-soft border border-salat-border p-5 flex flex-col items-center gap-3 text-center">
+                <p className="text-xs text-salat-muted">{surahsError}</p>
                 <button
                   type="button"
                   onClick={() => void ensureSurahsLoaded()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2 min-h-[40px] text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-salat-accent-strong text-salat-on-accent-strong px-4 py-2 min-h-[40px] text-xs font-semibold"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>إعادة تحميل السور</span>
@@ -503,7 +503,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
               <>
                 <div className="relative">
                   <Search
-                    className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-4 h-4 text-salat-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -511,7 +511,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     value={surahQuery}
                     onChange={(e) => setSurahQuery(e.target.value)}
                     placeholder="ابحث عن سورة لتحميل تلاوتها..."
-                    className="w-full rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] pr-10 pl-4 py-2.5 min-h-[44px] text-xs sm:text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/65 dark:placeholder:text-[#A9ABB4]/65 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+                    className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border pr-10 pl-4 py-2.5 min-h-[44px] text-xs sm:text-sm text-salat-text placeholder:text-salat-muted/65 focus:outline-none focus:ring-2 focus:ring-salat-accent"
                   />
                 </div>
 
@@ -524,17 +524,17 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                     return (
                       <div
                         key={surah.number}
-                        className="cv-list-item rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                        className="cv-list-item rounded-2xl bg-salat-surface-soft border border-salat-border px-3.5 py-2.5 flex items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-8 h-8 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] text-xs font-bold text-[#805600] dark:text-[#FFD9A3] tabular-nums flex items-center justify-center shrink-0">
+                          <span className="w-8 h-8 rounded-xl bg-salat-surface-alt text-xs font-bold text-salat-accent tabular-nums flex items-center justify-center shrink-0">
                             {surah.number}
                           </span>
                           <div className="flex flex-col min-w-0">
-                            <span className="font-[var(--font-quran)] text-base font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                            <span className="font-[var(--font-quran)] text-base font-bold text-salat-text truncate">
                               {surah.name}
                             </span>
-                            <span className="text-[11px] text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+                            <span className="text-[11px] text-salat-muted tabular-nums">
                               {formatQuranPluralAyahs(surah.numberOfAyahs)}
                               {savedCount > 0 && !isSurahDone ? ` · محفوظ ${savedCount}` : ''}
                             </span>
@@ -545,7 +545,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                           <button
                             type="button"
                             onClick={stopActiveDownload}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-2 min-h-[40px] text-xs font-semibold shrink-0 tabular-nums"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-salat-accent-strong text-salat-on-accent-strong px-3 py-2 min-h-[40px] text-xs font-semibold shrink-0 tabular-nums"
                           >
                             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             <span>
@@ -556,7 +556,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                           </button>
                         ) : isSurahDone ? (
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="inline-flex items-center gap-1 rounded-xl bg-[#805600]/12 dark:bg-[#F4B858]/16 px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#FFD9A3]">
+                            <span className="inline-flex items-center gap-1 rounded-xl bg-salat-accent/14 px-3 py-2 min-h-[40px] text-xs font-semibold text-salat-accent">
                               <Check className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>محفوظة</span>
                             </span>
@@ -565,7 +565,7 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                               disabled={downloadingScope !== null}
                               onClick={() => void handleDeleteSurahAudio(surah.number)}
                               aria-label={`حذف تلاوة ${surah.name}`}
-                              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4] hover:text-[#BA1A1A] dark:hover:text-[#FFB4AB] disabled:opacity-40 transition-colors"
+                              className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-salat-surface-alt border border-salat-border text-salat-muted hover:text-[#BA1A1A] dark:hover:text-[#FFB4AB] disabled:opacity-40 transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                             </button>
@@ -575,10 +575,10 @@ export const QuranAudioDownloadModal: React.FC<QuranAudioDownloadModalProps> = (
                             type="button"
                             disabled={downloadingScope !== null}
                             onClick={() => void handleStartDownload([surah.number])}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858] disabled:opacity-45 transition-colors shrink-0"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-salat-surface-alt border border-salat-border px-3 py-2 min-h-[40px] text-xs font-semibold text-salat-text hover:border-salat-accent disabled:opacity-45 transition-colors shrink-0"
                           >
                             <Download
-                              className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]"
+                              className="w-3.5 h-3.5 text-salat-accent"
                               aria-hidden="true"
                             />
                             <span>{savedCount > 0 ? 'استكمال' : 'تحميل'}</span>

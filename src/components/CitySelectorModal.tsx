@@ -117,19 +117,45 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
       (pos) => {
         const { latitude, longitude } = pos.coords;
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Casablanca';
+        const isInMorocco =
+          tz.includes('Casablanca') ||
+          (latitude >= 21.0 && latitude <= 36.2 && longitude >= -17.5 && longitude <= -0.9);
+
+        let matchedApiCityId: number | undefined;
+        let matchedName = 'موقعي الحالي';
+        if (isInMorocco) {
+          let bestDist = Infinity;
+          for (const preset of CITIES) {
+            if (preset.apiCityId === undefined) continue;
+            const dLat = preset.latitude - latitude;
+            const dLng = preset.longitude - longitude;
+            const dist = dLat * dLat + dLng * dLng;
+            if (dist < bestDist) {
+              bestDist = dist;
+              matchedApiCityId = preset.apiCityId;
+              if (dist < 0.25) {
+                matchedName = preset.nameAr;
+              }
+            }
+          }
+        }
+
         const customCity: CityLocation = {
           id: 'gps-current',
-          nameAr: 'موقعي الحالي',
+          apiCityId: matchedApiCityId,
+          nameAr: matchedName,
           regionAr: `${latitude.toFixed(2)}°، ${longitude.toFixed(2)}°`,
           latitude,
           longitude,
-          timeZone: tz,
-          method: tz.includes('Casablanca')
+          timeZone: isInMorocco ? 'Africa/Casablanca' : tz,
+          method: isInMorocco
             ? 'morocco'
             : tz.includes('Riyadh')
             ? 'ummAlQura'
             : tz.includes('Cairo')
             ? 'egyptian'
+            : tz.includes('Dubai')
+            ? 'dubai'
             : 'mwl',
         };
         setLocating(false);
@@ -146,25 +172,25 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/72 p-0 sm:p-4 animate-backdrop-enter"
+      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-black/72 p-0 sm:p-4 animate-backdrop-enter"
       role="dialog"
       aria-modal="true"
       aria-label="اختيار المدينة"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-5 pb-safe flex flex-col gap-4 max-h-[85vh] animate-sheet-enter"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-salat-surface border-t sm:border border-salat-border p-5 pb-safe flex flex-col gap-4 max-h-[85vh] animate-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1 rounded-full bg-[#D4C4B1] dark:bg-[#2A2E37] mx-auto sm:hidden" />
+        <div className="w-10 h-1 rounded-full bg-salat-border mx-auto sm:hidden" />
 
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
-            <h2 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+            <h2 className="font-title text-lg font-bold text-salat-text">
               اختيار المدينة
             </h2>
             {apiCities.length > 0 && (
-              <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
+              <span className="text-xs text-salat-muted tabular-nums">
                 {apiCities.length} مدينة مغربية متاحة
               </span>
             )}
@@ -173,7 +199,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors"
+            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-salat-muted hover:bg-salat-surface-alt transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -183,7 +209,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
           type="button"
           onClick={handleUseGeolocation}
           disabled={locating}
-          className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[48px] text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
+          className="w-full flex items-center justify-center gap-2 rounded-2xl bg-salat-accent-strong text-salat-on-accent-strong px-4 py-3 min-h-[48px] text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
         >
           <Navigation className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{locating ? 'جارٍ تحديد موقعك...' : 'تحديد موقعي الحالي تلقائياً'}</span>
@@ -197,7 +223,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
 
         <div className="relative">
           <Search
-            className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-salat-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -205,26 +231,26 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ابحث عن مدينة..."
-            className="w-full rounded-2xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] pr-10 pl-4 py-2.5 min-h-[44px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/70 dark:placeholder:text-[#A9ABB4]/70 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+            className="w-full rounded-2xl bg-salat-surface-soft border border-salat-border pr-10 pl-4 py-2.5 min-h-[44px] text-sm text-salat-text placeholder:text-salat-muted/70 focus:outline-none focus:ring-2 focus:ring-salat-accent"
           />
         </div>
 
         {loadingApiCities && (
-          <div className="flex items-center justify-center gap-2 py-2 text-xs text-[#504537] dark:text-[#A9ABB4]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#F4B858]" aria-hidden="true" />
+          <div className="flex items-center justify-center gap-2 py-2 text-xs text-salat-muted">
+            <Loader2 className="w-4 h-4 animate-spin text-salat-accent" aria-hidden="true" />
             <span>جارٍ تحميل المدن المغربية...</span>
           </div>
         )}
 
         {apiError && apiCities.length === 0 && (
-          <p className="text-xs text-[#504537] dark:text-[#A9ABB4] text-center">
+          <p className="text-xs text-salat-muted text-center">
             يتم عرض المدن الافتراضية حالياً
           </p>
         )}
 
-        <ul className="overflow-y-auto flex-1 divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/80">
+        <ul className="overflow-y-auto flex-1 divide-y divide-salat-divider">
           {filteredCities.length === 0 ? (
-            <li className="py-8 text-center text-sm text-[#504537] dark:text-[#A9ABB4]">
+            <li className="py-8 text-center text-sm text-salat-muted">
               لا توجد مدينة مطابقة لبحثك
             </li>
           ) : (
@@ -245,24 +271,24 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
                     }}
                     className={`w-full flex items-center justify-between px-3 py-3 min-h-[52px] rounded-xl text-start transition-colors ${
                       active
-                        ? 'bg-[#F4B858]/15 text-[#191C23] dark:text-[#F5F6FA]'
-                        : 'hover:bg-[#ECEDF8] dark:hover:bg-[#272A32]'
+                        ? 'bg-salat-accent/15 text-salat-text'
+                        : 'hover:bg-salat-surface-soft'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <MihrabPinIcon
                         className={`w-[18px] h-[18px] shrink-0 ${
                           active
-                            ? 'text-[#805600] dark:text-[#F4B858]'
-                            : 'text-[#504537] dark:text-[#A9ABB4]'
+                            ? 'text-salat-accent'
+                            : 'text-salat-muted'
                         }`}
                         aria-hidden={true}
                       />
                       <div className="flex flex-col">
-                        <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
+                        <span className="font-title text-sm font-semibold text-salat-text">
                           {city.nameAr}
                         </span>
-                        <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+                        <span className="text-xs text-salat-muted">
                           {city.regionAr}
                         </span>
                       </div>
@@ -270,7 +296,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
 
                     {active && (
                       <Check
-                        className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0"
+                        className="w-4 h-4 text-salat-accent shrink-0"
                         aria-hidden="true"
                       />
                     )}

@@ -218,6 +218,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             isHapticFeedbackEnabled = true
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
         }
         // Insert behind splash_overlay (index 0) so Bismillah splash stays visible cleanly on top
         rootContainer.addView(
@@ -549,7 +553,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 200,
                 "OK",
                 mapOf("Content-Type" to "audio/mpeg", "Cache-Control" to "public, max-age=604800"),
-                ByteArrayInputStream(voiceFile.readBytes())
+                voiceFile.inputStream()
             )
         }
 

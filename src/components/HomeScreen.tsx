@@ -293,7 +293,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
         <div className="lg:col-span-5 flex flex-col gap-5">
           <section
             aria-label="العد التنازلي للصلاة القادمة"
-            className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl lg:rounded-3xl lg:border lg:border-[#D4C4B1]/40 dark:lg:border-[#2A2E37] pb-7 mb-4 lg:mb-0 shadow-[0_14px_34px_rgba(10,14,22,0.12)] dark:shadow-none"
+            className="relative w-full overflow-hidden bg-[#10131A] rounded-b-3xl lg:rounded-3xl lg:border lg:border-[#D4C4B1]/40 dark:lg:border-[#2A2E37] pb-7 mb-4 lg:mb-0 shadow-md dark:shadow-none"
           >
             <div className="absolute inset-0">
               {!heroImgFailed ? (
@@ -303,7 +303,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-center brightness-[1.06] contrast-[1.05]"
+                  className="w-full h-full object-cover object-center"
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-[#1D2027] via-[#281800] to-[#10131A]" />
@@ -674,7 +674,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = React.memo(({
                     <div
                       className={`relative flex items-center justify-between px-4 py-3.5 transition-[background-color,border-color] duration-150 ${
                         isNext
-                          ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-[0_8px_24px_rgba(244,184,88,0.16)]'
+                          ? 'rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 shadow-sm'
                           : hasRipple
                           ? 'rounded-xl bg-[#F4B858]/10'
                           : 'rounded-xl'

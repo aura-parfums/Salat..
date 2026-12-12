@@ -1,5 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  MapPin,
+  Moon,
+  RotateCcw,
+  Sparkles,
+  Sun,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {
   ADHKAR_CATEGORIES,
   AdhkarCategoryId,
@@ -9,14 +18,20 @@ import {
 import { CelestialPeriod } from '../utils/prayerService';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
+import { SanctuaryHeroBanner } from './SanctuaryHeroBanner';
 
 export type AdhkarScreenTab = AdhkarCategoryId | 'tasbih';
 
 interface AdhkarScreenProps {
   todayDateKey: string;
   celestialPeriod: CelestialPeriod;
+  heroImageSrc: string;
+  cityNameAr: string;
+  theme: 'dark' | 'light';
   uiSoundsEnabled?: boolean;
   onToggleUiSounds?: () => void;
+  onToggleTheme: () => void;
+  onOpenCityPicker: () => void;
 }
 
 const STORAGE_ADHKAR_PROGRESS_KEY = 'prayer_app_adhkar_progress_v1';
@@ -124,7 +139,7 @@ function loadAdhkarProgress(todayDateKey: string): StoredAdhkarProgress {
   return { dateKey: todayDateKey, counts: {}, tasbihFreeCount: 0, fatimaCyclesToday: 0 };
 }
 
-function saveAdhkarProgress(state: StoredAdhkarProgress): void {
+function writeAdhkarProgressSync(state: StoredAdhkarProgress): void {
   try {
     localStorage.setItem(STORAGE_ADHKAR_PROGRESS_KEY, JSON.stringify(state));
   } catch {
@@ -132,10 +147,27 @@ function saveAdhkarProgress(state: StoredAdhkarProgress): void {
   }
 }
 
+const TOTAL_DAILY_DHIKR_ITEMS =
+  ADHKAR_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0) + 1;
+
+const RING_RADIUS = 102;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
-  ({ todayDateKey, celestialPeriod, uiSoundsEnabled = true, onToggleUiSounds }) => {
-    const suggestedDefault = getSuggestedTabForPeriod(celestialPeriod);
-    const [activeTab, setActiveTab] = useState<AdhkarScreenTab>(suggestedDefault);
+  ({
+    todayDateKey,
+    celestialPeriod,
+    heroImageSrc,
+    cityNameAr,
+    theme,
+    uiSoundsEnabled = true,
+    onToggleUiSounds,
+    onToggleTheme,
+    onOpenCityPicker,
+  }) => {
+    const [activeTab, setActiveTab] = useState<AdhkarScreenTab>(() =>
+      getSuggestedTabForPeriod(celestialPeriod)
+    );
     const manualTabDateRef = useRef<string | null>(null);
 
     const [progress, setProgress] = useState<StoredAdhkarProgress>(() =>
@@ -146,10 +178,50 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
     const [fatimaIndex, setFatimaIndex] = useState(0);
     const [fatimaPhaseCount, setFatimaPhaseCount] = useState(0);
     const [freePhraseIndex, setFreePhraseIndex] = useState(0);
-    const [rippleTick, setRippleTick] = useState(0);
     const lastTapRef = useRef<number>(0);
 
-    // Daily automatic renewal at midnight
+    // Debounced eMMC storage flush to keep taps instant on weak flash storage
+    const pendingPersistRef = useRef<StoredAdhkarProgress | null>(null);
+    const persistTimerRef = useRef<number | null>(null);
+
+    const schedulePersist = useCallback((nextState: StoredAdhkarProgress) => {
+      pendingPersistRef.current = nextState;
+      if (persistTimerRef.current !== null) return;
+      persistTimerRef.current = window.setTimeout(() => {
+        persistTimerRef.current = null;
+        if (pendingPersistRef.current) {
+          writeAdhkarProgressSync(pendingPersistRef.current);
+          pendingPersistRef.current = null;
+        }
+      }, 360);
+    }, []);
+
+    const flushPendingPersist = useCallback(() => {
+      if (persistTimerRef.current !== null) {
+        window.clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      if (pendingPersistRef.current) {
+        writeAdhkarProgressSync(pendingPersistRef.current);
+        pendingPersistRef.current = null;
+      }
+    }, []);
+
+    useEffect(() => {
+      const handleVisibilityOrHide = () => {
+        if (document.visibilityState === 'hidden') {
+          flushPendingPersist();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityOrHide);
+      window.addEventListener('pagehide', flushPendingPersist);
+      return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityOrHide);
+        window.removeEventListener('pagehide', flushPendingPersist);
+        flushPendingPersist();
+      };
+    }, [flushPendingPersist]);
+
     useEffect(() => {
       setProgress(loadAdhkarProgress(todayDateKey));
       setFatimaIndex(0);
@@ -162,44 +234,66 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
     const dailyWird = useMemo(() => getDailyWirdForDate(todayDateKey), [todayDateKey]);
     const dailyWirdCount = progress.counts[dailyWird.id] ?? 0;
     const isDailyWirdDone = dailyWirdCount >= dailyWird.targetCount;
+    const dailyWirdPct = Math.min(100, Math.round((dailyWirdCount / dailyWird.targetCount) * 100));
 
-    const activeCategory =
-      activeTab !== 'tasbih'
-        ? ADHKAR_CATEGORIES.find((c) => c.id === activeTab) ?? ADHKAR_CATEGORIES[0]
-        : null;
+    const completedDailyDhikrItems = useMemo(() => {
+      return (
+        ADHKAR_CATEGORIES.reduce(
+          (sum, cat) =>
+            sum +
+            cat.items.filter((i) => (progress.counts[i.id] ?? 0) >= i.targetCount).length,
+          0
+        ) + (isDailyWirdDone ? 1 : 0)
+      );
+    }, [progress.counts, isDailyWirdDone]);
 
-    const totalDailyDhikrItems =
-      ADHKAR_CATEGORIES.reduce((sum, cat) => sum + cat.items.length, 0) + 1;
-    const completedDailyDhikrItems =
-      ADHKAR_CATEGORIES.reduce(
-        (sum, cat) =>
-          sum +
-          cat.items.filter((i) => (progress.counts[i.id] ?? 0) >= i.targetCount).length,
-        0
-      ) + (isDailyWirdDone ? 1 : 0);
+    const dailyProgressPct = Math.min(
+      100,
+      Math.round((completedDailyDhikrItems / Math.max(1, TOTAL_DAILY_DHIKR_ITEMS)) * 100)
+    );
 
-    const handleIncrementDhikr = (itemId: string, targetCount: number, labelAr?: string) => {
-      const current = progress.counts[itemId] ?? 0;
-      if (current >= targetCount) return;
-      const nextVal = current + 1;
-      const nextState: StoredAdhkarProgress = {
-        ...progress,
-        dateKey: todayDateKey,
-        counts: { ...progress.counts, [itemId]: nextVal },
-      };
-      setProgress(nextState);
-      saveAdhkarProgress(nextState);
+    const activeCategory = useMemo(
+      () =>
+        activeTab !== 'tasbih'
+          ? ADHKAR_CATEGORIES.find((c) => c.id === activeTab) ?? ADHKAR_CATEGORIES[0]
+          : null,
+      [activeTab]
+    );
 
-      if (nextVal >= targetCount) {
-        triggerHaptic('success');
-        uiSounds.playTasbihCycleChime();
-      } else {
-        triggerHaptic('tap');
-        uiSounds.playTasbihTick();
-      }
-    };
+    const completedInCategory = useMemo(() => {
+      if (!activeCategory) return 0;
+      return activeCategory.items.filter(
+        (i) => (progress.counts[i.id] ?? 0) >= i.targetCount
+      ).length;
+    }, [activeCategory, progress.counts]);
 
-    const handleResetCategory = () => {
+    const handleIncrementDhikr = useCallback(
+      (itemId: string, targetCount: number) => {
+        setProgress((prev) => {
+          const current = prev.counts[itemId] ?? 0;
+          if (current >= targetCount) return prev;
+          const nextVal = current + 1;
+          const nextState: StoredAdhkarProgress = {
+            ...prev,
+            dateKey: todayDateKey,
+            counts: { ...prev.counts, [itemId]: nextVal },
+          };
+          schedulePersist(nextState);
+
+          if (nextVal >= targetCount) {
+            triggerHaptic('success');
+            uiSounds.playTasbihCycleChime();
+          } else {
+            triggerHaptic('tap');
+            uiSounds.playTasbihTick();
+          }
+          return nextState;
+        });
+      },
+      [todayDateKey, schedulePersist]
+    );
+
+    const handleResetCategory = useCallback(() => {
       if (!activeCategory) return;
       triggerHaptic('tap');
       uiSounds.playSoftTap();
@@ -213,16 +307,15 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           dateKey: todayDateKey,
           counts: nextCounts,
         };
-        saveAdhkarProgress(nextState);
+        schedulePersist(nextState);
         return nextState;
       });
-    };
+    }, [activeCategory, todayDateKey, schedulePersist]);
 
-    const handleTasbihTap = () => {
-      const nowMs = Date.now();
-      if (nowMs - lastTapRef.current < 40) return;
+    const handleTasbihTap = useCallback(() => {
+      const nowMs = performance.now();
+      if (nowMs - lastTapRef.current < 36) return;
       lastTapRef.current = nowMs;
-      setRippleTick((t) => t + 1);
 
       if (tasbihMode === 'fatima') {
         const currentPhase = FATIMA_TASBIH_PHASES[fatimaIndex];
@@ -237,13 +330,15 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           } else {
             triggerHaptic('celebrate');
             uiSounds.playSuccessChime();
-            const nextState: StoredAdhkarProgress = {
-              ...progress,
-              dateKey: todayDateKey,
-              fatimaCyclesToday: progress.fatimaCyclesToday + 1,
-            };
-            setProgress(nextState);
-            saveAdhkarProgress(nextState);
+            setProgress((prev) => {
+              const nextState: StoredAdhkarProgress = {
+                ...prev,
+                dateKey: todayDateKey,
+                fatimaCyclesToday: prev.fatimaCyclesToday + 1,
+              };
+              schedulePersist(nextState);
+              return nextState;
+            });
             setFatimaIndex(0);
             setFatimaPhaseCount(0);
           }
@@ -253,29 +348,31 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           setFatimaPhaseCount(nextCount);
         }
       } else {
-        const nextVal = progress.tasbihFreeCount + 1;
-        const nextState: StoredAdhkarProgress = {
-          ...progress,
-          dateKey: todayDateKey,
-          tasbihFreeCount: nextVal,
-        };
-        setProgress(nextState);
-        saveAdhkarProgress(nextState);
+        setProgress((prev) => {
+          const nextVal = prev.tasbihFreeCount + 1;
+          const nextState: StoredAdhkarProgress = {
+            ...prev,
+            dateKey: todayDateKey,
+            tasbihFreeCount: nextVal,
+          };
+          schedulePersist(nextState);
 
-        if (nextVal % 100 === 0) {
-          triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
-        } else if (nextVal % 33 === 0) {
-          triggerHaptic('success');
-          uiSounds.playTasbihCycleChime();
-        } else {
-          triggerHaptic('tap');
-          uiSounds.playTasbihTick();
-        }
+          if (nextVal % 100 === 0) {
+            triggerHaptic('celebrate');
+            uiSounds.playSuccessChime();
+          } else if (nextVal % 33 === 0) {
+            triggerHaptic('success');
+            uiSounds.playTasbihCycleChime();
+          } else {
+            triggerHaptic('tap');
+            uiSounds.playTasbihTick();
+          }
+          return nextState;
+        });
       }
-    };
+    }, [tasbihMode, fatimaIndex, fatimaPhaseCount, todayDateKey, schedulePersist]);
 
-    const handleResetTasbih = () => {
+    const handleResetTasbih = useCallback(() => {
       triggerHaptic('tap');
       uiSounds.playSoftTap();
       if (tasbihMode === 'fatima') {
@@ -288,17 +385,11 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
             dateKey: todayDateKey,
             tasbihFreeCount: 0,
           };
-          saveAdhkarProgress(nextState);
+          schedulePersist(nextState);
           return nextState;
         });
       }
-    };
-
-    const completedInCategory = activeCategory
-      ? activeCategory.items.filter(
-          (i) => (progress.counts[i.id] ?? 0) >= i.targetCount
-        ).length
-      : 0;
+    }, [tasbihMode, todayDateKey, schedulePersist]);
 
     const currentFatimaPhase = FATIMA_TASBIH_PHASES[fatimaIndex];
     const fatimaTotalProgress =
@@ -308,517 +399,557 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
         ? 33 + fatimaPhaseCount
         : 66 + fatimaPhaseCount;
 
-    const dailyProgressPct = Math.min(
-      100,
-      Math.round((completedDailyDhikrItems / Math.max(1, totalDailyDhikrItems)) * 100)
+    // Dial ring calculation (lightweight — 3 SVG elements total!)
+    const totalDialTarget = tasbihMode === 'fatima' ? currentFatimaPhase.target : 33;
+    const rawDialCount =
+      tasbihMode === 'fatima' ? fatimaPhaseCount : progress.tasbihFreeCount;
+    const dialStepCount =
+      tasbihMode === 'fatima' ? rawDialCount : rawDialCount % 33;
+    const dialFraction =
+      tasbihMode === 'fatima'
+        ? Math.min(1, rawDialCount / totalDialTarget)
+        : rawDialCount > 0 && rawDialCount % 33 === 0
+        ? 1
+        : dialStepCount / 33;
+    const dashOffset = RING_CIRCUMFERENCE * (1 - dialFraction);
+    const orbAngleDeg = dialFraction * 360;
+
+    const DailyWirdBlock = (
+      <button
+        type="button"
+        onClick={() => handleIncrementDhikr(dailyWird.id, dailyWird.targetCount)}
+        className={`relative overflow-hidden w-full text-start rounded-2xl border p-4 sm:p-5 flex flex-col gap-2.5 transition-transform duration-100 active:scale-[0.985] ${
+          isDailyWirdDone
+            ? 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] opacity-80'
+            : 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border-[#F4B858]/70 shadow-sm'
+        }`}
+      >
+        <div className="w-full flex items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 text-xs font-bold ${
+              isDailyWirdDone
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-[#FFD9A3] dark:text-[#805600]'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{dailyWird.titleAr}</span>
+          </span>
+
+          <span
+            className={`inline-flex items-center gap-1 text-xs font-bold tabular-nums ${
+              isDailyWirdDone
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-[#F4B858] dark:text-[#805600]'
+            }`}
+          >
+            {isDailyWirdDone ? (
+              <>
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                <span>مكتمل</span>
+              </>
+            ) : (
+              <span>
+                {Math.max(0, dailyWird.targetCount - dailyWirdCount)} / {dailyWird.targetCount}
+              </span>
+            )}
+          </span>
+        </div>
+
+        <p
+          className={`font-[var(--font-quran)] text-[19px] sm:text-[20px] leading-[1.9] ${
+            isDailyWirdDone
+              ? 'text-[#191C23] dark:text-[#F5F6FA]'
+              : 'text-[#EFF0FA] dark:text-[#141619]'
+          }`}
+        >
+          {dailyWird.textAr}
+        </p>
+
+        <span
+          className={`text-[11px] leading-relaxed ${
+            isDailyWirdDone
+              ? 'text-[#504537] dark:text-[#A9ABB4]'
+              : 'text-[#EFF0FA]/75 dark:text-[#141619]/75'
+          }`}
+        >
+          {dailyWird.virtueAr} · يتجدد كل يوم
+        </span>
+
+        {!isDailyWirdDone && (
+          <span
+            aria-hidden="true"
+            className="absolute bottom-0 right-0 h-[3px] bg-[#F4B858] transition-[width] duration-150"
+            style={{ width: `${dailyWirdPct}%` }}
+          />
+        )}
+      </button>
     );
-    const categoryProgressPct = activeCategory
-      ? Math.min(
-          100,
-          Math.round((completedInCategory / Math.max(1, activeCategory.items.length)) * 100)
-        )
-      : 0;
-    const dailyWirdPct = Math.min(100, Math.round((dailyWirdCount / dailyWird.targetCount) * 100));
 
     return (
-      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 pb-28 flex flex-col gap-6">
-        {/* 1. Clean Top Header + Subtle Daily Progress Strip */}
-        <header className="flex flex-col gap-3.5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <h1 className="font-headline text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                الأذكار والمسبحة
-              </h1>
-              <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4]">
-                حصنك اليومي من الأذكار والتسبيح بهدوء وسكينة
-              </p>
-            </div>
+      <div className="w-full max-w-6xl mx-auto lg:px-6 lg:py-8 pb-28">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-8 items-start">
+          {/* Column 1: Atmospheric Sanctuary Hero + Daily Renewing Wird (Desktop) */}
+          <div className="lg:col-span-5 flex flex-col gap-5">
+            <SanctuaryHeroBanner
+              celestialPeriod={celestialPeriod}
+              heroImageSrc={heroImageSrc}
+              ariaLabel="حصن المسلم اليومي والأذكار"
+              topStart={
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    uiSounds.playSoftTap();
+                    onOpenCityPicker();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] px-3.5 py-2 min-h-[44px] text-xs font-medium transition-transform duration-100 active:scale-[0.95] hover:border-[#F4B858]/40"
+                >
+                  <MapPin className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
+                  <span className="whitespace-nowrap">{cityNameAr}</span>
+                </button>
+              }
+              topEnd={
+                <>
+                  {onToggleUiSounds && (
+                    <button
+                      type="button"
+                      onClick={onToggleUiSounds}
+                      aria-pressed={uiSoundsEnabled}
+                      aria-label={
+                        uiSoundsEnabled
+                          ? 'كتم صوت المسبحة والأذكار'
+                          : 'تفعيل صوت المسبحة والأذكار'
+                      }
+                      className={`inline-flex items-center justify-center rounded-full border min-w-[44px] min-h-[44px] transition-transform duration-100 active:scale-[0.95] ${
+                        uiSoundsEnabled
+                          ? 'bg-[#10131A]/75 border-[#F4B858]/45 text-[#FFD9A3]'
+                          : 'bg-[#10131A]/75 border-white/15 text-[#A9ABB4]'
+                      }`}
+                    >
+                      {uiSoundsEnabled ? (
+                        <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
 
-            {onToggleUiSounds && (
-              <button
-                type="button"
-                onClick={onToggleUiSounds}
-                aria-pressed={uiSoundsEnabled}
-                aria-label={
-                  uiSoundsEnabled ? 'كتم صوت المسبحة والأذكار' : 'تفعيل صوت المسبحة والأذكار'
-                }
-                className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 min-h-[42px] text-xs font-semibold transition-colors shrink-0 ${
-                  uiSoundsEnabled
-                    ? 'bg-[#F4B858]/16 border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]'
-                    : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
-                }`}
-              >
-                {uiSoundsEnabled ? (
-                  <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
-                )}
-                <span>{uiSoundsEnabled ? 'الصوت مفعّل' : 'صامت'}</span>
-              </button>
-            )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      uiSounds.playSoftTap();
+                      onToggleTheme();
+                    }}
+                    aria-label={
+                      theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'
+                    }
+                    className="inline-flex items-center justify-center rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] min-w-[44px] min-h-[44px] transition-transform duration-100 active:scale-[0.95] hover:border-[#F4B858]/40"
+                  >
+                    {theme === 'dark' ? (
+                      <Sun className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
+                    ) : (
+                      <Moon className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
+                    )}
+                  </button>
+                </>
+              }
+            >
+              <div className="flex flex-col items-center text-center gap-1.5 pt-1 pb-1 w-full">
+                <span className="font-title text-sm font-semibold text-[#FFD9A3] [text-shadow:0_1px_6px_rgba(0,0,0,0.75)]">
+                  حصنك اليومي من الذكر
+                </span>
+                <h1 className="font-display text-[30px] sm:text-[34px] leading-tight font-bold text-[#F5F6FA] [text-shadow:0_2px_12px_rgba(0,0,0,0.8)]">
+                  الأذكار والمسبحة
+                </h1>
+                <p className="text-xs text-[#D6D8E0] [text-shadow:0_1px_6px_rgba(0,0,0,0.8)] tabular-nums">
+                  أتممت اليوم {completedDailyDhikrItems} من {TOTAL_DAILY_DHIKR_ITEMS} ذكر (
+                  {dailyProgressPct}%)
+                </p>
+
+                <div className="mt-2.5 w-full max-w-xs flex flex-col gap-1.5">
+                  <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#F4B858] transition-[width] duration-200"
+                      style={{ width: `${Math.max(4, dailyProgressPct)}%` }}
+                    />
+                  </div>
+                  {progress.fatimaCyclesToday > 0 && (
+                    <span className="text-[11px] font-medium text-[#FFD9A3] tabular-nums">
+                      أتممت {progress.fatimaCyclesToday}{' '}
+                      {progress.fatimaCyclesToday === 1
+                        ? 'دورة تسبيح كاملة اليوم'
+                        : 'دورات تسبيح كاملة اليوم'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </SanctuaryHeroBanner>
+
+            <div className="hidden lg:block">{DailyWirdBlock}</div>
           </div>
 
-          {/* Slim Daily Progress Meter */}
-          <div className="flex items-center gap-3">
-            <div className="flex-1 h-1.5 rounded-full bg-[#ECEDF8] dark:bg-[#1D2027] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-l from-[#F7C266] to-[#D99B2E] transition-[width] duration-300"
-                style={{ width: `${dailyProgressPct}%` }}
-              />
-            </div>
-            <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] tabular-nums shrink-0">
-              {completedDailyDhikrItems} / {totalDailyDhikrItems} اليوم
-            </span>
-          </div>
-        </header>
-
-        {/* 2. Clean 4-Section Switcher with Sliding Gold Pill */}
-        <nav
-          aria-label="أقسام الأذكار والمسبحة"
-          className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37]"
-        >
-          {ADHKAR_CATEGORIES.map((cat) => {
-            const isTabActive = activeTab === cat.id;
-            const catLabel =
-              cat.id === 'morning'
-                ? 'الصباح'
-                : cat.id === 'evening'
-                ? 'المساء'
-                : 'بعد الصلاة';
-            return (
+          {/* Column 2: Clean Category Switcher + Hairline Adhkar Table OR Nocturnal Tasbih Sanctuary */}
+          <div className="lg:col-span-7 flex flex-col gap-4 px-5 lg:px-0">
+            {/* Segmented Sanctuary Switcher */}
+            <nav
+              aria-label="أقسام الأذكار والمسبحة"
+              className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37]"
+            >
+              {ADHKAR_CATEGORIES.map((cat) => {
+                const isTabActive = activeTab === cat.id;
+                const catLabel =
+                  cat.id === 'morning'
+                    ? 'الصباح'
+                    : cat.id === 'evening'
+                    ? 'المساء'
+                    : 'بعد الصلاة';
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      uiSounds.playSoftTap();
+                      manualTabDateRef.current = todayDateKey;
+                      setActiveTab(cat.id);
+                    }}
+                    className={`min-h-[44px] py-2 px-1.5 rounded-xl text-xs sm:text-sm font-title font-bold transition-colors duration-100 ${
+                      isTabActive
+                        ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800]'
+                        : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                    }`}
+                  >
+                    {catLabel}
+                  </button>
+                );
+              })}
               <button
-                key={cat.id}
                 type="button"
                 onClick={() => {
                   triggerHaptic('tap');
                   uiSounds.playSoftTap();
                   manualTabDateRef.current = todayDateKey;
-                  setActiveTab(cat.id);
+                  setActiveTab('tasbih');
                 }}
-                className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-[background-color,color] duration-150 ${
-                  isTabActive
-                    ? 'bg-[#F4B858] text-[#281800] shadow-sm'
+                className={`min-h-[44px] py-2 px-1.5 rounded-xl text-xs sm:text-sm font-title font-bold transition-colors duration-100 ${
+                  activeTab === 'tasbih'
+                    ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800]'
                     : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
                 }`}
               >
-                <span className="relative z-10">{catLabel}</span>
+                المسبحة
               </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic('tap');
-              uiSounds.playSoftTap();
-              manualTabDateRef.current = todayDateKey;
-              setActiveTab('tasbih');
-            }}
-            className={`relative min-h-[44px] py-2 px-2 rounded-xl text-xs sm:text-sm font-title font-bold transition-[background-color,color] duration-150 ${
-              activeTab === 'tasbih'
-                ? 'bg-[#F4B858] text-[#281800] shadow-sm'
-                : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-            }`}
-          >
-            <span className="relative z-10">المسبحة</span>
-          </button>
-        </nav>
+            </nav>
 
-        {/* 3. Main View: Category Dhikr Feed OR Serene Tasbih Sanctuary */}
-        {activeCategory ? (
-          <div key={activeCategory.id} className="flex flex-col gap-5 animate-tab-enter">
-            {/* Category Bar with Summary & Inline Reset */}
-            <div className="flex items-center justify-between gap-3 px-1">
-              <div className="flex flex-col gap-0.5">
-                <h2 className="font-title text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                  {activeCategory.labelAr}
-                </h2>
-                <span className="text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
-                  {activeCategory.subtitleAr} · أتممت {completedInCategory} من{' '}
-                  {activeCategory.items.length} ({categoryProgressPct}%)
-                </span>
+            {activeCategory ? (
+              <div className="flex flex-col gap-4">
+                <div className="lg:hidden">{DailyWirdBlock}</div>
+
+                {/* Single Clean Timetable-Inspired Surface for Adhkar (matching HomeScreen prayer list) */}
+                <section
+                  aria-label={activeCategory.labelAr}
+                  className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] overflow-hidden"
+                >
+                  <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <h2 className="font-title text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                        {activeCategory.labelAr}
+                      </h2>
+                      <span className="text-xs text-[#504537] dark:text-[#A9ABB4] truncate">
+                        {activeCategory.subtitleAr}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] tabular-nums">
+                        {completedInCategory}/{activeCategory.items.length}
+                      </span>
+
+                      {completedInCategory > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleResetCategory}
+                          aria-label="إعادة ضبط القسم"
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#D4C4B1]/80 dark:border-[#2A2E37] bg-[#ECEDF8] dark:bg-[#10131A] px-2.5 min-h-[36px] text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>إعادة</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <ul className="flex flex-col divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/65">
+                    {activeCategory.items.map((item) => {
+                      const count = progress.counts[item.id] ?? 0;
+                      const isDone = count >= item.targetCount;
+                      const remaining = Math.max(0, item.targetCount - count);
+                      const pct = Math.min(100, Math.round((count / item.targetCount) * 100));
+
+                      return (
+                        <li key={item.id} className="cv-dhikr-item">
+                          <button
+                            type="button"
+                            onClick={() => handleIncrementDhikr(item.id, item.targetCount)}
+                            className={`relative w-full text-start px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-2.5 transition-colors duration-100 active:bg-[#ECEDF8] dark:active:bg-[#1D2027] ${
+                              isDone ? 'opacity-65' : ''
+                            }`}
+                          >
+                            <div className="w-full flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`inline-flex items-center justify-center w-6 h-6 rounded-full border shrink-0 transition-colors ${
+                                    isDone
+                                      ? 'bg-[#805600]/15 dark:bg-[#F4B858]/20 border-[#805600] dark:border-[#F4B858] text-[#805600] dark:text-[#F4B858]'
+                                      : 'border-[#D4C4B1] dark:border-[#343946]'
+                                  }`}
+                                >
+                                  {isDone && (
+                                    <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                                  )}
+                                </span>
+                                <span className="font-title text-xs sm:text-sm font-bold text-[#805600] dark:text-[#F4B858] truncate">
+                                  {item.titleAr ?? 'ذكر'}
+                                </span>
+                              </div>
+
+                              <span
+                                className={`text-xs font-bold tabular-nums shrink-0 ${
+                                  isDone
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-[#504537] dark:text-[#FFD9A3]'
+                                }`}
+                              >
+                                {isDone ? 'تم ✓' : `${remaining} / ${item.targetCount}`}
+                              </span>
+                            </div>
+
+                            <p className="font-[var(--font-quran)] text-[20px] sm:text-[21px] leading-[1.95] text-[#191C23] dark:text-[#F5F6FA]">
+                              {item.textAr}
+                            </p>
+
+                            <span className="text-[11px] sm:text-xs leading-relaxed text-[#504537] dark:text-[#A9ABB4]">
+                              {item.virtueAr}
+                            </span>
+
+                            {pct > 0 && !isDone && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute bottom-0 right-0 h-[2px] bg-[#F4B858] transition-[width] duration-150"
+                                style={{ width: `${pct}%` }}
+                              />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               </div>
-
-              {completedInCategory > 0 && (
-                <button
-                  type="button"
-                  onClick={handleResetCategory}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-xs font-semibold text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] hover:border-[#F4B858]/50 transition-colors shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>إعادة</span>
-                </button>
-              )}
-            </div>
-
-            {/* Featured Daily Renewing Wird (Tucked neatly inside Adhkar Feed) */}
-            <button
-              type="button"
-              onClick={() =>
-                handleIncrementDhikr(dailyWird.id, dailyWird.targetCount, dailyWird.titleAr)
-              }
-              className={`contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col gap-3 transition-[transform,opacity,border-color] duration-150 active:scale-[0.99] ${
-                isDailyWirdDone
-                  ? 'bg-[#F2F3FD]/70 dark:bg-[#191C23]/70 border-emerald-500/40 opacity-80'
-                  : 'bg-gradient-to-l from-[#10131A] via-[#171C28] to-[#1F1A10] text-[#F5F6FA] border-[#F4B858]/50 shadow-[0_12px_30px_rgba(16,19,26,0.14)]'
-              }`}
-            >
-              <div className="w-full flex items-center justify-between gap-2">
-                <span
-                  className={`inline-flex items-center gap-1.5 text-xs font-bold ${
-                    isDailyWirdDone
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-[#FFD9A3]'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{dailyWird.titleAr}</span>
-                </span>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 text-xs font-bold tabular-nums ${
-                    isDailyWirdDone
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-[#F4B858] text-[#281800]'
-                  }`}
-                >
-                  {isDailyWirdDone ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                      <span>مكتمل</span>
-                    </>
-                  ) : (
-                    <span>
-                      {Math.max(0, dailyWird.targetCount - dailyWirdCount)} /{' '}
-                      {dailyWird.targetCount}
-                    </span>
-                  )}
-                </span>
-              </div>
-
-              <p
-                className={`font-[var(--font-quran)] text-[21px] leading-[1.95] ${
-                  isDailyWirdDone ? 'text-[#191C23] dark:text-[#F5F6FA]' : 'text-[#F5F6FA]'
-                }`}
+            ) : (
+              /* Complete Nocturnal Redesign of Tasbih Sanctuary — Zero Lag, 4 SVG primitives */
+              <section
+                aria-label="المسبحة الإلكترونية"
+                className="relative overflow-hidden w-full rounded-3xl bg-[#10131A] border border-[#2A2E37] text-[#F5F6FA] p-5 sm:p-7 flex flex-col items-center gap-5 shadow-md dark:shadow-none"
               >
-                {dailyWird.textAr}
-              </p>
-
-              <span
-                className={`text-xs ${
-                  isDailyWirdDone
-                    ? 'text-[#504537] dark:text-[#A9ABB4]'
-                    : 'text-[#D6D8E0]/80'
-                }`}
-              >
-                {dailyWird.virtueAr} · يتجدد تلقائياً كل يوم
-              </span>
-
-              {!isDailyWirdDone && (
-                <span
+                <div
                   aria-hidden="true"
-                  className="absolute bottom-0 right-0 h-1 bg-[#F4B858] transition-[width] duration-200"
-                  style={{ width: `${dailyWirdPct}%` }}
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_54%,rgba(244,184,88,0.14),transparent_68%)]"
                 />
-              )}
-            </button>
 
-            {/* Serene 2-Column Dhikr Grid with Smooth Bottom Progress Bars */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {activeCategory.items.map((item) => {
-                const count = progress.counts[item.id] ?? 0;
-                const isDone = count >= item.targetCount;
-                const remaining = Math.max(0, item.targetCount - count);
-                const pct = Math.min(100, Math.round((count / item.targetCount) * 100));
-
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleIncrementDhikr(item.id, item.targetCount, item.titleAr)}
-                    className={`cv-dhikr-item contain-card relative overflow-hidden w-full text-start rounded-3xl border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-[transform,background-color,border-color,opacity] duration-150 active:scale-[0.985] ${
-                      isDone
-                        ? 'bg-[#F2F3FD]/60 dark:bg-[#161920] border-emerald-500/35 opacity-75'
-                        : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1]/85 dark:border-[#2A2E37] hover:border-[#F4B858]/60'
-                    }`}
-                  >
-                    <div className="w-full flex items-center justify-between gap-3">
-                      <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858]">
-                        {item.titleAr ?? 'ذكر'}
-                      </span>
-
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[54px] rounded-xl px-2.5 py-1 text-xs font-bold tabular-nums ${
-                          isDone
-                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3]'
-                        }`}
-                      >
-                        {isDone ? (
-                          <span className="inline-flex items-center gap-1 animate-check-pop">
-                            <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                            <span>تم</span>
-                          </span>
-                        ) : (
-                          <span>
-                            {remaining} / {item.targetCount}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-
-                    <p className="font-[var(--font-quran)] text-[21px] sm:text-[22px] leading-[2.0] text-[#191C23] dark:text-[#F5F6FA]">
-                      {item.textAr}
-                    </p>
-
-                    <div className="pt-3 border-t border-[#D4C4B1]/45 dark:border-[#2A2E37]/70 w-full flex items-center justify-between gap-2">
-                      <span className="text-[11px] sm:text-xs leading-relaxed text-[#504537] dark:text-[#A9ABB4]">
-                        {item.virtueAr}
-                      </span>
-                    </div>
-
-                    {/* Delicate Bottom Progress Fill */}
-                    <span
-                      aria-hidden="true"
-                      className={`absolute bottom-0 right-0 h-1 transition-[width] duration-200 ${
-                        isDone ? 'bg-emerald-500/70' : 'bg-[#F4B858]'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-            </div>
-          ) : (
-            /* Streamlined Tasbih Sanctuary */
-            <div
-              key="tasbih-sanctuary"
-              className="contain-card overflow-hidden w-full max-w-xl mx-auto rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-5 sm:p-7 flex flex-col items-center gap-5 animate-tab-enter"
-            >
-              <div className="w-full flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      uiSounds.playSoftTap();
-                      setTasbihMode('fatima');
-                    }}
-                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-[background-color,color] duration-150 tabular-nums ${
-                      tasbihMode === 'fatima'
-                        ? 'bg-[#F4B858] text-[#281800] shadow-sm'
-                        : 'text-[#504537] dark:text-[#A9ABB4]'
-                    }`}
-                  >
-                    <span className="relative z-10">تسبيح ٣٣/٣٣/٣٤</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      uiSounds.playSoftTap();
-                      setTasbihMode('free');
-                    }}
-                    className={`relative px-3.5 py-1.5 min-h-[38px] rounded-lg text-xs font-bold transition-[background-color,color] duration-150 ${
-                      tasbihMode === 'free'
-                        ? 'bg-[#F4B858] text-[#281800] shadow-sm'
-                        : 'text-[#504537] dark:text-[#A9ABB4]'
-                    }`}
-                  >
-                    <span className="relative z-10">تسبيح مفتوح</span>
-                  </button>
-                </div>
-
-              <button
-                type="button"
-                onClick={handleResetTasbih}
-                aria-label="تصفير العدّاد"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors"
-              >
-                <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            {tasbihMode === 'fatima' ? (
-              <div className="w-full grid grid-cols-3 gap-2">
-                {FATIMA_TASBIH_PHASES.map((phase, idx) => {
-                  const isActive = idx === fatimaIndex;
-                  const isCompleted = idx < fatimaIndex;
-                  return (
+                {/* Top Tasbih Mode Switcher + Reset */}
+                <div className="relative z-10 w-full flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#191C23] border border-[#2A2E37]">
                     <button
-                      key={phase.id}
                       type="button"
                       onClick={() => {
                         triggerHaptic('tap');
                         uiSounds.playSoftTap();
-                        setFatimaIndex(idx);
-                        setFatimaPhaseCount(0);
+                        setTasbihMode('fatima');
                       }}
-                      className={`rounded-2xl border px-2.5 py-2.5 flex flex-col items-center gap-0.5 text-center transition-colors ${
-                        isActive
-                          ? 'bg-[#F4B858]/16 border-[#F4B858] text-[#805600] dark:text-[#FFD9A3]'
-                          : isCompleted
-                          ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-[#ECEDF8]/70 dark:bg-[#10131A]/75 border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
+                      className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-bold transition-colors tabular-nums ${
+                        tasbihMode === 'fatima'
+                          ? 'bg-[#F4B858] text-[#281800]'
+                          : 'text-[#A9ABB4] hover:text-[#F5F6FA]'
                       }`}
                     >
-                      <span className="font-title text-xs font-bold truncate max-w-full">
-                        {phase.phraseAr}
-                      </span>
-                      <span className="text-[11px] tabular-nums">
-                        {isCompleted
-                          ? `${phase.target}/${phase.target} ✓`
-                          : isActive
-                          ? `${fatimaPhaseCount}/${phase.target}`
-                          : `0/${phase.target}`}
-                      </span>
+                      تسبيح ٣٣/٣٣/٣٤
                     </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                {FREE_TASBIH_PHRASES.map((phrase, idx) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        uiSounds.playSoftTap();
+                        setTasbihMode('free');
+                      }}
+                      className={`px-3.5 py-2 min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                        tasbihMode === 'free'
+                          ? 'bg-[#F4B858] text-[#281800]'
+                          : 'text-[#A9ABB4] hover:text-[#F5F6FA]'
+                      }`}
+                    >
+                      تسبيح مفتوح
+                    </button>
+                  </div>
+
                   <button
-                    key={phrase}
                     type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      uiSounds.playSoftTap();
-                      setFreePhraseIndex(idx);
-                    }}
-                    className={`shrink-0 rounded-xl border px-3 py-2 min-h-[38px] text-xs font-semibold transition-colors whitespace-nowrap ${
-                      freePhraseIndex === idx
-                        ? 'bg-[#F4B858]/18 border-[#F4B858] text-[#805600] dark:text-[#FFD9A3]'
-                        : 'bg-[#ECEDF8]/70 dark:bg-[#10131A]/75 border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#504537] dark:text-[#A9ABB4]'
-                    }`}
+                    onClick={handleResetTasbih}
+                    aria-label="تصفير العدّاد"
+                    className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#191C23] border border-[#2A2E37] text-[#A9ABB4] hover:text-[#F5F6FA] active:scale-95 transition-transform"
                   >
-                    {phrase}
+                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
                   </button>
-                ))}
-              </div>
-            )}
+                </div>
 
-            {/* Locked fixed-height stage with rotating real amber tasbih beads around the counter */}
-            {(() => {
-              const totalSlots =
-                tasbihMode === 'fatima' ? currentFatimaPhase.target : 33;
-              const currentCount =
-                tasbihMode === 'fatima' ? fatimaPhaseCount : progress.tasbihFreeCount;
-              const activeBeadMod = currentCount % totalSlots;
-              const rotationDeg = -(currentCount * (360 / totalSlots));
+                {/* Phase Bar OR Free Dhikr Selector */}
+                {tasbihMode === 'fatima' ? (
+                  <div className="relative z-10 w-full grid grid-cols-3 gap-2">
+                    {FATIMA_TASBIH_PHASES.map((phase, idx) => {
+                      const isActive = idx === fatimaIndex;
+                      const isCompleted = idx < fatimaIndex;
+                      return (
+                        <button
+                          key={phase.id}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('tap');
+                            uiSounds.playSoftTap();
+                            setFatimaIndex(idx);
+                            setFatimaPhaseCount(0);
+                          }}
+                          className={`rounded-2xl border px-2 py-2.5 min-h-[54px] flex flex-col items-center justify-center gap-1 text-center transition-colors ${
+                            isActive
+                              ? 'bg-[#F2ECE4] border-[#F4B858] text-[#141619]'
+                              : isCompleted
+                              ? 'bg-[#191C23] border-emerald-500/45 text-emerald-300'
+                              : 'bg-[#191C23]/80 border-[#2A2E37] text-[#A9ABB4]'
+                          }`}
+                        >
+                          <span className="font-title text-xs font-bold truncate max-w-full">
+                            {phase.phraseAr}
+                          </span>
+                          <span className="text-[11px] font-semibold tabular-nums">
+                            {isCompleted
+                              ? `${phase.target}/${phase.target} ✓`
+                              : isActive
+                              ? `${fatimaPhaseCount}/${phase.target}`
+                              : `0/${phase.target}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="relative z-10 w-full flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    {FREE_TASBIH_PHRASES.map((phrase, idx) => (
+                      <button
+                        key={phrase}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic('tap');
+                          uiSounds.playSoftTap();
+                          setFreePhraseIndex(idx);
+                        }}
+                        className={`shrink-0 rounded-xl border px-3.5 py-2 min-h-[40px] text-xs font-semibold transition-colors whitespace-nowrap ${
+                          freePhraseIndex === idx
+                            ? 'bg-[#F4B858] border-transparent text-[#281800]'
+                            : 'bg-[#191C23] border-[#2A2E37] text-[#A9ABB4] hover:text-[#F5F6FA]'
+                        }`}
+                      >
+                        {phrase}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-              return (
-                <div className="relative w-full h-[276px] overflow-hidden flex flex-col items-center justify-center shrink-0 select-none">
+                {/* Minimalist Hardware-Accelerated Nocturnal Tasbih Dial */}
+                <div className="relative z-10 w-full h-[264px] flex items-center justify-center select-none">
                   <svg
-                    viewBox="0 0 268 268"
-                    className="pointer-events-none absolute w-[264px] h-[264px]"
+                    viewBox="0 0 240 240"
+                    className="pointer-events-none absolute w-[248px] h-[248px]"
                     aria-hidden="true"
                   >
                     <circle
-                      cx="134"
-                      cy="134"
-                      r="112"
+                      cx="120"
+                      cy="120"
+                      r={RING_RADIUS}
                       fill="none"
-                      stroke="#C69749"
-                      strokeOpacity="0.35"
-                      strokeWidth="1.6"
+                      stroke="#2A2E37"
+                      strokeWidth="3.5"
                     />
-                    <polygon points="134,8 129,15 139,15" fill="#F4B858" />
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke="#F4B858"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeDasharray={RING_CIRCUMFERENCE}
+                      strokeDashoffset={dashOffset}
+                      transform="rotate(-90 120 120)"
+                    />
                     <g
                       style={{
-                        transform: `rotate(${rotationDeg}deg)`,
-                        transformOrigin: '134px 134px',
-                        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        transform: `rotate(${orbAngleDeg}deg)`,
+                        transformOrigin: '120px 120px',
                       }}
                     >
-                      {Array.from({ length: totalSlots }, (_, idx) => {
-                        const angleRad = ((idx * (360 / totalSlots) - 90) * Math.PI) / 180;
-                        const bx = 134 + Math.cos(angleRad) * 112;
-                        const by = 134 + Math.sin(angleRad) * 112;
-                        const isImamah = idx === 0;
-                        const isPassed = idx > 0 && idx <= activeBeadMod;
-                        const isCurrent = idx === activeBeadMod;
-
-                        return (
-                          <g key={idx}>
-                            <circle
-                              cx={bx}
-                              cy={by}
-                              r={isImamah ? 7 : isCurrent ? 6.2 : 5}
-                              fill={
-                                isImamah
-                                  ? '#D98A1C'
-                                  : isPassed || isCurrent
-                                  ? '#F4B858'
-                                  : '#8B6B43'
-                              }
-                              fillOpacity={isImamah || isPassed || isCurrent ? 1 : 0.42}
-                              stroke={
-                                isCurrent
-                                  ? '#FFF5D1'
-                                  : isImamah
-                                  ? '#FFE0A3'
-                                  : 'rgba(40, 24, 0, 0.25)'
-                              }
-                              strokeWidth={isCurrent ? 1.6 : 0.8}
-                            />
-                            {(isPassed || isCurrent || isImamah) && (
-                              <circle
-                                cx={bx - 1.4}
-                                cy={by - 1.4}
-                                r={isImamah ? 1.8 : 1.3}
-                                fill="#FFF9E6"
-                                fillOpacity="0.7"
-                              />
-                            )}
-                          </g>
-                        );
-                      })}
+                      <circle
+                        cx="120"
+                        cy={120 - RING_RADIUS}
+                        r="6.5"
+                        fill="#FFD9A3"
+                        stroke="#10131A"
+                        strokeWidth="2"
+                      />
                     </g>
                   </svg>
 
                   <button
                     type="button"
                     onClick={handleTasbihTap}
-                    className="relative z-10 w-44 h-44 rounded-full bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] shadow-[0_10px_24px_rgba(244,184,88,0.28)] flex flex-col items-center justify-center gap-1 transition-transform duration-100 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FFD9A3] transform-gpu"
+                    className="relative z-10 w-44 h-44 rounded-full bg-gradient-to-b from-[#1A202C] to-[#0E121B] border-2 border-[#F4B858]/55 text-[#F5F6FA] flex flex-col items-center justify-center gap-1.5 transition-transform duration-75 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#FFD9A3]"
                   >
-                    {rippleTick > 0 && (
-                      <span
-                        key={rippleTick}
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#F4B858] animate-golden-ripple"
-                      />
-                    )}
-                    <span className="font-title text-sm font-bold px-3 text-center line-clamp-1 max-w-full">
+                    <span className="font-title text-xs font-bold text-[#FFD9A3] px-3 text-center line-clamp-1 max-w-full">
                       {tasbihMode === 'fatima'
                         ? currentFatimaPhase.phraseAr
                         : FREE_TASBIH_PHRASES[freePhraseIndex]}
                     </span>
-                    <span className="inline-block min-w-[3.5ch] text-center font-display text-[44px] font-bold tabular-nums leading-none">
-                      {currentCount}
+                    <span className="inline-block min-w-[3ch] text-center font-display text-[46px] font-bold text-[#F5F6FA] tabular-nums leading-none">
+                      {rawDialCount}
                     </span>
-                    <span className="text-[11px] font-semibold opacity-80 tabular-nums whitespace-nowrap">
+                    <span className="text-[11px] font-medium text-[#A9ABB4] tabular-nums whitespace-nowrap">
                       {tasbihMode === 'fatima'
-                        ? `من ${currentFatimaPhase.target} · الإجمالي ${fatimaTotalProgress}/100`
+                        ? `من ${currentFatimaPhase.target} · ${fatimaTotalProgress}/100`
                         : 'اضغط للتسبيح'}
                     </span>
                   </button>
                 </div>
-              );
-            })()}
 
-            {tasbihMode === 'fatima' && progress.fatimaCyclesToday > 0 && (
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] tabular-nums">
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>
-                  أتممت اليوم {progress.fatimaCyclesToday}{' '}
-                  {progress.fatimaCyclesToday === 1 ? 'دورة تسبيح كاملة' : 'دورات تسبيح كاملة'}
-                </span>
-              </div>
+                {/* Bottom Unboxed Counter Footer */}
+                <div className="relative z-10 flex items-center justify-center gap-2 text-xs text-[#A9ABB4] tabular-nums">
+                  {tasbihMode === 'fatima' ? (
+                    <span>
+                      {progress.fatimaCyclesToday > 0
+                        ? `أتممت اليوم ${progress.fatimaCyclesToday} ${
+                            progress.fatimaCyclesToday === 1
+                              ? 'دورة تسبيح كاملة'
+                              : 'دورات تسبيح كاملة'
+                          }`
+                        : 'سُبْحَانَ اللَّهِ ٣٣ · الْحَمْدُ لِلَّهِ ٣٣ · اللَّهُ أَكْبَرُ ٣٤'}
+                    </span>
+                  ) : (
+                    <span>تسبيح متواصل · يتم التذكير عند كل ٣٣ و ١٠٠ تسبيحة</span>
+                  )}
+                </div>
+              </section>
             )}
           </div>
-        )}
+        </div>
       </div>
     );
   }

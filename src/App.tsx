@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES, CityLocation, DEFAULT_CITY } from './data/cities';
 import { getDailyHadithIndex, HADITHS } from './data/hadiths';
-import { calculateDailySchedule, PrayerEntry, PrayerId } from './utils/prayerService';
+import { calculateDailySchedule, MOSQUE_IMAGES, PrayerEntry, PrayerId } from './utils/prayerService';
 import { adhanAudio } from './utils/adhanAudio';
 import { quranAudio } from './utils/quranAudio';
 import { ApiPrayerTimingDay, fetchPrayerTimesByCityId } from './utils/salahApi';
@@ -1018,14 +1018,20 @@ export default function App() {
     setDevPreviewOpen(true);
   }, []);
 
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
   const handleToggleUiSoundsSetting = useCallback(() => {
-    const nextEnabled = !settings.uiSoundsEnabled;
-    handleUpdateSettings({ ...settings, uiSoundsEnabled: nextEnabled });
+    const curr = settingsRef.current;
+    const nextEnabled = !curr.uiSoundsEnabled;
+    handleUpdateSettings({ ...curr, uiSoundsEnabled: nextEnabled });
     if (nextEnabled) {
       uiSounds.setEnabled(true);
       uiSounds.playTasbihTick();
     }
-  }, [settings, handleUpdateSettings]);
+  }, [handleUpdateSettings]);
+
+  const heroImageSrc = MOSQUE_IMAGES[schedule.celestialPeriod];
 
   const todayCompleted = completedByDate[schedule.localDateKey] ?? {};
   const streakStats = useMemo(
@@ -1376,7 +1382,7 @@ export default function App() {
 
       {/* Main Content (lazy-mounted & preserved tabs for instant 0ms switching) */}
       <main id="top" className="flex-1 w-full">
-        <div className={activeTab === 'home' ? 'animate-tab-enter' : 'hidden'}>
+        <div className={activeTab === 'home' ? '' : 'hidden'}>
           <HomeScreen
             city={city}
             now={now}
@@ -1399,28 +1405,42 @@ export default function App() {
         </div>
 
         {visitedTabs.adhkar && (
-          <div className={activeTab === 'adhkar' ? 'animate-tab-enter' : 'hidden'}>
+          <div className={activeTab === 'adhkar' ? '' : 'hidden'}>
             <AdhkarScreen
               todayDateKey={schedule.localDateKey}
               celestialPeriod={schedule.celestialPeriod}
+              heroImageSrc={heroImageSrc}
+              cityNameAr={city.nameAr}
+              theme={theme}
               uiSoundsEnabled={settings.uiSoundsEnabled}
               onToggleUiSounds={handleToggleUiSoundsSetting}
+              onToggleTheme={handleToggleTheme}
+              onOpenCityPicker={handleOpenCityPicker}
             />
           </div>
         )}
 
         {visitedTabs.quran && (
-          <div className={activeTab === 'quran' ? 'animate-tab-enter' : 'hidden'}>
-            <QuranScreen />
+          <div className={activeTab === 'quran' ? '' : 'hidden'}>
+            <QuranScreen
+              celestialPeriod={schedule.celestialPeriod}
+              heroImageSrc={heroImageSrc}
+              cityNameAr={city.nameAr}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              onOpenCityPicker={handleOpenCityPicker}
+            />
           </div>
         )}
 
         {visitedTabs.settings && (
-          <div className={activeTab === 'settings' ? 'animate-tab-enter' : 'hidden'}>
+          <div className={activeTab === 'settings' ? '' : 'hidden'}>
             <SettingsScreen
               settings={settings}
               cityNameAr={city.nameAr}
               theme={theme}
+              celestialPeriod={schedule.celestialPeriod}
+              heroImageSrc={heroImageSrc}
               lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
               onUpdateSettings={handleUpdateSettings}
               onToggleTheme={handleToggleTheme}

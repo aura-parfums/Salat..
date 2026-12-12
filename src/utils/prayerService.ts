@@ -9,9 +9,9 @@ import {
 import { CalculationPreset, CityLocation } from '../data/cities';
 import { ApiPrayerTimingDay } from './salahApi';
 import dawnMosqueImg from '../assets/images/mosque_fajr_dawn_1796943976518.jpg';
-import noonMosqueImg from '../assets/images/website_hero_sanctuary_v2_1797088716140.jpg';
+import noonMosqueImg from '../assets/images/mosque_dhuhr_noon_1796943976038.jpg';
 import afternoonMosqueImg from '../assets/images/mosque_asr_afternoon_1796943976038.jpg';
-import sunsetMosqueImg from '../assets/images/mosque_horizon_dusk_v2_1797088718285.jpg';
+import sunsetMosqueImg from '../assets/images/mosque_sunset_hero_1796942301475.jpg';
 import nightMosqueImg from '../assets/images/mosque_isha_night_1796943976480.jpg';
 
 export type PrayerId = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';

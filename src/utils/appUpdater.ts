@@ -35,6 +35,7 @@ const STORAGE_LAST_UPDATE_CHECK_KEY = 'prayer_app_last_update_check_v1';
 const STORAGE_DISMISSED_VERSION_KEY = 'prayer_app_dismissed_update_v1';
 
 const ENV_GITHUB_REPO = ((import.meta.env.VITE_GITHUB_REPO as string | undefined) ?? '').trim();
+const DEFAULT_RELEASES_GITHUB_REPO = 'aura-parfums/salat-releases';
 
 export function normalizeGithubRepo(input: string): string {
   const cleaned = input
@@ -64,7 +65,7 @@ export function getSavedGithubRepo(): string {
     const normalized = normalizeGithubRepo(nativeInfo.githubRepo);
     if (normalized) return normalized;
   }
-  return normalizeGithubRepo(ENV_GITHUB_REPO);
+  return normalizeGithubRepo(ENV_GITHUB_REPO) || DEFAULT_RELEASES_GITHUB_REPO;
 }
 
 export function saveGithubRepoLocal(repoInput: string): string {

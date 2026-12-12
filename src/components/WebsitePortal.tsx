@@ -23,13 +23,12 @@ import {
 } from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import { HadithItem } from '../data/hadiths';
-import { DailyPrayerSchedule } from '../utils/prayerService';
+import { DailyPrayerSchedule, getCurrentMosqueImage } from '../utils/prayerService';
 import { AppScreenshotsGallery } from './AppScreenshotsGallery';
 import { usePWAInstall } from './PWAInstallBanner';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
-import heroSanctuaryImg from '../assets/images/website_hero_sanctuary_v2_1797088716140.jpg';
 
 const CLIENT_ENV_APK_URL =
   ((import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? '').trim();
@@ -103,6 +102,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 }) => {
   const [emblemFailed, setEmblemFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const heroMosque = getCurrentMosqueImage(schedule, now);
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [heroMosque.src]);
+
   const [announcementText, setAnnouncementText] = useState('');
   const [apkMeta, setApkMeta] = useState<ApkMeta>({
     available: Boolean(CLIENT_ENV_APK_URL),
@@ -343,8 +348,8 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 <div className="relative rounded-3xl overflow-hidden border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#10131A] shadow-[0_24px_60px_rgba(10,14,26,0.28)] aspect-[16/10]">
                   {!heroImgFailed ? (
                     <img
-                      src={heroSanctuaryImg}
-                      alt="مسجد هادئ وقت الغروب"
+                      src={heroMosque.src}
+                      alt={heroMosque.alt}
                       referrerPolicy="no-referrer"
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover object-center"

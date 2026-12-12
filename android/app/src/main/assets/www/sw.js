@@ -94,7 +94,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "72dd8d094790d429ed797dfbbe48c568"
+    "revision": "2653abeacd4f023741c38e76d3463b93"
   }, {
     "url": "icon.svg",
     "revision": "a30a270403750b64e1422bac8936c1c5"
@@ -147,9 +147,6 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/website_hero_sanctuary_v2_1797088716140-mOsmd2Ia.jpg",
-    "revision": null
-  }, {
     "url": "assets/salat_app_icon_v2_1797088717521-BUwlr9d9.jpg",
     "revision": null
   }, {
@@ -159,22 +156,25 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/react-vendor-BoBRlDEh.js",
     "revision": null
   }, {
-    "url": "assets/mosque_isha_night_1796943976480-GjT_BMro.jpg",
+    "url": "assets/mosque_sunset_hero_1796942301475-Bksmsn1I.jpg",
     "revision": null
   }, {
-    "url": "assets/mosque_horizon_dusk_v2_1797088718285-CACxEEF5.jpg",
+    "url": "assets/mosque_isha_night_1796943976480-GjT_BMro.jpg",
     "revision": null
   }, {
     "url": "assets/mosque_fajr_dawn_1796943976518-Cst-a5Bi.jpg",
     "revision": null
   }, {
+    "url": "assets/mosque_dhuhr_noon_1796943976038-DDz27rEW.jpg",
+    "revision": null
+  }, {
     "url": "assets/mosque_asr_afternoon_1796943976038-2XmpqfHh.jpg",
     "revision": null
   }, {
-    "url": "assets/index-c0AlpKv-.js",
+    "url": "assets/index-DmFkbMvx.css",
     "revision": null
   }, {
-    "url": "assets/index-DAOyLv3H.css",
+    "url": "assets/index-DKJjY9F0.js",
     "revision": null
   }, {
     "url": "assets/icons-vendor-cZeDapH_.js",
@@ -189,40 +189,40 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/adhan-vendor-BfJnNSN6.js",
     "revision": null
   }, {
-    "url": "assets/WebsitePortal-gK9QNOn5.js",
+    "url": "assets/WebsitePortal-DVsttFRU.js",
     "revision": null
   }, {
-    "url": "assets/SettingsScreen-B8Ma22P6.js",
+    "url": "assets/SettingsScreen-3Tl1n8uQ.js",
     "revision": null
   }, {
-    "url": "assets/QuranScreen-DdnG41Hi.js",
+    "url": "assets/QuranScreen-C0Qk_ZZD.js",
     "revision": null
   }, {
-    "url": "assets/QuranRewardModal-DO-6iTSm.js",
+    "url": "assets/QuranRewardModal-OGxGFWK-.js",
     "revision": null
   }, {
-    "url": "assets/PrayerRewardModal-D3bHrz9U.js",
+    "url": "assets/PrayerRewardModal-f3tJT8ar.js",
     "revision": null
   }, {
-    "url": "assets/OnboardingScreen-DbT_JJ-d.js",
+    "url": "assets/OnboardingScreen-DWZE-NzE.js",
     "revision": null
   }, {
-    "url": "assets/HadithModal-j0EIVa1w.js",
+    "url": "assets/HadithModal-CUutJje5.js",
     "revision": null
   }, {
     "url": "assets/DevPreviewModal-Bu7pxPuH.js",
     "revision": null
   }, {
-    "url": "assets/CitySelectorModal-CbW30FO1.js",
+    "url": "assets/CitySelectorModal-DCiEEhM3.js",
     "revision": null
   }, {
-    "url": "assets/AdminPortal-D1YAW6-A.js",
+    "url": "assets/AdminPortal-CXM2cwKL.js",
     "revision": null
   }, {
-    "url": "assets/AdhkarScreen-C0nTeqnm.js",
+    "url": "assets/AdhkarScreen-YAU6M5pu.js",
     "revision": null
   }, {
-    "url": "assets/AchievementsModal-1reW_2yd.js",
+    "url": "assets/AchievementsModal-DRhNZzue.js",
     "revision": null
   }, {
     "url": "assets/aistudio/Azan_71f50da5.mp3",

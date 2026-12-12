@@ -562,6 +562,8 @@ async function startServer(): Promise<void> {
     return '';
   };
 
+  const DEFAULT_RELEASES_GITHUB_REPO = 'aura-parfums/salat-releases';
+
   const getConfiguredGithubRepo = (queryRepo?: string): string => {
     if (queryRepo) {
       const q = normalizeGithubRepo(queryRepo);
@@ -586,7 +588,7 @@ async function startServer(): Promise<void> {
       process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO || ''
     );
     if (envRepo) return envRepo;
-    return '';
+    return DEFAULT_RELEASES_GITHUB_REPO;
   };
 
   const fetchGithubReleaseMeta = async (repo: string) => {
@@ -688,8 +690,12 @@ async function startServer(): Promise<void> {
       path.resolve(__dirname, 'android/app/build/outputs/apk/debug/app-debug.apk'),
     ];
     for (const candidate of candidates) {
-      if (fs.existsSync(candidate)) {
-        return candidate;
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).size >= 100 * 1024) {
+          return candidate;
+        }
+      } catch {
+        // Ignore stat error
       }
     }
     return null;

@@ -94,7 +94,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "9413ea11255e996ef354ecd435506951"
+    "revision": "6499b938b13e9f740c4b4379a0d65df7"
   }, {
     "url": "icon.svg",
     "revision": "a30a270403750b64e1422bac8936c1c5"
@@ -177,7 +177,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/mosque_asr_afternoon_1796943976038-2XmpqfHh.jpg",
     "revision": null
   }, {
-    "url": "assets/index-D3HFtb67.js",
+    "url": "assets/index-CNWw2-RR.js",
     "revision": null
   }, {
     "url": "assets/index-BjBC9Qx3.css",
@@ -186,7 +186,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/icons-vendor-DPGStxQs.js",
     "revision": null
   }, {
-    "url": "assets/bugReports-20MKFZTe.js",
+    "url": "assets/bugReports-Bmedpcjh.js",
     "revision": null
   }, {
     "url": "assets/adminAuth-Bd9i1LsW.js",
@@ -198,46 +198,46 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/adhan-vendor-BfJnNSN6.js",
     "revision": null
   }, {
-    "url": "assets/WebsitePortal-BRVF9FhH.js",
+    "url": "assets/WebsitePortal-DjJBeEsF.js",
     "revision": null
   }, {
-    "url": "assets/SettingsScreen-C40EYGOd.js",
+    "url": "assets/SettingsScreen-IBa47Kr3.js",
     "revision": null
   }, {
-    "url": "assets/ReportBugModal-DHE4TjYF.js",
+    "url": "assets/ReportBugModal-CZxYi5Vt.js",
     "revision": null
   }, {
-    "url": "assets/QuranScreen-CyoeEQ64.js",
+    "url": "assets/QuranScreen-GXjS8zyf.js",
     "revision": null
   }, {
-    "url": "assets/QuranRewardModal-DgF7WTqF.js",
+    "url": "assets/QuranRewardModal-BzwsZlbA.js",
     "revision": null
   }, {
-    "url": "assets/PromoVideoStudio-0_CYrw55.js",
+    "url": "assets/PromoVideoStudio-DL9hFmPi.js",
     "revision": null
   }, {
-    "url": "assets/PrayerRewardModal-Bi7Adw1a.js",
+    "url": "assets/PrayerRewardModal-CcSDaz3m.js",
     "revision": null
   }, {
-    "url": "assets/OnboardingScreen-B1xJM0gS.js",
+    "url": "assets/OnboardingScreen-BSS0m9q2.js",
     "revision": null
   }, {
-    "url": "assets/HadithModal-BKmbYO4x.js",
+    "url": "assets/HadithModal-Cl6j7KWF.js",
     "revision": null
   }, {
     "url": "assets/DevPreviewModal-YgcFnoaP.js",
     "revision": null
   }, {
-    "url": "assets/CitySelectorModal-B4zgj3xb.js",
+    "url": "assets/CitySelectorModal-DjHN7eiw.js",
     "revision": null
   }, {
-    "url": "assets/AdminPortal-sojlKRQH.js",
+    "url": "assets/AdminPortal-D2-htaWc.js",
     "revision": null
   }, {
-    "url": "assets/AdhkarScreen-CoPx2nUu.js",
+    "url": "assets/AdhkarScreen-DciZ8swo.js",
     "revision": null
   }, {
-    "url": "assets/AchievementsModal-CqMadJfo.js",
+    "url": "assets/AchievementsModal-uoPuRmwR.js",
     "revision": null
   }, {
     "url": "assets/audio/yasser_zumar_53.mp3",

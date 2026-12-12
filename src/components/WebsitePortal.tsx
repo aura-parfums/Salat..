@@ -29,7 +29,6 @@ import {
   DEFAULT_RELEASES_GITHUB_REPO,
   fetchGithubReleaseDirect,
   getDirectGithubApkUrl,
-  getGithubReleasesPageUrl,
   getSavedGithubRepo,
 } from '../utils/appUpdater';
 import { triggerHaptic } from '../utils/haptics';
@@ -120,7 +119,6 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
   const defaultGithubRepo = getSavedGithubRepo() || DEFAULT_RELEASES_GITHUB_REPO;
   const directGithubLatestUrl = getDirectGithubApkUrl(defaultGithubRepo);
-  const githubReleasesPageUrl = getGithubReleasesPageUrl(defaultGithubRepo);
 
   const [announcementText, setAnnouncementText] = useState('');
   const [apkMeta, setApkMeta] = useState<ApkMeta>({
@@ -575,18 +573,9 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   يعمل بالأذان والتنبيهات في الخلفية مع ويدجت المسبحة والصلوات للشاشة الرئيسية، مع تحديث تلقائي داخل التطبيق فور صدور أي نسخة جديدة.
                 </p>
                 {apkMeta.available && (
-                  <p className="inline-flex flex-wrap items-center gap-1.5 text-xs text-emerald-400 pt-0.5">
+                  <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400 pt-0.5">
                     <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>متاح للتحميل المباشر ({apkMeta.sizeLabel})</span>
-                    <span className="text-[#A9ABB4]" aria-hidden="true">·</span>
-                    <a
-                      href={githubReleasesPageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#FFD9A3] underline underline-offset-4 hover:text-[#F4B858]"
-                    >
-                      إصدارات GitHub الرسمية
-                    </a>
                   </p>
                 )}
               </div>
@@ -746,7 +735,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[48px] text-sm font-bold"
                 >
                   <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>تحميل مباشر من GitHub Releases</span>
+                  <span>تحميل تطبيق الأندرويد (APK)</span>
                 </a>
 
                 <button

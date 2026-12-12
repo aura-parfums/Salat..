@@ -64,17 +64,19 @@ jobs:
           test -s "$RUNNER_TEMP/salat-release.jks"
           echo "SALAT_STORE_FILE=$RUNNER_TEMP/salat-release.jks" >> "$GITHUB_ENV"
 
-      - name: Diagnose restored Release keystore alias
+      - name: Validate and normalize Release keystore alias
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          echo "Configured alias (visible, not a password):"
-          printf 'ANDROID_KEY_ALIAS=<%s> length=%s\\n' "$ANDROID_KEY_ALIAS" "${#ANDROID_KEY_ALIAS}"
+          # Remove accidental spaces/newlines copied into the GitHub Secret.
+          ANDROID_KEY_ALIAS="$(printf '%s' "$ANDROID_KEY_ALIAS" | tr -d '[:space:]')"
+          printf 'Normalized alias length: %s\n' "${#ANDROID_KEY_ALIAS}"
           echo "Alias names inside the restored keystore:"
           keytool -list -keystore "$SALAT_STORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -v | grep "Alias name:"
-          echo "Checking configured alias against restored keystore..."
+          echo "Checking normalized alias against restored keystore..."
           keytool -list -keystore "$SALAT_STORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "Keystore alias check passed."
 
       - name: Setup Gradle
@@ -86,18 +88,17 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           VERSION_CODE="${GITHUB_RUN_NUMBER:-1}"
           VERSION_NAME="1.0.${VERSION_CODE}"
-          gradle assembleRelease --no-daemon \
-            -PSALAT_VERSION_CODE="${VERSION_CODE}" \
-            -PSALAT_VERSION_NAME="${VERSION_NAME}" \
-            -PSALAT_GITHUB_REPO="${{ steps.target_repo.outputs.repo }}" \
-            -PSALAT_STORE_FILE="$SALAT_STORE_FILE" \
-            -PSALAT_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \
-            -PSALAT_KEY_ALIAS="$ANDROID_KEY_ALIAS" \
+          gradle assembleRelease --no-daemon \\
+            -PSALAT_VERSION_CODE="${VERSION_CODE}" \\
+            -PSALAT_VERSION_NAME="${VERSION_NAME}" \\
+            -PSALAT_GITHUB_REPO="${{ steps.target_repo.outputs.repo }}" \\
+            -PSALAT_STORE_FILE="$SALAT_STORE_FILE" \\
+            -PSALAT_STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD" \\
+            -PSALAT_KEY_ALIAS="$ANDROID_KEY_ALIAS" \\
             -PSALAT_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
 
       - name: Verify APK signature

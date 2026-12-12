@@ -21,14 +21,14 @@ jobs:
           RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           if [ -z "$RELEASES_TOKEN" ]; then
-            echo "::error::Add a RELEASES_TOKEN secret with Contents: Read and write access to aura-parfums/salat-android-updates."
+            echo "::error::Add a RELEASES_TOKEN secret with Contents: Read and write access to aura-parfums/salat-releases."
             exit 1
           fi
 
       - name: Set Android updates repository
         id: target_repo
         run: |
-          echo "repo=aura-parfums/salat-android-updates" >> "$GITHUB_OUTPUT"
+          echo "repo=aura-parfums/salat-releases" >> "$GITHUB_OUTPUT"
 
       - name: Install web dependencies & build offline bundle
         env:

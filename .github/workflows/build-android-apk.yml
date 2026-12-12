@@ -64,6 +64,19 @@ jobs:
           test -s "$RUNNER_TEMP/salat-release.jks"
           echo "SALAT_STORE_FILE=$RUNNER_TEMP/salat-release.jks" >> "$GITHUB_ENV"
 
+      - name: Diagnose restored Release keystore alias
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "Configured alias (visible, not a password):"
+          printf 'ANDROID_KEY_ALIAS=<%s> length=%s\\n' "$ANDROID_KEY_ALIAS" "${#ANDROID_KEY_ALIAS}"
+          echo "Alias names inside the restored keystore:"
+          keytool -list -keystore "$SALAT_STORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -v | grep "Alias name:"
+          echo "Checking configured alias against restored keystore..."
+          keytool -list -keystore "$SALAT_STORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore alias check passed."
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:

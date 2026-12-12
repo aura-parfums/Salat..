@@ -1,0 +1,33 @@
+name: Export Existing Salat Signing Key (One-Time)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  export-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the keystore used by previous APK builds
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: salat-debug-keystore-v1
+
+      - name: Verify recovered keystore
+        run: |
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            echo "::error::The previous signing keystore was not found in GitHub Actions cache."
+            exit 1
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android
+
+      - name: Upload existing signing keystore securely as a short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: salat-existing-signing-keystore
+          path: ~/.android/debug.keystore
+          retention-days: 1

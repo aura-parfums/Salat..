@@ -22,8 +22,25 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            val releaseStoreFile = project.findProperty("SALAT_STORE_FILE") as String?
+            val releaseStorePassword = project.findProperty("SALAT_STORE_PASSWORD") as String?
+            val releaseKeyAlias = project.findProperty("SALAT_KEY_ALIAS") as String?
+            val releaseKeyPassword = project.findProperty("SALAT_KEY_PASSWORD") as String?
+
+            if (!releaseStoreFile.isNullOrBlank()) {
+                storeFile = file(releaseStoreFile)
+            }
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

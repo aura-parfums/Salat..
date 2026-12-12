@@ -25,6 +25,13 @@ import { HadithItem } from '../data/hadiths';
 import { DailyPrayerSchedule, getCurrentMosqueImage } from '../utils/prayerService';
 import { AppScreenshotsGallery } from './AppScreenshotsGallery';
 import { usePWAInstall } from './PWAInstallBanner';
+import {
+  DEFAULT_RELEASES_GITHUB_REPO,
+  fetchGithubReleaseDirect,
+  getDirectGithubApkUrl,
+  getGithubReleasesPageUrl,
+  getSavedGithubRepo,
+} from '../utils/appUpdater';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
@@ -36,9 +43,11 @@ interface ApkMeta {
   available: boolean;
   source?: 'github' | 'local' | 'env' | 'custom' | 'none';
   downloadUrl: string | null;
+  directGithubUrl?: string | null;
   version: string;
   minAndroid: string;
   sizeLabel: string;
+  githubRepo?: string;
 }
 
 interface WebsitePortalProps {
@@ -109,14 +118,20 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     setHeroImgFailed(false);
   }, [heroMosque.src]);
 
+  const defaultGithubRepo = getSavedGithubRepo() || DEFAULT_RELEASES_GITHUB_REPO;
+  const directGithubLatestUrl = getDirectGithubApkUrl(defaultGithubRepo);
+  const githubReleasesPageUrl = getGithubReleasesPageUrl(defaultGithubRepo);
+
   const [announcementText, setAnnouncementText] = useState('');
   const [apkMeta, setApkMeta] = useState<ApkMeta>({
-    available: Boolean(CLIENT_ENV_APK_URL),
-    source: CLIENT_ENV_APK_URL ? 'env' : 'none',
-    downloadUrl: CLIENT_ENV_APK_URL || null,
-    version: '1.0.0',
+    available: true,
+    source: CLIENT_ENV_APK_URL ? 'env' : 'github',
+    downloadUrl: CLIENT_ENV_APK_URL || directGithubLatestUrl,
+    directGithubUrl: directGithubLatestUrl,
+    version: '',
     minAndroid: 'Android 7.0+',
-    sizeLabel: '~18 MB',
+    sizeLabel: 'APK مباشر',
+    githubRepo: defaultGithubRepo,
   });
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const { isInstallable, isInstalled, install } = usePWAInstall();
@@ -143,9 +158,12 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
         ]);
 
         if (active && siteRes?.ok) {
-          const siteData = (await siteRes.json()) as { announcementText?: string };
-          if (typeof siteData.announcementText === 'string') {
-            setAnnouncementText(siteData.announcementText.trim());
+          const siteRaw = (await siteRes.text()).replace(/^\uFEFF/, '').trim();
+          if (siteRaw.startsWith('{')) {
+            const siteData = JSON.parse(siteRaw) as { announcementText?: string };
+            if (typeof siteData.announcementText === 'string') {
+              setAnnouncementText(siteData.announcementText.trim());
+            }
           }
         }
 
@@ -153,24 +171,35 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
           const raw = (await metaRes.text()).replace(/^\uFEFF/, '').trim();
           if (raw.startsWith('{')) {
             const data = JSON.parse(raw) as ApkMeta;
-            if (data.available && data.downloadUrl) {
-              setApkMeta(data);
-              return;
-            }
-            if (CLIENT_ENV_APK_URL) {
+            const repoToUse = data.githubRepo || defaultGithubRepo;
+            if (data.available && (data.directGithubUrl || data.downloadUrl)) {
               setApkMeta({
                 ...data,
-                available: true,
-                source: 'env',
-                downloadUrl: CLIENT_ENV_APK_URL,
+                downloadUrl: data.downloadUrl || data.directGithubUrl || getDirectGithubApkUrl(repoToUse),
+                directGithubUrl: data.directGithubUrl || getDirectGithubApkUrl(repoToUse),
+                githubRepo: repoToUse,
               });
-              return;
+              if (data.version) return;
             }
-            setApkMeta(data);
           }
         }
+
+        // Direct fallback for static deployments (e.g. Vercel) without Express API routes
+        const directMeta = await fetchGithubReleaseDirect(defaultGithubRepo);
+        if (active && directMeta) {
+          setApkMeta({
+            available: true,
+            source: CLIENT_ENV_APK_URL ? 'env' : 'github',
+            downloadUrl: CLIENT_ENV_APK_URL || directMeta.downloadUrl,
+            directGithubUrl: directMeta.downloadUrl,
+            version: directMeta.version,
+            minAndroid: 'Android 7.0+',
+            sizeLabel: directMeta.sizeLabel,
+            githubRepo: directMeta.githubRepo,
+          });
+        }
       } catch {
-        // Fallback to static build config silently
+        // Keep guaranteed direct GitHub Releases download URL silently
       }
     };
 
@@ -178,7 +207,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [defaultGithubRepo]);
 
   const handleBrandTap = () => {
     if (onSecretLabTrigger) {
@@ -201,10 +230,14 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   const handleDownloadClick = () => {
     triggerHaptic('tap');
     uiSounds.playSoftTap();
-    if (apkMeta.available && apkMeta.downloadUrl) {
+    const targetUrl = apkMeta.downloadUrl || apkMeta.directGithubUrl || directGithubLatestUrl;
+    if (targetUrl) {
       const link = document.createElement('a');
-      link.href = apkMeta.downloadUrl;
-      link.download = `Salat-v${apkMeta.version}.apk`;
+      link.href = targetUrl;
+      link.rel = 'noopener noreferrer';
+      if (targetUrl.startsWith('/')) {
+        link.download = `Salat-${apkMeta.version ? `v${apkMeta.version}` : 'latest'}.apk`;
+      }
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -304,7 +337,9 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               <div className="lg:col-span-6 flex flex-col items-start text-start">
                 <span className="text-xs sm:text-sm font-semibold text-[#805600] dark:text-[#F4B858] mb-2.5">
-                  تطبيق صلاتك للأندرويد · الإصدار {apkMeta.version}
+                  {apkMeta.version
+                    ? `تطبيق صلاتك للأندرويد · الإصدار ${apkMeta.version}`
+                    : 'تطبيق صلاتك للأندرويد · الإصدار الرسمي الأحدث'}
                 </span>
 
                 <h1 className="font-display text-[clamp(2rem,3.6vw,3.1rem)] leading-[1.22] font-bold text-[#191C23] dark:text-[#F5F6FA] text-balance">
@@ -323,7 +358,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   >
                     <Download className="w-5 h-5" aria-hidden="true" />
                     <span>
-                      {apkMeta.available
+                      {apkMeta.version
                         ? `تحميل للأندرويد v${apkMeta.version}`
                         : 'تحميل تطبيق الأندرويد (APK)'}
                     </span>
@@ -529,7 +564,9 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               />
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-semibold text-[#FFD9A3]">
-                  النسخة الرسمية للأندرويد · الإصدار {apkMeta.version}
+                  {apkMeta.version
+                    ? `النسخة الرسمية للأندرويد · الإصدار ${apkMeta.version}`
+                    : 'النسخة الرسمية للأندرويد · الإصدار الأحدث'}
                 </span>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F6FA]">
                   حمّل تطبيق صلاتك على هاتفك
@@ -538,9 +575,18 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   يعمل بالأذان والتنبيهات في الخلفية مع ويدجت المسبحة والصلوات للشاشة الرئيسية، مع تحديث تلقائي داخل التطبيق فور صدور أي نسخة جديدة.
                 </p>
                 {apkMeta.available && (
-                  <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400 pt-0.5">
+                  <p className="inline-flex flex-wrap items-center gap-1.5 text-xs text-emerald-400 pt-0.5">
                     <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>متاح للتحميل المباشر ({apkMeta.sizeLabel})</span>
+                    <span className="text-[#A9ABB4]" aria-hidden="true">·</span>
+                    <a
+                      href={githubReleasesPageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#FFD9A3] underline underline-offset-4 hover:text-[#F4B858]"
+                    >
+                      إصدارات GitHub الرسمية
+                    </a>
                   </p>
                 )}
               </div>
@@ -554,9 +600,9 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               >
                 <Download className="w-5 h-5" aria-hidden="true" />
                 <span>
-                  {apkMeta.available
+                  {apkMeta.version
                     ? `تحميل APK (v${apkMeta.version})`
-                    : 'تحميل تطبيق الأندرويد'}
+                    : 'تحميل APK للأندرويد'}
                 </span>
               </button>
 
@@ -694,13 +740,22 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               </p>
 
               <div className="flex flex-col gap-2">
+                <a
+                  href={directGithubLatestUrl}
+                  rel="noopener noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[48px] text-sm font-bold"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <span>تحميل مباشر من GitHub Releases</span>
+                </a>
+
                 <button
                   type="button"
                   onClick={() => {
                     setDownloadModalOpen(false);
                     onEnterMobileAppPreview();
                   }}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[48px] text-sm font-bold"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] py-2.5 min-h-[44px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]"
                 >
                   <Smartphone className="w-4 h-4" aria-hidden="true" />
                   <span>معاينة التطبيق الآن</span>

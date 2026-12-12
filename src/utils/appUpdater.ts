@@ -35,7 +35,17 @@ const STORAGE_LAST_UPDATE_CHECK_KEY = 'prayer_app_last_update_check_v1';
 const STORAGE_DISMISSED_VERSION_KEY = 'prayer_app_dismissed_update_v1';
 
 const ENV_GITHUB_REPO = ((import.meta.env.VITE_GITHUB_REPO as string | undefined) ?? '').trim();
-const DEFAULT_RELEASES_GITHUB_REPO = 'aura-parfums/salat-releases';
+export const DEFAULT_RELEASES_GITHUB_REPO = 'aura-parfums/salat-releases';
+
+export function getDirectGithubApkUrl(repoInput?: string): string {
+  const clean = normalizeGithubRepo(repoInput || '') || DEFAULT_RELEASES_GITHUB_REPO;
+  return `https://github.com/${clean}/releases/latest/download/Salat-latest.apk`;
+}
+
+export function getGithubReleasesPageUrl(repoInput?: string): string {
+  const clean = normalizeGithubRepo(repoInput || '') || DEFAULT_RELEASES_GITHUB_REPO;
+  return `https://github.com/${clean}/releases/latest`;
+}
 
 export function normalizeGithubRepo(input: string): string {
   const cleaned = input
@@ -150,58 +160,21 @@ interface GitHubReleaseResponse {
   assets?: GitHubReleaseAsset[];
 }
 
-export async function checkLatestGithubRelease(
+export interface DirectGithubReleaseMeta {
+  available: true;
+  source: 'github';
+  downloadUrl: string;
+  version: string;
+  versionCode: number;
+  sizeLabel: string;
+  releaseNotes?: string;
+  githubRepo: string;
+}
+
+export async function fetchGithubReleaseDirect(
   repoInput?: string
-): Promise<AvailableAppUpdate | null> {
-  const current = getCurrentNativeVersionInfo() ?? {
-    versionName: '1.0.0',
-    versionCode: 1,
-  };
-  const repo = normalizeGithubRepo(repoInput || getSavedGithubRepo());
-
-  // 1. Try server /api/v1/apk-meta first when online against web host
-  try {
-    const res = await fetch('/api/v1/apk-meta', {
-      headers: { Accept: 'application/json' },
-    });
-    if (res.ok) {
-      const text = (await res.text()).replace(/^\uFEFF/, '').trim();
-      if (text.startsWith('{')) {
-        const meta = JSON.parse(text) as {
-          available?: boolean;
-          downloadUrl?: string | null;
-          directGithubUrl?: string | null;
-          version?: string;
-          versionCode?: number;
-          sizeLabel?: string;
-          releaseNotes?: string;
-          githubRepo?: string;
-        };
-        if (meta.available && (meta.directGithubUrl || meta.downloadUrl)) {
-          const latestVersion = (meta.version || '1.0.0').replace(/^v/i, '');
-          const latestCode = Number(meta.versionCode) || 0;
-          const isNewer =
-            (latestCode > 0 && latestCode > current.versionCode) ||
-            compareVersions(latestVersion, current.versionName) > 0;
-          return {
-            hasUpdate: isNewer,
-            latestVersion,
-            latestVersionCode: latestCode,
-            downloadUrl: (meta.directGithubUrl || meta.downloadUrl) as string,
-            sizeLabel: meta.sizeLabel,
-            releaseNotes: meta.releaseNotes,
-            githubRepo: meta.githubRepo || repo,
-          };
-        }
-      }
-    }
-  } catch {
-    // Fall back to direct GitHub Releases API (especially inside offline-origin Android WebView)
-  }
-
-  if (!repo) return null;
-
-  // 2. Direct GitHub Releases public API
+): Promise<DirectGithubReleaseMeta | null> {
+  const repo = normalizeGithubRepo(repoInput || getSavedGithubRepo()) || DEFAULT_RELEASES_GITHUB_REPO;
   try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? window.setTimeout(() => controller.abort(), 5500) : null;
@@ -226,17 +199,14 @@ export async function checkLatestGithubRelease(
       const latestCode = buildMatch ? Number(buildMatch[1]) : 0;
       const sizeLabel = apkAsset.size
         ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB`
-        : undefined;
-
-      const isNewer =
-        (latestCode > 0 && latestCode > current.versionCode) ||
-        compareVersions(rawTag, current.versionName) > 0;
+        : 'APK';
 
       return {
-        hasUpdate: isNewer,
-        latestVersion: rawTag,
-        latestVersionCode: latestCode,
+        available: true,
+        source: 'github',
         downloadUrl: apkAsset.browser_download_url,
+        version: rawTag,
+        versionCode: latestCode,
         sizeLabel,
         releaseNotes: release.body,
         githubRepo: repo,
@@ -247,6 +217,81 @@ export async function checkLatestGithubRelease(
   } catch {
     return null;
   }
+}
+
+export async function checkLatestGithubRelease(
+  repoInput?: string
+): Promise<AvailableAppUpdate | null> {
+  const current = getCurrentNativeVersionInfo() ?? {
+    versionName: '1.0.0',
+    versionCode: 1,
+  };
+  const repo = normalizeGithubRepo(repoInput || getSavedGithubRepo()) || DEFAULT_RELEASES_GITHUB_REPO;
+
+  // 1. Try server /api/v1/apk-meta first when online against Express host
+  try {
+    const res = await fetch('/api/v1/apk-meta', {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      const text = (await res.text()).replace(/^\uFEFF/, '').trim();
+      if (text.startsWith('{')) {
+        const meta = JSON.parse(text) as {
+          available?: boolean;
+          downloadUrl?: string | null;
+          directGithubUrl?: string | null;
+          version?: string;
+          versionCode?: number;
+          sizeLabel?: string;
+          releaseNotes?: string;
+          githubRepo?: string;
+        };
+        const resolvedUrl =
+          meta.directGithubUrl ||
+          (meta.downloadUrl && !meta.downloadUrl.startsWith('/') ? meta.downloadUrl : '');
+        if (meta.available && (resolvedUrl || meta.downloadUrl)) {
+          const latestVersion = (meta.version || '').replace(/^v/i, '').trim();
+          const latestCode = Number(meta.versionCode) || 0;
+          const isNewer =
+            (latestCode > 0 && latestCode > current.versionCode) ||
+            (Boolean(latestVersion) && compareVersions(latestVersion, current.versionName) > 0);
+          return {
+            hasUpdate: isNewer,
+            latestVersion: latestVersion || current.versionName,
+            latestVersionCode: latestCode,
+            downloadUrl:
+              resolvedUrl ||
+              (typeof window !== 'undefined' && window.location.protocol.startsWith('http')
+                ? (meta.downloadUrl as string)
+                : getDirectGithubApkUrl(meta.githubRepo || repo)),
+            sizeLabel: meta.sizeLabel,
+            releaseNotes: meta.releaseNotes,
+            githubRepo: meta.githubRepo || repo,
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall back to direct GitHub Releases API (Vercel static SPA or offline-origin Android WebView)
+  }
+
+  // 2. Direct GitHub Releases public API
+  const direct = await fetchGithubReleaseDirect(repo);
+  if (!direct) return null;
+
+  const isNewer =
+    (direct.versionCode > 0 && direct.versionCode > current.versionCode) ||
+    compareVersions(direct.version, current.versionName) > 0;
+
+  return {
+    hasUpdate: isNewer,
+    latestVersion: direct.version,
+    latestVersionCode: direct.versionCode,
+    downloadUrl: direct.downloadUrl,
+    sizeLabel: direct.sizeLabel,
+    releaseNotes: direct.releaseNotes,
+    githubRepo: direct.githubRepo,
+  };
 }
 
 export function shouldAutoCheckUpdateNow(): boolean {

@@ -10,7 +10,7 @@ android {
     defaultConfig {
         val ciVersionCode = (project.findProperty("SALAT_VERSION_CODE") as String?)?.toIntOrNull() ?: 1
         val ciVersionName = (project.findProperty("SALAT_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() } ?: "1.0.0"
-        val ciGithubRepo = (project.findProperty("SALAT_GITHUB_REPO") as String?)?.trim() ?: ""
+        val ciGithubRepo = (project.findProperty("SALAT_GITHUB_REPO") as String?)?.trim()?.takeIf { it.isNotBlank() } ?: "aura-parfums/salat-releases"
 
         applicationId = "com.salat.prayer"
         minSdk = 24

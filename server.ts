@@ -925,6 +925,21 @@ async function startServer(): Promise<void> {
       return;
     }
 
+    if (githubRepo) {
+      res.json({
+        available: true,
+        source: 'github',
+        downloadUrl: '/api/v1/apk-download',
+        directGithubUrl: `https://github.com/${githubRepo}/releases/latest/download/Salat-latest.apk`,
+        version: '',
+        versionCode: 0,
+        minAndroid: 'Android 7.0+',
+        sizeLabel: 'APK',
+        githubRepo,
+      });
+      return;
+    }
+
     res.json({
       available: false,
       source: 'none',
@@ -932,7 +947,7 @@ async function startServer(): Promise<void> {
       version: '1.0.0',
       versionCode: 1,
       minAndroid: 'Android 7.0+',
-      sizeLabel: '~18 MB',
+      sizeLabel: '~26.6 MB',
       githubRepo,
     });
   });
@@ -957,11 +972,17 @@ async function startServer(): Promise<void> {
     }
 
     const apkPath = findApkPath();
-    if (!apkPath) {
-      res.status(404).json({ error: 'APK binary not packaged on this server' });
+    if (apkPath) {
+      res.download(apkPath, 'Salat-latest.apk');
       return;
     }
-    res.download(apkPath, 'Salat-latest.apk');
+
+    if (githubRepo) {
+      res.redirect(302, `https://github.com/${githubRepo}/releases/latest/download/Salat-latest.apk`);
+      return;
+    }
+
+    res.status(404).json({ error: 'APK binary not packaged on this server' });
   });
 
   // 11. User Bug Reports (Public Rate-Limited Submission + Admin-Only Management)

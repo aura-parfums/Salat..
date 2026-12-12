@@ -21,7 +21,7 @@ import {
 const PromoVideoStudio = lazy(() =>
   import('./PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio }))
 );
-import { normalizeGithubRepo, saveGithubRepoLocal } from '../utils/appUpdater';
+import { getSavedGithubRepo, normalizeGithubRepo, saveGithubRepoLocal } from '../utils/appUpdater';
 import { authenticateAdminSession } from '../utils/adminAuth';
 import {
   BugReportRecord,
@@ -74,7 +74,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [authBusy, setAuthBusy] = useState(false);
 
   // Admin dashboard state
-  const [githubRepo, setGithubRepo] = useState('');
+  const [githubRepo, setGithubRepo] = useState<string>(() => getSavedGithubRepo());
   const [releaseMeta, setReleaseMeta] = useState<ReleaseMeta | null>(null);
   const [repoSaving, setRepoSaving] = useState(false);
   const [repoMsg, setRepoMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);

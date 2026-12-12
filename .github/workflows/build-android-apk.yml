@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-apk:
@@ -16,20 +16,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - name: Verify cross-repository publishing token
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::Add a RELEASES_TOKEN secret with Contents: Read and write access to aura-parfums/salat-android-updates."
+            exit 1
+          fi
 
-      - name: Resolve Target Releases Repository
+      - name: Set Android updates repository
         id: target_repo
         run: |
-          CUSTOM_REPO="${{ vars.RELEASES_REPO }}"
-          if [ -z "$CUSTOM_REPO" ]; then
-            CUSTOM_REPO="${{ secrets.RELEASES_REPO }}"
-          fi
-          TARGET_REPO="${CUSTOM_REPO:-${{ github.repository }}}"
-          echo "repo=${TARGET_REPO}" >> "$GITHUB_OUTPUT"
+          echo "repo=aura-parfums/salat-android-updates" >> "$GITHUB_OUTPUT"
 
       - name: Install web dependencies & build offline bundle
         env:
@@ -81,16 +80,16 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/Salat-latest.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/Salat-v${VERSION_NAME}.apk"
 
-      - name: Publish Automatic GitHub Release (Synced with Website & In-App Updater)
+      - name: Publish APK to Android Updates Repository
         uses: softprops/action-gh-release@v2
         with:
           repository: ${{ steps.target_repo.outputs.repo }}
-          token: ${{ secrets.RELEASES_TOKEN || github.token }}
+          token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: v1.0.${{ github.run_number }}
           name: تطبيق صلاتك — الإصدار 1.0.${{ github.run_number }}
           body: |
-            إصدار تلقائي رقم Build:${{ github.run_number }}
-            تم بناء التطبيق وتحديثه تلقائياً ليصل مباشرة إلى الموقع والتحديث التلقائي داخل التطبيق.
+            Build: ${{ github.run_number }}
+            تم بناء التطبيق تلقائياً من المستودع الرئيسي aura-parfums/Salat...
           make_latest: true
           files: |
             release-assets/Salat-latest.apk

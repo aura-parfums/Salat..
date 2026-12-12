@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, Lock } from 'lucide-react';
+import { Clock } from 'lucide-react';
+import { PrayerLockIcon } from './SalatIcons';
 import { getMosqueImageForPrayer, PrayerId } from '../utils/prayerService';
 import { acquireScreenWakeLock, releaseScreenWakeLock } from '../utils/notificationService';
 
@@ -159,7 +160,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
           <div className="w-full mt-2 rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-2.5 text-start">
             <div className="flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#FFD9A3]">
-                <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <PrayerLockIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>صلوات بانتظار أدائها</span>
               </span>
               <span className="text-[#A9ABB4] tabular-nums">
@@ -199,7 +200,7 @@ export const ReminderScreen: React.FC<ReminderScreenProps> = ({
           </div>
         ) : (
           <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#A9ABB4]">
-            <Lock className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
+            <PrayerLockIcon className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
             <span>الشاشة مقفلة حتى تؤكد أداء الصلاة</span>
           </div>
         )}

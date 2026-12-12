@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Pause, Play, Volume2, X } from 'lucide-react';
+import { Pause, Play, X } from 'lucide-react';
+import { SoundWaveOnIcon } from './SalatIcons';
 import { quranAudio, QuranPlaybackSnapshot } from '../utils/quranAudio';
 
 interface QuranMiniPlayerBarProps {
@@ -33,7 +34,7 @@ export const QuranMiniPlayerBar: React.FC<QuranMiniPlayerBarProps> = React.memo(
           className="flex items-center gap-2.5 min-w-0 flex-1 text-start min-h-[44px]"
         >
           <span className="w-10 h-10 rounded-xl bg-[#F4B858]/20 text-[#F4B858] flex items-center justify-center shrink-0">
-            <Volume2 className="w-4 h-4" aria-hidden="true" />
+            <SoundWaveOnIcon className="w-[18px] h-[18px]" aria-hidden="true" />
           </span>
           <div className="flex flex-col min-w-0">
             <span className="text-[11px] font-bold text-[#F4B858] truncate">

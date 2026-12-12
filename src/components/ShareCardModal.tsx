@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Copy, Download, Image as ImageIcon, MessageCircle, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, Image as ImageIcon, MessageCircle, X } from 'lucide-react';
+import { ShareCardIcon } from './SalatIcons';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 
 export interface ShareCardPayload {
-  kind: 'hadith' | 'ayah';
+  kind: 'hadith' | 'ayah' | 'achievement';
   titleAr: string;
   mainText: string;
   attributionAr: string;
@@ -283,6 +284,15 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   }, [isOpen, data]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
     return () => {
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
@@ -292,7 +302,12 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
   if (!isOpen || !data || typeof document === 'undefined') return null;
 
-  const fileName = data.kind === 'ayah' ? 'salat-ayah-card.png' : 'salat-hadith-card.png';
+  const fileName =
+    data.kind === 'ayah'
+      ? 'salat-ayah-card.png'
+      : data.kind === 'achievement'
+      ? 'salat-achievement-card.png'
+      : 'salat-hadith-card.png';
   const formattedCopyText = `«${data.mainText.trim()}»\n\n— ${data.titleAr}\n${data.attributionAr}\nعبر تطبيق صلاتك`;
   const whatsappTextUrl = `https://wa.me/?text=${encodeURIComponent(formattedCopyText)}`;
 
@@ -590,9 +605,11 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#141821] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col gap-4 max-h-[90dvh] animate-sheet-enter"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-5 pb-safe flex flex-col gap-4 max-h-[90dvh] animate-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="w-10 h-1 rounded-full bg-[#D4C4B1] dark:bg-[#2A2E37] mx-auto sm:hidden" />
+
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">
             <h2 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -607,7 +624,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors shrink-0"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -693,7 +710,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             onClick={() => void handleShareImage()}
             className="flex items-center justify-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-3 py-3 min-h-[48px] text-xs font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-60 shadow-sm"
           >
-            <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <ShareCardIcon className="w-4 h-4 shrink-0" aria-hidden={true} />
             <span>مشاركة الصورة</span>
           </button>
 
@@ -714,7 +731,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             type="button"
             disabled={busy}
             onClick={() => void handleCopyImage()}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
           >
             <ImageIcon className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
             <span>نسخ الصورة</span>
@@ -724,7 +741,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             type="button"
             disabled={busy}
             onClick={() => void handleSaveImage()}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98] disabled:opacity-60"
           >
             <Download className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
             <span>حفظ صورة</span>
@@ -733,7 +750,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           <button
             type="button"
             onClick={() => void handleCopyText()}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1]/70 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98]"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] px-2.5 py-2.5 min-h-[44px] text-[11px] font-semibold hover:opacity-90 active:scale-[0.98]"
           >
             <Copy className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
             <span>نسخ النص</span>

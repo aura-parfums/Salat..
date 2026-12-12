@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Volume2 } from 'lucide-react';
+import { SoundWaveOnIcon } from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import { adhanAudio } from '../utils/adhanAudio';
 import {
@@ -157,7 +157,7 @@ export const AdhanScreen: React.FC<AdhanScreenProps> = ({
             onClick={handleScreenTapToResumeIfBlocked}
             className="inline-flex items-center gap-2 rounded-full bg-[#191C23] border border-[#2A2E37] px-4 py-2.5 min-h-[44px] text-xs font-medium text-[#FFD9A3] transition-colors hover:bg-[#272A31]"
           >
-            <Volume2 className="w-4 h-4" aria-hidden="true" />
+            <SoundWaveOnIcon className="w-[18px] h-[18px]" aria-hidden="true" />
             <span>اضغط لتشغيل صوت الأذان</span>
           </button>
         )}

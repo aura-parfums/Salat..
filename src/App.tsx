@@ -6,8 +6,7 @@ import { adhanAudio } from './utils/adhanAudio';
 import { quranAudio } from './utils/quranAudio';
 import { ApiPrayerTimingDay, fetchPrayerTimesByCityId } from './utils/salahApi';
 import { HomeScreen } from './components/HomeScreen';
-import { AdhanScreen } from './components/AdhanScreen';
-import { PendingPrayerLock, ReminderScreen } from './components/ReminderScreen';
+import type { PendingPrayerLock } from './components/ReminderScreen';
 import type { RewardState } from './components/PrayerRewardModal';
 import { AppTab, BottomNav } from './components/BottomNav';
 import { SplashScreen } from './components/SplashScreen';
@@ -15,6 +14,7 @@ import { OfflineIndicator } from './components/PWAInstallBanner';
 import type { AdhkarScreenTab } from './components/AdhkarScreen';
 import { QuranMiniPlayerBar } from './components/QuranMiniPlayerBar';
 import { TasbihMiniWidget } from './components/TasbihMiniWidget';
+import { MihrabPinIcon } from './components/SalatIcons';
 import {
   getKhatmahRewardState,
   getSurahRewardState,
@@ -33,6 +33,11 @@ import {
 import { triggerHaptic } from './utils/haptics';
 import { uiSounds } from './utils/uiSounds';
 import { tasbihStore } from './utils/tasbihStore';
+import {
+  buildAchievementsSummary,
+  claimNewlyUnlockedBadges,
+  countPrayerDayCompleted,
+} from './utils/achievementsEngine';
 
 const QuranScreen = lazy(() =>
   import('./components/QuranScreen').then((m) => ({ default: m.QuranScreen }))
@@ -55,11 +60,41 @@ const HadithModal = lazy(() =>
 const DevPreviewModal = lazy(() =>
   import('./components/DevPreviewModal').then((m) => ({ default: m.DevPreviewModal }))
 );
+const AdhanScreen = lazy(() =>
+  import('./components/AdhanScreen').then((m) => ({ default: m.AdhanScreen }))
+);
+const ReminderScreen = lazy(() =>
+  import('./components/ReminderScreen').then((m) => ({ default: m.ReminderScreen }))
+);
 const PrayerRewardModal = lazy(() =>
   import('./components/PrayerRewardModal').then((m) => ({ default: m.PrayerRewardModal }))
 );
+
+const EMPTY_COMPLETED_MAP: Record<string, boolean> = {};
+
+function getQuickLocalDateKey(timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone,
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to local date
+  }
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 const QuranRewardModal = lazy(() =>
   import('./components/QuranRewardModal').then((m) => ({ default: m.QuranRewardModal }))
+);
+const AchievementsModal = lazy(() =>
+  import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
 );
 
 function TabFallback() {
@@ -86,45 +121,8 @@ const PRAYER_ORDER: Record<PrayerId, number> = {
   isha: 5,
 };
 
-function isDayComplete(dayMap?: Record<string, boolean>): boolean {
-  if (!dayMap) return false;
-  return OBLIGATORY_IDS.every((id) => Boolean(dayMap[id]));
-}
-
 function countDayCompleted(dayMap?: Record<string, boolean>): number {
-  if (!dayMap) return 0;
-  return OBLIGATORY_IDS.filter((id) => Boolean(dayMap[id])).length;
-}
-
-function shiftDateKey(dateKey: string, deltaDays: number): string {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
-  const yy = dt.getUTCFullYear();
-  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const dd = String(dt.getUTCDate()).padStart(2, '0');
-  return `${yy}-${mm}-${dd}`;
-}
-
-function computeStreakStats(
-  logs: Record<string, Record<string, boolean>>,
-  todayKey: string
-): { streakDays: number; totalFullDays: number } {
-  const allKeys = Object.keys(logs);
-  const totalFullDays = allKeys.filter((k) => isDayComplete(logs[k])).length;
-
-  let streakDays = 0;
-  let cursor = isDayComplete(logs[todayKey]) ? todayKey : shiftDateKey(todayKey, -1);
-
-  for (let i = 0; i < 90; i++) {
-    if (isDayComplete(logs[cursor])) {
-      streakDays += 1;
-      cursor = shiftDateKey(cursor, -1);
-    } else {
-      break;
-    }
-  }
-
-  return { streakDays, totalFullDays };
+  return countPrayerDayCompleted(dayMap);
 }
 
 function pruneOldLogs(
@@ -261,9 +259,10 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('test') === '1';
   });
   const [hadithIndex, setHadithIndex] = useState<number>(() =>
-    getDailyHadithIndex(calculateDailySchedule(loadSavedCity(), new Date(), null).localDateKey)
+    getDailyHadithIndex(getQuickLocalDateKey(city.timeZone))
   );
   const [activeReward, setActiveReward] = useState<RewardState | null>(null);
+  const [achievementsModalOpen, setAchievementsModalOpen] = useState(false);
   const [devQuranReward, setDevQuranReward] = useState<QuranRewardState | null>(null);
   const [devForceLockPreview, setDevForceLockPreview] = useState(false);
   const [previewMobileApp, setPreviewMobileApp] = useState<boolean>(() => {
@@ -390,7 +389,8 @@ export default function App() {
     const targetDateKey = scheduleDateKeyRef.current || latest.dateKey;
     const dayMap = freshLogs[targetDateKey] ?? {};
     const nextCount = countDayCompleted(dayMap);
-    const nextStats = computeStreakStats(freshLogs, targetDateKey);
+    const nextSummary = buildAchievementsSummary(freshLogs, targetDateKey);
+    const newlyUnlockedBadges = claimNewlyUnlockedBadges(nextSummary.badges);
 
     const prayerNames: Record<PrayerId, string> = {
       fajr: 'الفجر',
@@ -403,23 +403,41 @@ export default function App() {
     const prayerNameAr = prayerNames[latest.prayerId] ?? 'الصلاة';
 
     if (nextCount === 5) {
-      triggerHaptic('celebrate');
+      triggerHaptic('milestone');
+      uiSounds.playFullDayCelebrationSound();
       setActiveReward({
         type: 'full-day',
         prayerId: latest.prayerId,
         prayerNameAr,
         completedCount: 5,
-        streakDays: nextStats.streakDays,
-        totalFullDays: nextStats.totalFullDays,
+        streakDays: nextSummary.streak.currentStreakDays,
+        bestStreakDays: nextSummary.streak.bestStreakDays,
+        totalFullDays: nextSummary.streak.totalFullDays,
+        totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+        last7Days: nextSummary.streak.last7Days,
+        nextMilestone: nextSummary.streak.nextMilestone,
+        newlyUnlockedBadges,
       });
     } else {
+      if (newlyUnlockedBadges.length > 0) {
+        triggerHaptic('milestone');
+        uiSounds.playHonorRankUpSound();
+      } else {
+        triggerHaptic('success');
+        uiSounds.playPrayerCheckSound();
+      }
       setActiveReward({
         type: 'single',
         prayerId: latest.prayerId,
         prayerNameAr,
         completedCount: nextCount,
-        streakDays: nextStats.streakDays,
-        totalFullDays: nextStats.totalFullDays,
+        streakDays: nextSummary.streak.currentStreakDays,
+        bestStreakDays: nextSummary.streak.bestStreakDays,
+        totalFullDays: nextSummary.streak.totalFullDays,
+        totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+        last7Days: nextSummary.streak.last7Days,
+        nextMilestone: nextSummary.streak.nextMilestone,
+        newlyUnlockedBadges,
       });
     }
   }, []);
@@ -508,8 +526,13 @@ export default function App() {
     }
   }, [theme]);
 
+  const locksMountedRef = useRef(false);
   // Persist Focus Lock queue & Repeat Reminder state across page reloads
   useEffect(() => {
+    if (!locksMountedRef.current) {
+      locksMountedRef.current = true;
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_LOCKS_KEY, JSON.stringify(pendingLocks));
     } catch {
@@ -517,7 +540,12 @@ export default function App() {
     }
   }, [pendingLocks]);
 
+  const repeatMountedRef = useRef(false);
   useEffect(() => {
+    if (!repeatMountedRef.current) {
+      repeatMountedRef.current = true;
+      return;
+    }
     try {
       if (activeRepeatPrayer) {
         localStorage.setItem(STORAGE_REPEAT_KEY, JSON.stringify(activeRepeatPrayer));
@@ -529,11 +557,12 @@ export default function App() {
     }
   }, [activeRepeatPrayer]);
 
-  // Smooth heartbeat clock (20s) + exact midnight wakeup + visibility refresh
+  // Smooth heartbeat clock (pauses when tab is hidden) + exact midnight wakeup + visibility refresh
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (document.hidden) return;
       setNow(new Date());
-    }, 20_000);
+    }, 30_000);
 
     // Compute ms until local midnight so daily renewal fires promptly even if app stays open
     let midnightTimerId: number | null = null;
@@ -1105,10 +1134,10 @@ export default function App() {
 
   const heroImageSrc = MOSQUE_IMAGES[schedule.celestialPeriod];
 
-  const todayCompleted = completedByDate[schedule.localDateKey] ?? {};
-  const streakStats = useMemo(
-    () => computeStreakStats(completedByDate, schedule.localDateKey),
-    [completedByDate, schedule.localDateKey]
+  const todayCompleted = completedByDate[schedule.localDateKey] ?? EMPTY_COMPLETED_MAP;
+  const achievementsSummary = useMemo(
+    () => buildAchievementsSummary(completedByDate, schedule.localDateKey),
+    [completedByDate, schedule.localDateKey, activeTab, achievementsModalOpen]
   );
 
   const markPrayerCompleted = (
@@ -1141,31 +1170,41 @@ export default function App() {
       setActiveRepeatPrayer(null);
     }
 
-    const nextStats = computeStreakStats(updatedLogs, schedule.localDateKey);
+    const nextSummary = buildAchievementsSummary(updatedLogs, schedule.localDateKey);
 
     const resolvedPrayerName =
       prayerNameAr ?? schedule.prayers.find((item) => item.id === prayerId)?.nameAr;
 
     if (nextVal) {
       const nextCount = dateKey === schedule.localDateKey ? countDayCompleted(updatedDayMap) : 0;
+      const newlyUnlockedBadges = claimNewlyUnlockedBadges(nextSummary.badges);
+      const isFullDayNow = dateKey === schedule.localDateKey && nextCount === 5 && prevCount < 5;
 
-      if (dateKey === schedule.localDateKey && nextCount === 5 && prevCount < 5) {
-        triggerHaptic('celebrate');
-        uiSounds.playSuccessChime();
+      if (isFullDayNow) {
+        triggerHaptic('milestone');
+        uiSounds.playFullDayCelebrationSound();
+      } else if (newlyUnlockedBadges.length > 0) {
+        triggerHaptic('milestone');
+        uiSounds.playHonorRankUpSound();
       } else {
         triggerHaptic('success');
-        uiSounds.playHonorGainSound();
+        uiSounds.playPrayerCheckSound();
       }
 
       if (dateKey === schedule.localDateKey) {
-        if (nextCount === 5 && prevCount < 5) {
+        if (isFullDayNow) {
           setActiveReward({
             type: 'full-day',
             prayerId,
             prayerNameAr: resolvedPrayerName,
             completedCount: 5,
-            streakDays: nextStats.streakDays,
-            totalFullDays: nextStats.totalFullDays,
+            streakDays: nextSummary.streak.currentStreakDays,
+            bestStreakDays: nextSummary.streak.bestStreakDays,
+            totalFullDays: nextSummary.streak.totalFullDays,
+            totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+            last7Days: nextSummary.streak.last7Days,
+            nextMilestone: nextSummary.streak.nextMilestone,
+            newlyUnlockedBadges,
           });
         } else if (showSingleReward) {
           setActiveReward({
@@ -1173,38 +1212,52 @@ export default function App() {
             prayerId,
             prayerNameAr: resolvedPrayerName,
             completedCount: nextCount,
-            streakDays: nextStats.streakDays,
-            totalFullDays: nextStats.totalFullDays,
+            streakDays: nextSummary.streak.currentStreakDays,
+            bestStreakDays: nextSummary.streak.bestStreakDays,
+            totalFullDays: nextSummary.streak.totalFullDays,
+            totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+            last7Days: nextSummary.streak.last7Days,
+            nextMilestone: nextSummary.streak.nextMilestone,
+            newlyUnlockedBadges,
           });
         }
       }
     } else if (prevDayMap[prayerId]) {
       triggerHaptic('tap');
-      uiSounds.playSoftTap();
+      uiSounds.playHonorDropSound();
     }
   };
 
   const homeStateRef = useRef({
     schedule,
     todayCompleted,
-    streakStats,
+    achievementsSummary,
     markPrayerCompleted,
   });
   homeStateRef.current = {
     schedule,
     todayCompleted,
-    streakStats,
+    achievementsSummary,
     markPrayerCompleted,
   };
 
   const handleOpenFullDayReward = useCallback(() => {
-    const { streakStats: stats } = homeStateRef.current;
+    const { achievementsSummary: sum } = homeStateRef.current;
+    uiSounds.playFullDayCelebrationSound();
     setActiveReward({
       type: 'full-day',
       completedCount: 5,
-      streakDays: stats.streakDays,
-      totalFullDays: stats.totalFullDays,
+      streakDays: sum.streak.currentStreakDays,
+      bestStreakDays: sum.streak.bestStreakDays,
+      totalFullDays: sum.streak.totalFullDays,
+      totalPrayersCompleted: sum.streak.totalPrayersCompleted,
+      last7Days: sum.streak.last7Days,
+      nextMilestone: sum.streak.nextMilestone,
     });
+  }, []);
+
+  const handleOpenAchievements = useCallback(() => {
+    setAchievementsModalOpen(true);
   }, []);
 
   const handleTogglePrayerFromHome = useCallback((prayerId: PrayerId) => {
@@ -1214,7 +1267,7 @@ export default function App() {
     if (p?.isObligatory && p.time.getTime() > Date.now()) {
       return;
     }
-    mark(sched.localDateKey, prayerId, true, p?.nameAr, false);
+    mark(sched.localDateKey, prayerId, true, p?.nameAr, true);
   }, []);
 
   const handleConfirmCurrentLock = (lockItem: PendingPrayerLock) => {
@@ -1234,14 +1287,19 @@ export default function App() {
     );
   };
 
-  const handleConfirmRepeatPrayer = (prayerId: PrayerId, dateKey: string) => {
+  const activeRepeatRef = useRef(activeRepeatPrayer);
+  activeRepeatRef.current = activeRepeatPrayer;
+
+  const handleConfirmRepeatPrayer = useCallback((prayerId: PrayerId, dateKey: string) => {
+    const { schedule: sched, markPrayerCompleted: mark } = homeStateRef.current;
+    const currRepeat = activeRepeatRef.current;
     const prayerNameAr =
-      activeRepeatPrayer?.prayerId === prayerId
-        ? activeRepeatPrayer.prayerNameAr
-        : schedule.prayers.find((p) => p.id === prayerId)?.nameAr;
+      currRepeat?.prayerId === prayerId
+        ? currRepeat.prayerNameAr
+        : sched.prayers.find((p) => p.id === prayerId)?.nameAr;
     setActiveRepeatPrayer(null);
-    markPrayerCompleted(dateKey, prayerId, true, prayerNameAr, true);
-  };
+    mark(dateKey, prayerId, true, prayerNameAr, true);
+  }, []);
 
   const handleAdhanFinish = useCallback(() => {
     setActiveAdhanPrayer(null);
@@ -1254,25 +1312,29 @@ export default function App() {
       (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
 
     return (
-      <AdhanScreen
-        prayerKey={`${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`}
-        city={city}
-        prayerNameAr={activeAdhanPrayer.prayerNameAr}
-        voiceId={settings.adhanVoiceId}
-        fadeInSeconds={shouldFadeIn ? 10 : 0}
-        onFinishOrDismiss={handleAdhanFinish}
-      />
+      <Suspense fallback={<TabFallback />}>
+        <AdhanScreen
+          prayerKey={`${activeAdhanPrayer.key}-${activeAdhanPrayer.triggeredAt}`}
+          city={city}
+          prayerNameAr={activeAdhanPrayer.prayerNameAr}
+          voiceId={settings.adhanVoiceId}
+          fadeInSeconds={shouldFadeIn ? 10 : 0}
+          onFinishOrDismiss={handleAdhanFinish}
+        />
+      </Suspense>
     );
   }
 
   // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen
   if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
     return (
-      <ReminderScreen
-        pendingQueue={pendingLocks}
-        todayDateKey={schedule.localDateKey}
-        onConfirmCurrentPrayer={handleConfirmCurrentLock}
-      />
+      <Suspense fallback={<TabFallback />}>
+        <ReminderScreen
+          pendingQueue={pendingLocks}
+          todayDateKey={schedule.localDateKey}
+          onConfirmCurrentPrayer={handleConfirmCurrentLock}
+        />
+      </Suspense>
     );
   }
 
@@ -1342,82 +1404,54 @@ export default function App() {
           <button
             type="button"
             onClick={() => setPreviewMobileApp(false)}
-            className="rounded-lg bg-[#F4B858] text-[#281800] px-3 py-1 font-bold"
+            className="rounded-lg bg-[#F4B858] text-[#281800] px-3 py-1 font-bold hover:opacity-90 transition-opacity"
           >
             العودة لموقع التحميل
           </button>
         </div>
       )}
-      {/* Desktop Top Bar (3-zone contract: Brand — Nav Links — Primary Action) */}
-      <header className="hidden md:block border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.97] dark:bg-[#10131A]/[0.97] sticky top-0 z-30">
+      {/* Desktop Top Bar */}
+      <header className="hidden md:block border-b border-[#D4C4B1]/70 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.96] dark:bg-[#10131A]/[0.96] sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={() => handleSelectTab('home')}
-            className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap shrink-0"
+            className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] rounded-lg"
           >
             صلاتك
           </button>
 
           <nav aria-label="التنقل العلوي" className="flex items-center gap-6 text-sm font-medium">
-            <button
-              type="button"
-              onClick={() => handleSelectTab('home')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'home'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
-                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-              }`}
-            >
-              <span>الرئيسية</span>
-              {activeTab === 'home' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('adhkar')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'adhkar'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
-                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-              }`}
-            >
-              <span>الأذكار</span>
-              {activeTab === 'adhkar' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('quran')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'quran'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
-                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-              }`}
-            >
-              <span>القرآن</span>
-              {activeTab === 'quran' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
-                />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCityModalOpen(true)}
-              className="py-2 text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] transition-colors whitespace-nowrap shrink-0"
-            >
-              المدن
-            </button>
+            {(
+              [
+                { id: 'home', label: 'الرئيسية' },
+                { id: 'adhkar', label: 'الأذكار' },
+                { id: 'quran', label: 'القرآن' },
+                { id: 'settings', label: 'الإعدادات' },
+              ] as Array<{ id: AppTab; label: string }>
+            ).map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
+                      : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#805600] dark:bg-[#F4B858]"
+                    />
+                  )}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={() => setHadithModalOpen(true)}
@@ -1425,32 +1459,16 @@ export default function App() {
             >
               حديث اليوم
             </button>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('settings')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
-                activeTab === 'settings'
-                  ? 'text-[#191C23] dark:text-[#F5F6FA] font-semibold'
-                  : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
-              }`}
-            >
-              <span>الإعدادات</span>
-              {activeTab === 'settings' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[#F4B858]"
-                />
-              )}
-            </button>
           </nav>
 
           <div className="shrink-0">
             <button
               type="button"
               onClick={() => setCityModalOpen(true)}
-              className="px-4 py-2 min-h-[40px] rounded-xl bg-[#F4B858] text-[#281800] text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#805600] text-[#F9F9FF] dark:bg-[#F4B858] dark:text-[#281800] text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFD9A3]"
             >
-              {city.nameAr}
+              <MihrabPinIcon className="w-4 h-4 shrink-0" aria-hidden={true} />
+              <span>{city.nameAr}</span>
             </button>
           </div>
         </div>
@@ -1465,7 +1483,8 @@ export default function App() {
             schedule={schedule}
             completedPrayers={todayCompleted}
             completedByDate={completedByDate}
-            streakDays={streakStats.streakDays}
+            streakDays={achievementsSummary.streak.currentStreakDays}
+            achievementsSummary={achievementsSummary}
             currentHadith={HADITHS[hadithIndex]}
             theme={theme}
             sunnahFastingEnabled={settings.sunnahFastingEnabled}
@@ -1475,6 +1494,7 @@ export default function App() {
             onOpenCityPicker={handleOpenCityPicker}
             onOpenHadith={handleOpenHadith}
             onOpenFullDayReward={handleOpenFullDayReward}
+            onOpenAchievements={handleOpenAchievements}
             onTogglePrayerCompleted={handleTogglePrayerFromHome}
             onSecretTrigger={handleOpenDevPreview}
           />
@@ -1583,7 +1603,17 @@ export default function App() {
           <PrayerRewardModal
             reward={activeReward}
             completedPrayers={todayCompleted}
+            onOpenAchievements={handleOpenAchievements}
             onClose={() => setActiveReward(null)}
+          />
+        )}
+
+        {achievementsModalOpen && (
+          <AchievementsModal
+            isOpen={achievementsModalOpen}
+            summary={achievementsSummary}
+            onOpenFullDayReward={handleOpenFullDayReward}
+            onClose={() => setAchievementsModalOpen(false)}
           />
         )}
 
@@ -1706,19 +1736,25 @@ export default function App() {
             } catch {
               // Ignore storage error
             }
-            const nextStats = computeStreakStats(updated, schedule.localDateKey);
+            const nextSummary = buildAchievementsSummary(updated, schedule.localDateKey);
+            const newlyUnlockedBadges = claimNewlyUnlockedBadges(nextSummary.badges);
             setActiveReward({
               type: 'full-day',
               prayerId: 'isha',
               prayerNameAr: 'العشاء',
               completedCount: 5,
-              streakDays: nextStats.streakDays,
-              totalFullDays: nextStats.totalFullDays,
+              streakDays: nextSummary.streak.currentStreakDays,
+              bestStreakDays: nextSummary.streak.bestStreakDays,
+              totalFullDays: nextSummary.streak.totalFullDays,
+              totalPrayersCompleted: nextSummary.streak.totalPrayersCompleted,
+              last7Days: nextSummary.streak.last7Days,
+              nextMilestone: nextSummary.streak.nextMilestone,
+              newlyUnlockedBadges,
             });
             return updated;
           });
-          triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
+          triggerHaptic('milestone');
+          uiSounds.playFullDayCelebrationSound();
         }}
         onResetTodayCompleted={() => {
           setActiveRepeatPrayer(null);
@@ -1737,7 +1773,7 @@ export default function App() {
         }}
         onPreviewSurahReward={() => {
           triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
+          uiSounds.playQuranRewardSound(false);
           setDevQuranReward(
             getSurahRewardState({
               surahNumber: 18,
@@ -1749,8 +1785,8 @@ export default function App() {
           );
         }}
         onPreviewKhatmahReward={() => {
-          triggerHaptic('celebrate');
-          uiSounds.playSuccessChime();
+          triggerHaptic('milestone');
+          uiSounds.playQuranRewardSound(true);
           setDevQuranReward(
             getKhatmahRewardState({
               completedSurahsCount: 114,

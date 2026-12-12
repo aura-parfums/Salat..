@@ -1,26 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import {
   Bookmark,
-  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
-  Compass,
-  Home,
-  Lock,
-  MapPin,
-  Moon,
   Pause,
   RotateCcw,
-  Settings,
-  Share2,
   SlidersHorizontal,
-  Sparkles,
-  Sun,
-  Sunrise,
-  Sunset,
   Volume2,
 } from 'lucide-react';
+import {
+  AsrAfternoonIcon,
+  CrescentMoonIcon,
+  FajrDawnIcon,
+  OrnamentalGearIcon,
+  KaabaQiblaIcon,
+  MaghribSunsetIcon,
+  MihrabPinIcon,
+  MosqueHomeIcon,
+  MushafBookIcon,
+  PrayerLockIcon,
+  ShareCardIcon,
+  SunRadiantIcon,
+  SunriseGlowIcon,
+  TasbihBeadsIcon,
+} from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import {
   DailyPrayerSchedule,
@@ -103,20 +107,21 @@ const CELESTIAL_STARS = [
 const MINARET_IMAGE = '/src/assets/images/minaret_clean_1796944876471.jpg';
 
 function renderPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean) {
-  const cls = `w-3.5 h-3.5 shrink-0 ${isNext ? 'text-[#F4B858]' : 'text-[#A9ABB4]/70'}`;
+  const cls = `w-4 h-4 shrink-0 ${isNext ? 'text-[#805600]' : 'text-[#D5B77E]/80'}`;
   switch (prayerId) {
     case 'fajr':
-      return <Moon className={cls} aria-hidden="true" />;
+      return <FajrDawnIcon className={cls} aria-hidden={true} />;
     case 'sunrise':
-      return <Sunrise className={cls} aria-hidden="true" />;
+      return <SunriseGlowIcon className={cls} aria-hidden={true} />;
     case 'dhuhr':
+      return <SunRadiantIcon className={cls} aria-hidden={true} />;
     case 'asr':
-      return <Sun className={cls} aria-hidden="true" />;
+      return <AsrAfternoonIcon className={cls} aria-hidden={true} />;
     case 'maghrib':
-      return <Sunset className={cls} aria-hidden="true" />;
+      return <MaghribSunsetIcon className={cls} aria-hidden={true} />;
     case 'isha':
     default:
-      return <Moon className={cls} aria-hidden="true" />;
+      return <CrescentMoonIcon className={cls} aria-hidden={true} />;
   }
 }
 
@@ -124,15 +129,15 @@ const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings
   active,
 }) => {
   const items = [
-    { id: 'home', label: 'الرئيسية', Icon: Home },
-    { id: 'adhkar', label: 'الأذكار', Icon: Sparkles },
-    { id: 'quran', label: 'القرآن', Icon: BookOpen },
-    { id: 'settings', label: 'الإعدادات', Icon: Settings },
+    { id: 'home', label: 'الرئيسية', Icon: MosqueHomeIcon },
+    { id: 'adhkar', label: 'الأذكار', Icon: TasbihBeadsIcon },
+    { id: 'quran', label: 'القرآن', Icon: MushafBookIcon },
+    { id: 'settings', label: 'الإعدادات', Icon: OrnamentalGearIcon },
   ] as const;
 
   return (
     <div className="absolute bottom-3.5 inset-x-0 z-30 flex justify-center px-3 pointer-events-none">
-      <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#161A23]/98 border border-[#2E3440] shadow-[0_12px_28px_rgba(0,0,0,0.52)]">
+      <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#191C23]/98 border border-[#2A2E37] shadow-[0_12px_28px_rgba(0,0,0,0.52)]">
         {items.map(({ id, label, Icon }) => {
           const isActive = active === id;
           return (
@@ -144,7 +149,7 @@ const PhoneBottomNav: React.FC<{ active: 'home' | 'adhkar' | 'quran' | 'settings
                   : 'text-[#A9ABB4]'
               }`}
             >
-              <Icon className="relative z-10 w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <Icon className="relative z-10 w-4 h-4 shrink-0" aria-hidden={true} />
               <span className="relative z-10">{label}</span>
             </span>
           );
@@ -172,13 +177,21 @@ export const RealAppHomePreview: React.FC<{
 
   useEffect(() => {
     const update = () => {
+      if (document.hidden) return;
       setCountdown(
         formatCountdown(Math.max(0, Math.floor((schedule.nextPrayer.time.getTime() - Date.now()) / 1000)))
       );
     };
     update();
     const id = window.setInterval(update, 1000);
-    return () => window.clearInterval(id);
+    const onVisibilityChange = () => {
+      if (!document.hidden) update();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [schedule.nextPrayer.time]);
 
   const nowMs = now.getTime();
@@ -196,6 +209,8 @@ export const RealAppHomePreview: React.FC<{
               <img
                 src={heroImage.src}
                 alt={heroImage.alt}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
                 className="w-full h-full object-cover object-center brightness-[1.07] contrast-[1.06]"
@@ -228,11 +243,11 @@ export const RealAppHomePreview: React.FC<{
           {/* Top utility row */}
           <div className="w-full flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] px-3 py-1.5 text-xs font-medium">
-              <MapPin className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
+              <MihrabPinIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
               <span>{city.nameAr}</span>
             </span>
             <span className="inline-flex items-center justify-center rounded-full bg-[#10131A]/75 border border-white/15 w-9 h-9">
-              <Sun className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
+              <SunRadiantIcon className="w-4 h-4 text-[#FFD9A3]" aria-hidden={true} />
             </span>
           </div>
 
@@ -249,7 +264,7 @@ export const RealAppHomePreview: React.FC<{
               <span>{schedule.hijriDateAr}</span>
               <span>·</span>
               <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#10131A]/60 border border-white/20 text-[#F5F6FA] tabular-nums">
-                <Compass className="w-3 h-3 text-[#F4B858]" aria-hidden="true" />
+                <KaabaQiblaIcon className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden={true} />
                 <span>القبلة {schedule.qiblaExactDegrees}°</span>
               </span>
             </div>
@@ -312,7 +327,7 @@ export const RealAppHomePreview: React.FC<{
                         {isDone ? (
                           <Check className="w-3 h-3 stroke-[2.5]" aria-hidden="true" />
                         ) : isFutureLocked ? (
-                          <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                          <PrayerLockIcon className="w-3 h-3" aria-hidden={true} />
                         ) : null}
                       </span>
                     ) : (
@@ -334,7 +349,7 @@ export const RealAppHomePreview: React.FC<{
 
                   <div className="flex items-center gap-2">
                     {isNext && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#F4B858]/22 text-[#805600] border border-[#F4B858]/35">
+                      <span className="text-[11px] font-bold text-[#805600]">
                         التالية
                       </span>
                     )}
@@ -359,7 +374,7 @@ export const RealAppHomePreview: React.FC<{
         <div className="rounded-2xl bg-[#191C23] border border-[#2A2E37] p-3.5 flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="font-title text-sm font-semibold text-[#F5F6FA]">حديث اليوم</span>
-            <Share2 className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
+            <ShareCardIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
           </div>
           <p className="font-body text-[12px] leading-[1.6] text-[#A9ABB4] line-clamp-2">
             {hadithPreview}
@@ -510,7 +525,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
               </div>
 
               <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-[#A9ABB4]">
-                <Lock className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
+                <PrayerLockIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
                 <span>الشاشة مقفلة حتى تؤكد أداء الصلاة</span>
               </div>
             </main>
@@ -767,7 +782,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
             type="button"
             onClick={() => handleCycle('prev')}
             aria-label="الشاشة السابقة"
-            className="w-10 h-10 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] inline-flex items-center justify-center hover:border-[#F4B858] transition-colors"
+            className="w-11 h-11 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] inline-flex items-center justify-center hover:border-[#F4B858] transition-colors"
           >
             <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -778,7 +793,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
             type="button"
             onClick={() => handleCycle('next')}
             aria-label="الشاشة التالية"
-            className="w-10 h-10 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] inline-flex items-center justify-center hover:border-[#F4B858] transition-colors"
+            className="w-11 h-11 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] inline-flex items-center justify-center hover:border-[#F4B858] transition-colors"
           >
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -798,7 +813,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                 className={`relative overflow-hidden text-start rounded-2xl p-4 sm:p-5 border transition-[transform,background-color,border-color] duration-200 active:scale-[0.99] ${
                   isSelected
                     ? 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#F4B858] shadow-[0_8px_24px_rgba(244,184,88,0.12)]'
-                    : 'bg-transparent border-[#D4C4B1]/60 dark:border-[#2A2E37]/80 hover:bg-[#F2F3FD]/60 dark:hover:bg-[#191C23]/50 hover:border-[#F4B858]/40'
+                    : 'bg-transparent border-[#D4C4B1]/80 dark:border-[#2A2E37]/80 hover:bg-[#F2F3FD]/70 dark:hover:bg-[#191C23]/60 hover:border-[#F4B858]/40'
                 }`}
               >
                 {isSelected && (
@@ -874,10 +889,10 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveId(item.id)}
-                  className={`relative py-2 px-1.5 rounded-xl border text-[11px] font-title font-semibold transition-[background-color,color,border-color] duration-150 text-center truncate ${
+                  className={`relative py-2.5 px-1.5 min-h-[40px] rounded-xl border text-[11px] font-title font-semibold transition-[background-color,color,border-color] duration-150 text-center truncate ${
                     active
                       ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800] border-transparent shadow-sm'
-                      : 'bg-[#F2F3FD] dark:bg-[#191C23] text-[#504537] dark:text-[#A9ABB4] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
+                      : 'bg-[#F2F3FD] dark:bg-[#191C23] text-[#504537] dark:text-[#A9ABB4] border-[#D4C4B1] dark:border-[#2A2E37] hover:border-[#F4B858]/50'
                   }`}
                 >
                   <span className="relative z-10">{item.shortLabelAr}</span>

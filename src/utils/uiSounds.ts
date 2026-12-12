@@ -348,7 +348,7 @@ class UiSoundEngine {
     }
   }
 
-  /** Warm luminous harp chord upon completing all 5 prayers, Surah, or Khatmah */
+  /** Warm luminous harp chord upon completing a Surah or blessed Quran passage */
   public playSuccessChime(): void {
     const ctx = this.getContext();
     if (!ctx) return;
@@ -367,6 +367,52 @@ class UiSoundEngine {
     } catch {
       // Ignore audio errors
     }
+  }
+
+  /** Special serene 5-note rising sanctuary chord for completing all 5 daily prayers or Khatmah */
+  public playFullDayCelebrationSound(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      // Soft grounding resonance
+      this.playHarmonicVoice(ctx, 0, 146.83, 146.83, 0.95, 0.095, {
+        type: 'sine',
+        attackSec: 0.02,
+        cutoffStart: 420,
+        cutoffEnd: 200,
+        roomAmount: 0.35,
+      });
+      // Five luminous ascending notes symbolizing the 5 daily prayers (D4 -> F#4 -> A4 -> C#5 -> D5 + A5 shimmer)
+      const notes = [293.66, 369.99, 440.0, 554.37, 587.33];
+      notes.forEach((freq, i) => {
+        this.playStruckNote(
+          ctx,
+          0.02 + i * 0.078,
+          freq,
+          0.72 + i * 0.11,
+          i === notes.length - 1 ? 0.088 : 0.068,
+          0.46 + i * 0.05
+        );
+      });
+      this.playHarmonicVoice(ctx, 0.41, 880.0, 880.0, 0.9, 0.032, {
+        type: 'sine',
+        attackSec: 0.025,
+        cutoffStart: 2400,
+        cutoffEnd: 950,
+        roomAmount: 0.62,
+      });
+    } catch {
+      // Ignore audio errors
+    }
+  }
+
+  /** Warm contemplative cadence for Quran Surah, blessed passages, and Khatmah */
+  public playQuranRewardSound(isKhatmah = false): void {
+    if (isKhatmah) {
+      this.playFullDayCelebrationSound();
+      return;
+    }
+    this.playSuccessChime();
   }
 }
 

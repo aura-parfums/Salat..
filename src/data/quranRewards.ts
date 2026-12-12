@@ -1,3 +1,5 @@
+import type { AchievementBadge } from '../utils/achievementsEngine';
+
 export interface QuranRewardState {
   type: 'surah' | 'special' | 'khatmah';
   title: string;
@@ -8,6 +10,7 @@ export interface QuranRewardState {
   completedSurahsCount: number;
   readPagesCount: number;
   khatmahCount: number;
+  newlyUnlockedBadges?: AchievementBadge[];
 }
 
 export interface BlessedPassageShortcut {

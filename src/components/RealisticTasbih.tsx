@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
+import { SoundWaveOffIcon, SoundWaveOnIcon, WidgetMosaicIcon } from './SalatIcons';
 import { FATIMA_TASBIH_PHASES, FREE_TASBIH_PHRASES } from '../data/adhkar';
 import {
   BEAD_MATERIALS,
@@ -182,9 +183,9 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
                 className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#F3EDE0] dark:bg-[#191E29] border border-[#DDD1BE] dark:border-[#282E3B] text-[#504537] dark:text-[#C4C9D4]"
               >
                 {uiSoundsEnabled ? (
-                  <Volume2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                  <SoundWaveOnIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="w-4 h-4" aria-hidden="true" />
+                  <SoundWaveOffIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                 )}
               </button>
             )}
@@ -425,7 +426,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
             className="w-full rounded-xl bg-[#F3EDE0] dark:bg-[#191E2A] border border-[#DDD1BE] dark:border-[#293042] hover:border-[#C99B3B] px-4 py-3 min-h-[48px] flex items-center justify-between gap-3 text-start transition-colors"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <Smartphone className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+              <WidgetMosaicIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
               <div className="flex flex-col min-w-0">
                 <span className="font-title text-xs sm:text-sm font-bold text-[#1D1B18] dark:text-[#F5F6FA] truncate">
                   إضافة ويدجت المسبحة للشاشة الرئيسية (أندرويد)

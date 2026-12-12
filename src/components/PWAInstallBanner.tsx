@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, BellRing, Download, Share, WifiOff, X } from 'lucide-react';
+import { Download, Share, WifiOff, X } from 'lucide-react';
+import { MinaretBellIcon } from './SalatIcons';
 import {
   getNotificationPermission,
   NotificationPermissionState,
@@ -156,7 +157,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
 
   return (
     <>
-      <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] p-4 flex flex-col gap-3">
+      <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
             <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
@@ -176,9 +177,9 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
               <button
                 type="button"
                 onClick={handleTestNotification}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#272A31] border border-[#D4C4B1]/70 dark:border-[#343844] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] hover:opacity-90 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2 min-h-[40px] text-xs font-semibold text-[#805600] dark:text-[#FFD9A3] hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                <MinaretBellIcon className="w-4 h-4" aria-hidden="true" />
                 <span>{testSent ? 'تم إرسال الإشعار' : 'تجربة الإشعار'}</span>
               </button>
             ) : perm === 'default' ? (
@@ -187,7 +188,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
                 onClick={handleEnableNotifications}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
               >
-                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                <MinaretBellIcon className="w-4 h-4" aria-hidden="true" />
                 <span>تفعيل الإشعارات</span>
               </button>
             ) : null}
@@ -234,7 +235,7 @@ export const PWAAndAlertsCard: React.FC<PWAAndAlertsCardProps> = React.memo(({ c
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="إغلاق"
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32]"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>

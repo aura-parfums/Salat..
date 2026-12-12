@@ -46,7 +46,7 @@ export const TasbihMiniWidget: React.FC<TasbihMiniWidgetProps> = React.memo(
       <div
         role="region"
         aria-label="ويدجت المسبحة السريع"
-        className={`fixed right-3 sm:right-5 ${bottomOffsetClass} z-30 flex items-center gap-2 rounded-2xl bg-[#FAF7F0] dark:bg-[#161B26] border border-[#D8C8AE] dark:border-[#2C3342] px-2.5 py-2 text-[#1D1B18] dark:text-[#F5F6FA] max-w-[calc(100vw-24px)]`}
+        className={`fixed right-3 sm:right-5 ${bottomOffsetClass} z-30 flex items-center gap-2 rounded-2xl bg-[#FAF7F0] dark:bg-[#161B26] border border-[#DFD5C2] dark:border-[#2A3142] shadow-[0_8px_24px_rgba(24,20,12,0.14)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] px-2.5 py-2 text-[#1A1814] dark:text-[#F5F6FA] max-w-[calc(100vw-24px)]`}
       >
         {/* Flat 2D Circular Mini Ring Button */}
         <button
@@ -77,7 +77,7 @@ export const TasbihMiniWidget: React.FC<TasbihMiniWidgetProps> = React.memo(
                 strokeDashoffset={dashOffset}
               />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center font-display text-xs font-bold tabular-nums text-[#1D1B18] dark:text-[#F5F6FA]">
+            <span className="absolute inset-0 flex items-center justify-center font-display text-xs font-bold tabular-nums text-[#1A1814] dark:text-[#F5F6FA]">
               {count}
             </span>
           </span>
@@ -92,12 +92,12 @@ export const TasbihMiniWidget: React.FC<TasbihMiniWidgetProps> = React.memo(
           </div>
         </button>
 
-        <div className="flex items-center gap-1 border-r border-[#E2D6C3] dark:border-[#282F3E] pr-1.5">
+        <div className="flex items-center gap-1 border-r border-[#E3D9C8] dark:border-[#2A3142] pr-1.5">
           <button
             type="button"
             onClick={() => tasbihStore.resetCurrent()}
             aria-label="تصفير العداد"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#665946] dark:text-[#9CA3B2] hover:bg-[#EFE9DC] dark:hover:bg-[#222836]"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-[#6B5D4D] dark:text-[#9AA0B0] hover:bg-[#EFE8DA] dark:hover:bg-[#222938] active:scale-95 transition-transform"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -106,7 +106,7 @@ export const TasbihMiniWidget: React.FC<TasbihMiniWidgetProps> = React.memo(
             type="button"
             onClick={onOpenFullTasbih}
             aria-label="فتح المسبحة الكاملة"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-[#805600] dark:text-[#F4B858] hover:bg-[#EFE9DC] dark:hover:bg-[#222836]"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-[#805600] dark:text-[#F4B858] hover:bg-[#EFE8DA] dark:hover:bg-[#222938] active:scale-95 transition-transform"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

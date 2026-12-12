@@ -13,10 +13,26 @@ export interface SunnahFastingStatus {
   tomorrow: SunnahFastingDay;
 }
 
+const fastingFmtCache = new Map<string, Intl.DateTimeFormat>();
+
+function getFastingFmt(
+  key: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  let fmt = fastingFmtCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    if (fastingFmtCache.size > 32) fastingFmtCache.clear();
+    fastingFmtCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 function getHijriDayNumber(date: Date, timeZone: string): number | null {
   for (const locale of ['en-US-u-ca-islamic-umalqura', 'en-US-u-ca-islamic']) {
     try {
-      const parts = new Intl.DateTimeFormat(locale, {
+      const parts = getFastingFmt(`hijri:${locale}:${timeZone}`, locale, {
         day: 'numeric',
         timeZone,
       }).formatToParts(date);
@@ -32,7 +48,7 @@ function getHijriDayNumber(date: Date, timeZone: string): number | null {
 }
 
 function getLocalDateKey(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = getFastingFmt(`ymd:${timeZone}`, 'en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -49,7 +65,7 @@ function evaluateFastingDay(
   timeZone: string,
   overrideHijriDay?: number
 ): SunnahFastingDay {
-  const weekday = new Intl.DateTimeFormat('en-US', {
+  const weekday = getFastingFmt(`wd:${timeZone}`, 'en-US', {
     weekday: 'short',
     timeZone,
   }).format(date);
@@ -84,15 +100,25 @@ function evaluateFastingDay(
   };
 }
 
+let cachedFasting: { key: string; value: SunnahFastingStatus } | null = null;
+
 export function getSunnahFastingStatus(
   now: Date,
   timeZone: string,
   todayHijriDayOverride?: number,
   tomorrowHijriDayOverride?: number
 ): SunnahFastingStatus {
+  const todayKey = getLocalDateKey(now, timeZone);
+  const cacheKey = `${todayKey}|${timeZone}|${todayHijriDayOverride ?? ''}|${tomorrowHijriDayOverride ?? ''}`;
+  if (cachedFasting && cachedFasting.key === cacheKey) {
+    return cachedFasting.value;
+  }
+
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  return {
+  const value: SunnahFastingStatus = {
     today: evaluateFastingDay(now, timeZone, todayHijriDayOverride),
     tomorrow: evaluateFastingDay(tomorrow, timeZone, tomorrowHijriDayOverride),
   };
+  cachedFasting = { key: cacheKey, value };
+  return value;
 }

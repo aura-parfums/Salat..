@@ -1,24 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Bell,
-  BellRing,
   Check,
   ChevronDown,
   ChevronLeft,
-  Gauge,
-  LayoutGrid,
-  Lock,
-  MapPin,
-  Moon,
   Pause,
   Play,
-  ShieldCheck,
-  Sun,
   Trash2,
   Upload,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
+import {
+  CrescentMoonIcon,
+  MihrabPinIcon,
+  MinaretBellIcon,
+  PrayerLockIcon,
+  ShieldSanctuaryIcon,
+  SoundWaveOffIcon,
+  SoundWaveOnIcon,
+  SpeedFeatherIcon,
+  SunRadiantIcon,
+  WidgetMosaicIcon,
+} from './SalatIcons';
 import {
   ADHAN_VOICES,
   AdhanVoiceId,
@@ -299,9 +300,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#F3EDE0] dark:bg-[#171B24] border border-[#E0D4BE] dark:border-[#262C38] text-[#805600] dark:text-[#FFD9A3] shrink-0"
           >
             {theme === 'dark' ? (
-              <Sun className="w-4 h-4" aria-hidden="true" />
+              <SunRadiantIcon className="w-[18px] h-[18px]" aria-hidden={true} />
             ) : (
-              <Moon className="w-4 h-4" aria-hidden="true" />
+              <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden={true} />
             )}
           </button>
         </header>
@@ -312,7 +313,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {/* 1. Performance & Low-End Device Mode */}
             <section aria-label="الأداء والهواتف الضعيفة" className="flex flex-col gap-2">
               <h2 className="px-1 font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] flex items-center gap-1.5">
-                <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
+                <SpeedFeatherIcon className="w-4 h-4" aria-hidden={true} />
                 <span>الأداء والهواتف الضعيفة</span>
               </h2>
 
@@ -363,7 +364,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {/* 2. Home Screen Widgets */}
             <section aria-label="ويدجت الشاشة الرئيسية" className="flex flex-col gap-2">
               <h2 className="px-1 font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] flex items-center gap-1.5">
-                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                <WidgetMosaicIcon className="w-4 h-4" aria-hidden={true} />
                 <span>ويدجت الشاشة الرئيسية</span>
               </h2>
 
@@ -425,7 +426,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   className="w-full px-4 py-3.5 min-h-[54px] flex items-center justify-between text-start hover:bg-[#F3EDE0] dark:hover:bg-[#1A1F2B]"
                 >
                   <span className="flex items-center gap-2.5 font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
-                    <MapPin className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                    <MihrabPinIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
                     <span>المدينة المختارة</span>
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-[#805600] dark:text-[#FFD9A3]">
@@ -441,9 +442,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                 >
                   <span className="flex items-center gap-2.5 font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
                     {theme === 'dark' ? (
-                      <Moon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                      <CrescentMoonIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
                     ) : (
-                      <Sun className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                      <SunRadiantIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
                     )}
                     <span>مظهر التطبيق</span>
                   </span>
@@ -484,7 +485,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {/* 4. Prayer Reminder Mode */}
             <section aria-label="أسلوب التذكير بالصلاة" className="flex flex-col gap-2">
               <h2 className="px-1 font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] flex items-center gap-1.5">
-                <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                <MinaretBellIcon className="w-4 h-4" aria-hidden={true} />
                 <span>أسلوب التذكير بالصلاة</span>
               </h2>
 
@@ -495,13 +496,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                       id: 'strict_lock' as PrayerReminderMode,
                       title: 'التركيز المطلق (قفل الشاشة)',
                       desc: 'يقفل الشاشة تلقائياً عند الأذان ولا يُفتح إلا بعد التأكيد بأداء الصلاة.',
-                      icon: Lock,
+                      icon: PrayerLockIcon,
                     },
                     {
                       id: 'repeat_reminder' as PrayerReminderMode,
                       title: 'التذكير المتكرر (بدون قفل الهاتف)',
                       desc: 'يترك الهاتف مفتوحاً ويرسل إشعاراً متكرراً حتى تؤكد أداء الصلاة.',
-                      icon: BellRing,
+                      icon: MinaretBellIcon,
                     },
                   ] as const
                 ).map((option) => {
@@ -579,7 +580,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {/* 5. Muezzin Voices & Fade-in */}
             <section aria-label="صوت المؤذن وتدرّج الصوت" className="flex flex-col gap-2">
               <h2 className="px-1 font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] flex items-center gap-1.5">
-                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <SoundWaveOnIcon className="w-4 h-4" aria-hidden={true} />
                 <span>صوت المؤذن وتدرّج الصوت</span>
               </h2>
 
@@ -773,7 +774,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {/* 6. Pre-Adhan, Sunnah & Auto DND */}
             <section aria-label="التنبيهات الاستباقية والسنن" className="flex flex-col gap-2">
               <h2 className="px-1 font-title text-xs font-bold text-[#805600] dark:text-[#F4B858] flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                <MinaretBellIcon className="w-4 h-4" aria-hidden={true} />
                 <span>التنبيهات الاستباقية والسنن</span>
               </h2>
 
@@ -877,7 +878,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                 <div className="px-4 sm:px-5 py-3.5 flex flex-col gap-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5">
-                      <VolumeX className="w-4 h-4 text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden="true" />
+                      <SoundWaveOffIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858] mt-0.5 shrink-0" aria-hidden={true} />
                       <div className="flex flex-col gap-0.5">
                         <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
                           الصمت التلقائي أثناء الصلاة
@@ -940,7 +941,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-start"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldCheck className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+                    <ShieldSanctuaryIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden={true} />
                     <div className="flex flex-col min-w-0">
                       <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
                         صلاحيات الأذان في الخلفية

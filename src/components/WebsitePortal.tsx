@@ -2,22 +2,25 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
-  BellRing,
-  BookOpen,
   CheckCircle2,
-  Clock,
-  Compass,
   Download,
   Headphones,
   HeartHandshake,
-  MapPin,
-  Moon,
-  ShieldCheck,
   Smartphone,
-  Sparkles,
-  Sun,
   X,
 } from 'lucide-react';
+import {
+  CrescentMoonIcon,
+  KaabaQiblaIcon,
+  MihrabPinIcon,
+  MinaretBellIcon,
+  MosqueHomeIcon,
+  MushafBookIcon,
+  ShieldSanctuaryIcon,
+  SunRadiantIcon,
+  TasbihBeadsIcon,
+  WidgetMosaicIcon,
+} from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import { HadithItem } from '../data/hadiths';
 import { DailyPrayerSchedule, MOSQUE_IMAGES } from '../utils/prayerService';
@@ -152,10 +155,19 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     setDownloadModalOpen(true);
   };
 
+  useEffect(() => {
+    if (!downloadModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDownloadModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [downloadModalOpen]);
+
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
       {/* Strictly 3-Zone Top Header: Wordmark — Single-Line Nav — 1 Primary CTA */}
-      <header className="sticky top-0 z-40 border-b border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F9F9FF]/[0.98] dark:bg-[#10131A]/[0.98]">
+      <header className="sticky top-0 z-40 border-b border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD]/[0.98] dark:bg-[#10131A]/[0.98]">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
           <button
@@ -252,7 +264,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   </h1>
 
                   <p className="mt-5 max-w-2xl font-body text-base sm:text-[17px] leading-[1.85] text-[#504537] dark:text-[#A9ABB4]">
-                    صُمّم تطبيق <strong className="font-semibold text-[#191C23] dark:text-[#F5F6FA]">صلاتك</strong> ليجمع ما يحتاجه المسلم يومياً في تطبيق أندرويد خفيف وصادق: مواقيت دقيقة حسب مدينتك، تنبيه قبل الأذان ومعه، شاشة تركيز لطيفة تعينك على عدم تأجيل الصلاة، ومصحف شريف وأذكار ومسبحة تعمل دون إنترنت.
+                    صُمّم تطبيق <strong className="font-semibold text-[#191C23] dark:text-[#F5F6FA]">صلاتك</strong> ليجمع ما يحتاجه المسلم يومياً في تطبيق أندرويد خفيف وسريع حتى على الهواتف الضعيفة: مواقيت دقيقة، أذان وقفل تركيز اختياري، نظام مكافآت وسلسلة التزام بالصلاة، ومصحف شريف وأذكار ومسبحة دائرية مع ويدجت للشاشة الرئيسية.
                   </p>
 
                   <div className="mt-8 flex flex-wrap items-center gap-3.5 w-full sm:w-auto">
@@ -321,7 +333,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
           {/* LIVE PRAYER TIMES SUMMARY BAR */}
           <section
             aria-label="مواقيت الصلاة اليومية المختصرة"
-            className="bg-[#F2F3FD]/70 dark:bg-[#141822]/75 border-b border-[#D4C4B1]/50 dark:border-[#2A2E37]/80"
+            className="bg-[#ECEDF8]/65 dark:bg-[#131722] border-b border-[#D4C4B1] dark:border-[#2A2E37]"
           >
             <div className="max-w-6xl mx-auto px-5 sm:px-6 py-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -331,7 +343,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     onClick={onOpenCityPicker}
                     className="inline-flex items-center gap-1.5 font-title font-bold text-[#805600] dark:text-[#F4B858] hover:underline"
                   >
-                    <MapPin className="w-4 h-4" aria-hidden="true" />
+                    <MihrabPinIcon className="w-[18px] h-[18px]" aria-hidden={true} />
                     <span>مواقيت {city.nameAr} اليوم</span>
                   </button>
                   <span className="text-[#504537] dark:text-[#A9ABB4]" aria-hidden="true">
@@ -359,7 +371,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       className={`rounded-2xl px-4 py-3 border transition-[border-color,background-color] duration-150 ${
                         isNext
                           ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border-[#F4B858] shadow-[0_8px_20px_rgba(244,184,88,0.16)]'
-                          : 'bg-[#F9F9FF] dark:bg-[#191C23] border-[#D4C4B1]/70 dark:border-[#2A2E37] hover:border-[#F4B858]/50'
+                          : 'bg-[#F2F3FD] dark:bg-[#191C23] border-[#D4C4B1] dark:border-[#2A2E37] hover:border-[#F4B858]/50'
                       }`}
                     >
                       <div className="text-xs font-title font-semibold opacity-80">
@@ -412,7 +424,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               ].map((step) => (
                 <div
                   key={step.num}
-                  className="rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD]/65 dark:bg-[#191C23] p-6 flex flex-col gap-3 transition-[border-color] duration-150 hover:border-[#F4B858]/55"
+                  className="rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 flex flex-col gap-3 transition-[border-color] duration-150 hover:border-[#F4B858]/55"
                 >
                   <span className="font-display text-2xl font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
                     {step.num}
@@ -452,7 +464,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* Wide Card 1 */}
-              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-5 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
+              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-5 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
                   <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
                     <Headphones className="w-5 h-5" aria-hidden="true" />
@@ -466,57 +478,57 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                     </p>
                   </div>
                 </div>
-                <p className="text-xs font-medium text-[#805600] dark:text-[#FFD9A3] border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] pt-3.5">
+                <p className="text-xs font-medium text-[#805600] dark:text-[#FFD9A3] border-t border-[#D4C4B1]/80 dark:border-[#2A2E37] pt-3.5">
                   القرّاء المتاحون: ياسر الدوسري · مشاري العفاسي · محمود خليل الحصري · المنشاوي · عبد الباسط · ماهر المعيقلي
                 </p>
               </div>
 
               {/* Card 2 */}
-              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
+              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
                   <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
-                    <BellRing className="w-5 h-5" aria-hidden="true" />
+                    <MinaretBellIcon className="w-5 h-5" aria-hidden={true} />
                   </span>
                   <div>
                     <h3 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      تنبيهات السنن والثلث الأخير والجمعة
+                      تنبيهات السنن وسلسلة الالتزام والأوسمة
                     </h3>
                     <p className="mt-1.5 text-sm leading-[1.8] text-[#504537] dark:text-[#A9ABB4]">
-                      تذكير بالثلث الأخير من الليل، وسورة الكهف وساعة الاستجابة يوم الجمعة، وتنبيه صيام الاثنين والخميس والأيام البيض قبل السحور.
+                      تذكير بالثلث الأخير من الليل والجمعة والصيام المستحب، مع نظام أوسمة ومكافآت تشجيعية لإتمام الصلوات الخمس والقرآن الكريم.
                     </p>
                   </div>
                 </div>
               </div>
 
               {/* Card 3 */}
-              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
+              <div className="group lg:col-span-5 rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
                   <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
-                    <Smartphone className="w-5 h-5" aria-hidden="true" />
+                    <WidgetMosaicIcon className="w-5 h-5" aria-hidden={true} />
                   </span>
                   <div>
                     <h3 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      ويدجت الشاشة الرئيسية ومشاركة الآيات
+                      ويدجت الصلاة والمسبحة على الشاشة الرئيسية
                     </h3>
                     <p className="mt-1.5 text-sm leading-[1.8] text-[#504537] dark:text-[#A9ABB4]">
-                      أضف ويدجت «صلاتك» لمتابعة الصلاة القادمة من واجهة هاتفك، وشارك أي آية أو حديث يومي في بطاقة تصميمية أنيقة عالية الدقة.
+                      أضف ويدجت الصلاة الدائري وويدجت المسبحة التفاعلية لشاشتك الرئيسية، وشارك أي آية أو حديث في بطاقة تصميمية أنيقة.
                     </p>
                   </div>
                 </div>
               </div>
 
               {/* Wide Card 4 */}
-              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
+              <div className="group lg:col-span-7 rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 sm:p-7 flex flex-col justify-between gap-4 transition-[border-color] duration-150 hover:border-[#F4B858]/55">
                 <div className="flex items-start gap-4">
                   <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/18 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                    <ShieldSanctuaryIcon className="w-5 h-5" aria-hidden={true} />
                   </span>
                   <div>
                     <h3 className="font-title text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      خصوصية كاملة، بدون إعلانات أو إنترنت
+                      خصوصية كاملة والوضع الخفيف للهواتف الضعيفة
                     </h3>
                     <p className="mt-1.5 text-sm leading-[1.8] text-[#504537] dark:text-[#A9ABB4]">
-                      حفظ تام للبيانات على جهازك فقط. لا يطلب التطبيق إنشاء حساب، لا يعرض إعلانات، ويستعمل حسابات فلكية دقيقة وتوقيت وزارة الأوقاف المغربية الرسمي، مع سلاسة تامة حتى على الأجهزة الضعيفة.
+                      حفظ تام للبيانات على جهازك فقط بلا حسابات ولا إعلانات، مع وضع أداء خفيف مدمج يعمل بسلاسة فائقة حتى على الهواتف الضعيفة والقديمة.
                     </p>
                   </div>
                 </div>
@@ -529,7 +541,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             aria-label="الخدمات المتاحة مباشرة عبر الموقع"
             className="max-w-6xl mx-auto px-5 sm:px-6 py-12"
           >
-            <div className="rounded-3xl border border-[#D4C4B1]/80 dark:border-[#2A2E37] bg-[#F2F3FD]/60 dark:bg-[#141822] p-6 sm:p-8">
+            <div className="rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#ECEDF8]/65 dark:bg-[#131722] p-6 sm:p-8">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -545,10 +557,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateTo('prayers')}
-                  className="group text-start rounded-2xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
+                  className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-center justify-between">
-                    <Compass className="w-5 h-5 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:rotate-12" aria-hidden="true" />
+                    <KaabaQiblaIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:scale-105" aria-hidden={true} />
                     <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] transition-transform duration-200 group-hover:-translate-x-1" aria-hidden="true" />
                   </div>
                   <div>
@@ -564,10 +576,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateTo('quran')}
-                  className="group text-start rounded-2xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
+                  className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-center justify-between">
-                    <BookOpen className="w-5 h-5 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
+                    <MushafBookIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:scale-105" aria-hidden={true} />
                     <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] transition-transform duration-200 group-hover:-translate-x-1" aria-hidden="true" />
                   </div>
                   <div>
@@ -583,10 +595,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateTo('adhkar')}
-                  className="group text-start rounded-2xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
+                  className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] hover:-translate-y-0.5 active:scale-[0.985] transition-[transform,border-color] duration-200 flex flex-col justify-between gap-3"
                 >
                   <div className="flex items-center justify-between">
-                    <Sparkles className="w-5 h-5 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:scale-110" aria-hidden="true" />
+                    <TasbihBeadsIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] transition-transform duration-200 group-hover:scale-105" aria-hidden={true} />
                     <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] transition-transform duration-200 group-hover:-translate-x-1" aria-hidden="true" />
                   </div>
                   <div>
@@ -594,7 +606,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                       الأذكار والمسبحة اليومية
                     </h3>
                     <p className="mt-1 text-xs text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
-                      أذكار الصباح والمساء وبعد الصلاة مع المسبحة الكهرمانية التفاعلية.
+                      أذكار الصباح والمساء وبعد الصلاة مع المسبحة الدائرية التفاعلية.
                     </p>
                   </div>
                 </button>
@@ -715,7 +727,13 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
         {/* VIEW 3: Full Quran Mushaf */}
         {visitedSections.quran && (
           <div className={section === 'quran' ? 'block animate-tab-enter' : 'hidden'}>
-            <QuranScreen />
+            <QuranScreen
+              celestialPeriod={schedule.celestialPeriod}
+              cityNameAr={city.nameAr}
+              theme={theme}
+              onToggleTheme={onToggleTheme}
+              onOpenCityPicker={onOpenCityPicker}
+            />
           </div>
         )}
 
@@ -738,7 +756,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
       </main>
 
       {/* Quiet Editorial Footer */}
-      <footer className="border-t border-[#D4C4B1]/60 dark:border-[#2A2E37] bg-[#F2F3FD]/60 dark:bg-[#0B0E15] pb-24 md:pb-8">
+      <footer className="border-t border-[#D4C4B1] dark:border-[#2A2E37] bg-[#ECEDF8]/65 dark:bg-[#0B0E15] pb-24 md:pb-8">
         <div className="max-w-6xl mx-auto px-5 sm:px-6 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div>
             <div className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -753,25 +771,25 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             <button
               type="button"
               onClick={onOpenCityPicker}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] px-3 py-2 text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
             >
-              <MapPin className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+              <MihrabPinIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
               <span>{city.nameAr}</span>
             </button>
 
             <button
               type="button"
               onClick={onToggleTheme}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] px-3 py-2 text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
             >
               {theme === 'dark' ? (
                 <>
-                  <Sun className="w-3.5 h-3.5 text-[#F4B858]" aria-hidden="true" />
+                  <SunRadiantIcon className="w-4 h-4 text-[#F4B858]" aria-hidden={true} />
                   <span>الوضع النهاري</span>
                 </>
               ) : (
                 <>
-                  <Moon className="w-3.5 h-3.5 text-[#805600]" aria-hidden="true" />
+                  <CrescentMoonIcon className="w-4 h-4 text-[#805600]" aria-hidden={true} />
                   <span>الوضع الليلي</span>
                 </>
               )}
@@ -780,7 +798,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             <button
               type="button"
               onClick={onEnterMobileAppPreview}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] px-3 py-2 text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] hover:border-[#F4B858]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA] hover:border-[#F4B858]"
             >
               <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
               <span>جرّب نسخة الموبايل الكاملة</span>
@@ -799,14 +817,14 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
       {/* Mobile Compact Bottom Bar for Quick Web Navigation */}
       <nav
         aria-label="تنقل الموقع للهواتف"
-        className="md:hidden fixed bottom-3 inset-x-4 z-40 rounded-2xl bg-[#161A23]/[0.98] border border-[#2A2E37] px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_12px_32px_rgba(0,0,0,0.3)]"
+        className="md:hidden fixed bottom-safe-dock inset-x-4 z-40 rounded-2xl bg-[#F2F3FD]/[0.98] dark:bg-[#191C23]/[0.98] border border-[#D4C4B1] dark:border-[#2A2E37] px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_12px_32px_rgba(24,20,12,0.16)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
       >
         {(
           [
-            { id: 'landing', label: 'التطبيق', icon: Smartphone },
-            { id: 'prayers', label: 'المواقيت', icon: Clock },
-            { id: 'quran', label: 'المصحف', icon: BookOpen },
-            { id: 'adhkar', label: 'الأذكار', icon: Sparkles },
+            { id: 'landing', label: 'التطبيق', icon: MosqueHomeIcon },
+            { id: 'prayers', label: 'المواقيت', icon: KaabaQiblaIcon },
+            { id: 'quran', label: 'المصحف', icon: MushafBookIcon },
+            { id: 'adhkar', label: 'الأذكار', icon: TasbihBeadsIcon },
           ] as Array<{ id: WebsiteSection; label: string; icon: React.ComponentType<{ className?: string }> }>
         ).map((item) => {
           const Icon = item.icon;
@@ -816,11 +834,13 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               key={item.id}
               type="button"
               onClick={() => navigateTo(item.id)}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-title transition-[background-color,color] duration-150 ${
-                active ? 'bg-[#F4B858] text-[#281800] font-bold shadow-sm' : 'text-[#A9ABB4]'
+              className={`relative flex flex-col items-center justify-center py-1.5 min-h-[46px] rounded-xl text-[11px] font-title transition-[background-color,color] duration-150 ${
+                active
+                  ? 'bg-[#F4B858] text-[#281800] font-bold shadow-sm'
+                  : 'text-[#504537] dark:text-[#A9ABB4]'
               }`}
             >
-              <Icon className="relative z-10 w-4 h-4 mb-0.5" aria-hidden="true" />
+              <Icon className="relative z-10 w-[18px] h-[18px] mb-0.5" />
               <span className="relative z-10">{item.label}</span>
             </button>
           );
@@ -840,7 +860,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-3xl bg-[#F9F9FF] dark:bg-[#161922] border border-[#D4C4B1] dark:border-[#2A2E37] p-6 text-start shadow-2xl animate-sheet-enter"
+              className="w-full max-w-md rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-6 text-start shadow-2xl animate-sheet-enter"
             >
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
@@ -860,13 +880,13 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   type="button"
                   onClick={() => setDownloadModalOpen(false)}
                   aria-label="إغلاق"
-                  className="w-9 h-9 rounded-full bg-[#ECEDF8] dark:bg-[#232734] text-[#504537] dark:text-[#A9ABB4] inline-flex items-center justify-center"
+                  className="w-11 h-11 rounded-full bg-[#ECEDF8] dark:bg-[#1D2027] text-[#504537] dark:text-[#A9ABB4] inline-flex items-center justify-center"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-[#F2F3FD] dark:bg-[#1D212D] border border-[#D4C4B1]/60 dark:border-[#2A2E37] p-4 text-xs sm:text-[13px] leading-[1.8] text-[#504537] dark:text-[#CBD0DC] space-y-2.5">
+              <div className="rounded-2xl bg-[#ECEDF8]/75 dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] p-4 text-xs sm:text-[13px] leading-[1.8] text-[#504537] dark:text-[#CBD0DC] space-y-2.5">
                 <p>
                   لتفعيل التحميل المباشر لجميع زوّار الموقع، يمكن بناء ملف <strong className="text-[#191C23] dark:text-[#F5F6FA]">APK</strong> من مجلد الأندرويد (أو عبر <span className="font-semibold">GitHub Actions</span> باسم <span className="font-semibold">Salat-Android-APK</span>).
                 </p>

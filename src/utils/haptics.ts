@@ -1,4 +1,4 @@
-export type HapticKind = 'tap' | 'success' | 'celebrate';
+export type HapticKind = 'tap' | 'success' | 'celebrate' | 'milestone';
 
 interface HapticNativeWindow extends Window {
   SalatNative?: {
@@ -21,10 +21,12 @@ export function triggerHaptic(kind: HapticKind = 'tap'): void {
 
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try {
-      if (kind === 'celebrate') {
+      if (kind === 'milestone') {
+        navigator.vibrate([20, 45, 28, 55, 42]);
+      } else if (kind === 'celebrate') {
         navigator.vibrate([22, 48, 34]);
       } else if (kind === 'success') {
-        navigator.vibrate(24);
+        navigator.vibrate([16, 36, 22]);
       } else {
         navigator.vibrate(12);
       }

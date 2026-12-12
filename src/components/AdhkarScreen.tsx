@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Eye, EyeOff, RotateCcw } from 'lucide-react';
 import {
-  Check,
-  Eye,
-  EyeOff,
-  Moon,
-  RotateCcw,
-  Sun,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+  CrescentMoonIcon,
+  FajrDawnIcon,
+  MaghribSunsetIcon,
+  MosqueHomeIcon,
+  SoundWaveOffIcon,
+  SoundWaveOnIcon,
+  SunRadiantIcon,
+  TasbihBeadsIcon,
+} from './SalatIcons';
 import { ADHKAR_CATEGORIES, AdhkarCategoryId } from '../data/adhkar';
 import { CelestialPeriod } from '../utils/prayerService';
 import { triggerHaptic } from '../utils/haptics';
@@ -315,9 +316,9 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#F3EDE0] dark:bg-[#171B24] border border-[#E0D4BE] dark:border-[#262C38] text-[#504537] dark:text-[#D5D9E2]"
                 >
                   {uiSoundsEnabled ? (
-                    <Volume2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                    <SoundWaveOnIcon className="w-[18px] h-[18px] text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
                   ) : (
-                    <VolumeX className="w-4 h-4" aria-hidden="true" />
+                    <SoundWaveOffIcon className="w-[18px] h-[18px]" aria-hidden={true} />
                   )}
                 </button>
               )}
@@ -333,9 +334,9 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                 className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-[#F3EDE0] dark:bg-[#171B24] border border-[#E0D4BE] dark:border-[#262C38] text-[#805600] dark:text-[#FFD9A3]"
               >
                 {theme === 'dark' ? (
-                  <Sun className="w-4 h-4" aria-hidden="true" />
+                  <SunRadiantIcon className="w-[18px] h-[18px]" aria-hidden={true} />
                 ) : (
-                  <Moon className="w-4 h-4" aria-hidden="true" />
+                  <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden={true} />
                 )}
               </button>
             </div>
@@ -350,7 +351,7 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           </div>
         </header>
 
-        {/* Clean Segmented Tabs */}
+        {/* Clean Segmented Tabs with Bespoke Islamic Icons */}
         <nav
           aria-label="أقسام الأذكار والمسبحة"
           className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#EFE9DC] dark:bg-[#161A23] border border-[#E0D4BE] dark:border-[#252B37]"
@@ -359,6 +360,12 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
             const isTabActive = activeTab === cat.id;
             const catLabel =
               cat.id === 'morning' ? 'الصباح' : cat.id === 'evening' ? 'المساء' : 'بعد الصلاة';
+            const CatIcon =
+              cat.id === 'morning'
+                ? FajrDawnIcon
+                : cat.id === 'evening'
+                ? MaghribSunsetIcon
+                : MosqueHomeIcon;
             return (
               <button
                 key={cat.id}
@@ -368,13 +375,14 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
                   uiSounds.playSoftTap();
                   setActiveTab(cat.id);
                 }}
-                className={`min-h-[44px] py-2 px-1 rounded-xl text-xs sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
+                className={`min-h-[44px] py-2 px-1 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
                   isTabActive
                     ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
                     : 'text-[#665946] dark:text-[#9CA3B2]'
                 }`}
               >
-                {catLabel}
+                <CatIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden={true} />
+                <span>{catLabel}</span>
               </button>
             );
           })}
@@ -385,13 +393,14 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               uiSounds.playSoftTap();
               setActiveTab('tasbih');
             }}
-            className={`min-h-[44px] py-2 px-1 rounded-xl text-xs sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
+            className={`min-h-[44px] py-2 px-1 rounded-xl inline-flex items-center justify-center gap-1 text-[11px] sm:text-sm font-title font-bold whitespace-nowrap transition-colors ${
               activeTab === 'tasbih'
                 ? 'bg-[#2B261E] text-[#FAF5EB] dark:bg-[#F4B858] dark:text-[#281800]'
                 : 'text-[#665946] dark:text-[#9CA3B2]'
             }`}
           >
-            المسبحة
+            <TasbihBeadsIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden={true} />
+            <span>المسبحة</span>
           </button>
         </nav>
 

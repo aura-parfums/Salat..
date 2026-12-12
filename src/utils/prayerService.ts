@@ -62,8 +62,26 @@ function getCalculationParams(preset: CalculationPreset): CalculationParameters 
   }
 }
 
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getCachedFormatter(
+  key: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  let fmt = formatterCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    if (formatterCache.size > 48) {
+      formatterCache.clear();
+    }
+    formatterCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatTime12hArabic(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
+  const parts = getCachedFormatter(`12h:${timeZone}`, 'en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
@@ -79,7 +97,7 @@ export function formatTime12hArabic(date: Date, timeZone: string): string {
 }
 
 export function formatTime24h(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
+  return getCachedFormatter(`24h:${timeZone}`, 'en-GB', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -93,13 +111,11 @@ export function formatCountdown(totalSeconds: number): string {
   const minutes = Math.floor((clamped % 3600) / 60);
   const seconds = clamped % 60;
 
-  return [hours, minutes, seconds]
-    .map((val) => String(val).padStart(2, '0'))
-    .join(':');
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
 function getDatePartsInTimeZone(date: Date, timeZone: string): { year: number; month: number; day: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = getCachedFormatter(`ymd:${timeZone}`, 'en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -132,7 +148,7 @@ function wallClockToDate(
   const utcGuess = Date.UTC(year, month - 1, day, targetHour, targetMinute, 0);
   const guessDate = new Date(utcGuess);
 
-  const tzParts = new Intl.DateTimeFormat('en-CA', {
+  const tzParts = getCachedFormatter(`wall:${timeZone}`, 'en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -170,20 +186,57 @@ const MONTH_NAME_TO_NUMBER: Record<string, number> = {
   december: 12,
 };
 
-export function calculateDailySchedule(
+interface CachedDayBase {
+  cacheKey: string;
+  apiTimingsRef: ApiPrayerTimingDay[] | null | undefined;
+  prayers: PrayerEntry[];
+  tomorrowFajrEntry: PrayerEntry;
+  yesterdayIshaMs: number;
+  hijriDateAr: string;
+  gregorianDateAr: string;
+  localDateKey: string;
+  todayHijriDay?: number;
+  tomorrowHijriDay?: number;
+  source: 'habous-api' | 'astronomical';
+  lastThirdNightTime: Date;
+  lastThirdNightFormatted: string;
+  qiblaDegrees: number;
+  qiblaExactDegrees: number;
+  fajrMs: number;
+  sunriseMs: number;
+  asrMs: number;
+  maghribMs: number;
+  ishaMs: number;
+}
+
+let cachedDayBase: CachedDayBase | null = null;
+
+function computeDayBase(
   city: CityLocation,
   now: Date,
+  localParts: { year: number; month: number; day: number },
+  localDateKey: string,
   apiTimings?: ApiPrayerTimingDay[] | null
-): DailyPrayerSchedule {
+): CachedDayBase {
+  const cacheKey = `${city.id}|${city.latitude}|${city.longitude}|${city.method}|${city.timeZone}|${localDateKey}`;
+  if (
+    cachedDayBase &&
+    cachedDayBase.cacheKey === cacheKey &&
+    cachedDayBase.apiTimingsRef === apiTimings
+  ) {
+    return cachedDayBase;
+  }
+
   const coordinates = new Coordinates(city.latitude, city.longitude);
   const params = getCalculationParams(city.method);
 
-  const localParts = getDatePartsInTimeZone(now, city.timeZone);
   const todayLocalDate = new Date(localParts.year, localParts.month - 1, localParts.day);
   const tomorrowLocalDate = new Date(localParts.year, localParts.month - 1, localParts.day + 1);
+  const yesterdayLocalDate = new Date(localParts.year, localParts.month - 1, localParts.day - 1);
 
   const todayTimes = new PrayerTimes(coordinates, todayLocalDate, params);
   const tomorrowTimes = new PrayerTimes(coordinates, tomorrowLocalDate, params);
+  const yesterdayTimes = new PrayerTimes(coordinates, yesterdayLocalDate, params);
 
   const buildEntry = (id: PrayerId, nameAr: string, time: Date, isObligatory: boolean): PrayerEntry => ({
     id,
@@ -261,14 +314,14 @@ export function calculateDailySchedule(
     tomorrowFajrDate = tomorrowTimes.fajr;
 
     try {
-      hijriDateAr = new Intl.DateTimeFormat('ar-MA-u-ca-islamic-umalqura', {
+      hijriDateAr = getCachedFormatter(`hijri-uq:${city.timeZone}`, 'ar-MA-u-ca-islamic-umalqura', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
         timeZone: city.timeZone,
       }).format(now);
     } catch {
-      hijriDateAr = new Intl.DateTimeFormat('ar-SA-u-ca-islamic', {
+      hijriDateAr = getCachedFormatter(`hijri-sa:${city.timeZone}`, 'ar-SA-u-ca-islamic', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -277,75 +330,30 @@ export function calculateDailySchedule(
     }
   }
 
-  const nowMs = now.getTime();
-  const nextIndex = prayers.findIndex((entry) => entry.time.getTime() > nowMs);
-  let nextPrayer = nextIndex >= 0 ? prayers[nextIndex] : undefined;
-
-  if (!nextPrayer) {
-    nextPrayer = buildEntry('fajr', 'الفجر', tomorrowFajrDate, true);
-  }
-
-  let prevAnchorMs: number;
-  if (nextIndex > 0) {
-    prevAnchorMs = prayers[nextIndex - 1].time.getTime();
-  } else if (nextIndex === 0) {
-    const yesterdayDate = new Date(localParts.year, localParts.month - 1, localParts.day - 1);
-    const yesterdayTimes = new PrayerTimes(coordinates, yesterdayDate, params);
-    prevAnchorMs = yesterdayTimes.isha.getTime();
-  } else {
-    prevAnchorMs = prayers[prayers.length - 1]?.time.getTime() ?? nowMs - 3600_000;
-  }
-
-  const totalCycleMs = Math.max(60_000, nextPrayer.time.getTime() - prevAnchorMs);
-  const elapsedCycleMs = Math.max(0, nowMs - prevAnchorMs);
-  const cycleProgress = Math.min(1, Math.max(0.03, elapsedCycleMs / totalCycleMs));
-
-  const remainingSeconds = Math.max(0, Math.floor((nextPrayer.time.getTime() - nowMs) / 1000));
-
-  const gregorianDateAr = new Intl.DateTimeFormat('ar-MA', {
+  const gregorianDateAr = getCachedFormatter(`greg:${city.timeZone}`, 'ar-MA', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     timeZone: city.timeZone,
   }).format(now);
 
-  const localDateKey = `${localParts.year}-${String(localParts.month).padStart(2, '0')}-${String(localParts.day).padStart(2, '0')}`;
+  const fajrMs = prayers[0]?.time.getTime() ?? 0;
+  const sunriseMs = prayers[1]?.time.getTime() ?? 0;
+  const asrMs = prayers[3]?.time.getTime() ?? 0;
+  const maghribMs = prayers[4]?.time.getTime() ?? todayTimes.maghrib.getTime();
+  const ishaMs = prayers[5]?.time.getTime() ?? 0;
 
-  const maghribMs =
-    prayers.find((p) => p.id === 'maghrib')?.time.getTime() ?? todayTimes.maghrib.getTime();
   const nightDurationMs = Math.max(0, tomorrowFajrDate.getTime() - maghribMs);
   const lastThirdNightTime = new Date(maghribMs + Math.round((nightDurationMs * 2) / 3));
   const lastThirdNightFormatted = formatTime12hArabic(lastThirdNightTime, city.timeZone);
-
-  const fajrMs = prayers.find((p) => p.id === 'fajr')?.time.getTime() ?? 0;
-  const sunriseMs = prayers.find((p) => p.id === 'sunrise')?.time.getTime() ?? 0;
-  const asrMs = prayers.find((p) => p.id === 'asr')?.time.getTime() ?? 0;
-  const ishaMs = prayers.find((p) => p.id === 'isha')?.time.getTime() ?? 0;
-
-  let celestialPeriod: CelestialPeriod = 'night';
-  if (nowMs < fajrMs || nowMs >= ishaMs) {
-    celestialPeriod = 'night';
-  } else if (nowMs < sunriseMs + 40 * 60 * 1000) {
-    celestialPeriod = 'dawn';
-  } else if (nowMs < asrMs) {
-    celestialPeriod = 'noon';
-  } else if (nowMs < maghribMs - 25 * 60 * 1000) {
-    celestialPeriod = 'afternoon';
-  } else {
-    celestialPeriod = 'sunset';
-  }
-
   const rawQibla = Qibla(coordinates);
 
-  return {
+  cachedDayBase = {
+    cacheKey,
+    apiTimingsRef: apiTimings,
     prayers,
-    nextPrayer,
-    remainingSeconds,
-    countdownFormatted: formatCountdown(remainingSeconds),
-    cycleProgress,
-    celestialPeriod,
-    qiblaDegrees: Math.round(rawQibla),
-    qiblaExactDegrees: Math.round(rawQibla * 10) / 10,
+    tomorrowFajrEntry: buildEntry('fajr', 'الفجر', tomorrowFajrDate, true),
+    yesterdayIshaMs: yesterdayTimes.isha.getTime(),
     hijriDateAr,
     gregorianDateAr,
     localDateKey,
@@ -354,6 +362,76 @@ export function calculateDailySchedule(
     source,
     lastThirdNightTime,
     lastThirdNightFormatted,
+    qiblaDegrees: Math.round(rawQibla),
+    qiblaExactDegrees: Math.round(rawQibla * 10) / 10,
+    fajrMs,
+    sunriseMs,
+    asrMs,
+    maghribMs,
+    ishaMs,
+  };
+
+  return cachedDayBase;
+}
+
+export function calculateDailySchedule(
+  city: CityLocation,
+  now: Date,
+  apiTimings?: ApiPrayerTimingDay[] | null
+): DailyPrayerSchedule {
+  const localParts = getDatePartsInTimeZone(now, city.timeZone);
+  const localDateKey = `${localParts.year}-${String(localParts.month).padStart(2, '0')}-${String(localParts.day).padStart(2, '0')}`;
+
+  const base = computeDayBase(city, now, localParts, localDateKey, apiTimings);
+  const nowMs = now.getTime();
+  const nextIndex = base.prayers.findIndex((entry) => entry.time.getTime() > nowMs);
+  const nextPrayer = nextIndex >= 0 ? base.prayers[nextIndex] : base.tomorrowFajrEntry;
+
+  let prevAnchorMs: number;
+  if (nextIndex > 0) {
+    prevAnchorMs = base.prayers[nextIndex - 1].time.getTime();
+  } else if (nextIndex === 0) {
+    prevAnchorMs = base.yesterdayIshaMs;
+  } else {
+    prevAnchorMs = base.prayers[base.prayers.length - 1]?.time.getTime() ?? nowMs - 3600_000;
+  }
+
+  const totalCycleMs = Math.max(60_000, nextPrayer.time.getTime() - prevAnchorMs);
+  const elapsedCycleMs = Math.max(0, nowMs - prevAnchorMs);
+  const cycleProgress = Math.min(1, Math.max(0.03, elapsedCycleMs / totalCycleMs));
+
+  const remainingSeconds = Math.max(0, Math.floor((nextPrayer.time.getTime() - nowMs) / 1000));
+
+  let celestialPeriod: CelestialPeriod = 'night';
+  if (nowMs < base.fajrMs || nowMs >= base.ishaMs) {
+    celestialPeriod = 'night';
+  } else if (nowMs < base.sunriseMs + 40 * 60 * 1000) {
+    celestialPeriod = 'dawn';
+  } else if (nowMs < base.asrMs) {
+    celestialPeriod = 'noon';
+  } else if (nowMs < base.maghribMs - 25 * 60 * 1000) {
+    celestialPeriod = 'afternoon';
+  } else {
+    celestialPeriod = 'sunset';
+  }
+
+  return {
+    prayers: base.prayers,
+    nextPrayer,
+    remainingSeconds,
+    countdownFormatted: formatCountdown(remainingSeconds),
+    cycleProgress,
+    celestialPeriod,
+    qiblaDegrees: base.qiblaDegrees,
+    qiblaExactDegrees: base.qiblaExactDegrees,
+    hijriDateAr: base.hijriDateAr,
+    gregorianDateAr: base.gregorianDateAr,
+    localDateKey: base.localDateKey,
+    todayHijriDay: base.todayHijriDay,
+    tomorrowHijriDay: base.tomorrowHijriDay,
+    source: base.source,
+    lastThirdNightTime: base.lastThirdNightTime,
+    lastThirdNightFormatted: base.lastThirdNightFormatted,
   };
 }
 

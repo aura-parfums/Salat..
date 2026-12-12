@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, MapPin, Navigation, Search, X } from 'lucide-react';
+import { Check, Loader2, Navigation, Search, X } from 'lucide-react';
+import { MihrabPinIcon } from './SalatIcons';
 import { CITIES, CityLocation } from '../data/cities';
 import { normalizeArabicSearch } from '../utils/quranApi';
 import { ApiCityRecord, fetchAvailableMoroccanCities } from '../utils/salahApi';
@@ -23,6 +24,15 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
   const [apiCities, setApiCities] = useState<ApiCityRecord[]>([]);
   const [loadingApiCities, setLoadingApiCities] = useState(false);
   const [apiError, setApiError] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen || apiCities.length > 0) return;
@@ -82,16 +92,17 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
     return Array.from(map.values());
   }, [apiCities]);
 
-  if (!isOpen) return null;
+  const filteredCities = useMemo(() => {
+    const normQuery = normalizeArabicSearch(query);
+    if (!normQuery) return combinedCities;
+    return combinedCities.filter(
+      (c) =>
+        normalizeArabicSearch(c.nameAr).includes(normQuery) ||
+        normalizeArabicSearch(c.regionAr).includes(normQuery)
+    );
+  }, [combinedCities, query]);
 
-  const normQuery = normalizeArabicSearch(query);
-  const filteredCities = !normQuery
-    ? combinedCities
-    : combinedCities.filter(
-        (c) =>
-          normalizeArabicSearch(c.nameAr).includes(normQuery) ||
-          normalizeArabicSearch(c.regionAr).includes(normQuery)
-      );
+  if (!isOpen) return null;
 
   const handleUseGeolocation = () => {
     if (!navigator.geolocation) {
@@ -142,7 +153,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-5 flex flex-col gap-4 max-h-[85vh] animate-sheet-enter"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border-t sm:border border-[#D4C4B1] dark:border-[#2A2E37] p-5 pb-safe flex flex-col gap-4 max-h-[85vh] animate-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 rounded-full bg-[#D4C4B1] dark:bg-[#2A2E37] mx-auto sm:hidden" />
@@ -162,7 +173,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="إغلاق"
-            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+            className="inline-flex items-center justify-center rounded-full min-w-[44px] min-h-[44px] text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A32] transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -194,7 +205,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="ابحث عن مدينة..."
-            className="w-full rounded-2xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] pr-10 pl-4 py-2.5 min-h-[44px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/70 dark:placeholder:text-[#A9ABB4]/70 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+            className="w-full rounded-2xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] pr-10 pl-4 py-2.5 min-h-[44px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/70 dark:placeholder:text-[#A9ABB4]/70 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
           />
         </div>
 
@@ -211,7 +222,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
           </p>
         )}
 
-        <ul className="overflow-y-auto flex-1 divide-y divide-[#D4C4B1]/50 dark:divide-[#2A2E37]/60">
+        <ul className="overflow-y-auto flex-1 divide-y divide-[#D4C4B1]/60 dark:divide-[#2A2E37]/80">
           {filteredCities.length === 0 ? (
             <li className="py-8 text-center text-sm text-[#504537] dark:text-[#A9ABB4]">
               لا توجد مدينة مطابقة لبحثك
@@ -225,7 +236,7 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
                   city.nameAr === selectedCity.nameAr);
 
               return (
-                <li key={city.id}>
+                <li key={city.id} className="cv-list-item">
                   <button
                     type="button"
                     onClick={() => {
@@ -235,17 +246,17 @@ export const CitySelectorModal: React.FC<CitySelectorModalProps> = ({
                     className={`w-full flex items-center justify-between px-3 py-3 min-h-[52px] rounded-xl text-start transition-colors ${
                       active
                         ? 'bg-[#F4B858]/15 text-[#191C23] dark:text-[#F5F6FA]'
-                        : 'hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]'
+                        : 'hover:bg-[#ECEDF8] dark:hover:bg-[#272A32]'
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <MapPin
-                        className={`w-4 h-4 shrink-0 ${
+                      <MihrabPinIcon
+                        className={`w-[18px] h-[18px] shrink-0 ${
                           active
                             ? 'text-[#805600] dark:text-[#F4B858]'
                             : 'text-[#504537] dark:text-[#A9ABB4]'
                         }`}
-                        aria-hidden="true"
+                        aria-hidden={true}
                       />
                       <div className="flex flex-col">
                         <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">

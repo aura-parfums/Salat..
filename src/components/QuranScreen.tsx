@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Award,
-  Bookmark,
-  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -11,18 +8,23 @@ import {
   Headphones,
   Loader2,
   Minus,
-  Moon,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Search,
-  Share2,
   SlidersHorizontal,
-  Sun,
-  Volume2,
   X,
 } from 'lucide-react';
+import {
+  CrescentMoonIcon,
+  MushafBookIcon,
+  RibbonBookmarkIcon,
+  RubElHizbAwardIcon,
+  ShareCardIcon,
+  SoundWaveOnIcon,
+  SunRadiantIcon,
+} from './SalatIcons';
 import {
   downloadFullQuranOffline,
   fetchMushafPage,
@@ -50,6 +52,12 @@ import {
 } from '../data/quranRewards';
 import { CelestialPeriod } from '../utils/prayerService';
 import { QuranRewardModal } from './QuranRewardModal';
+import {
+  buildAchievementsSummary,
+  claimNewlyUnlockedBadges,
+  PrayerLogMap,
+  STORAGE_PRAYER_LOG_KEY,
+} from '../utils/achievementsEngine';
 import { QuranAudioDownloadModal } from './QuranAudioDownloadModal';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
@@ -311,6 +319,18 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
     }
   };
 
+  const claimQuranNewBadges = useCallback((updated: QuranAchievements) => {
+    try {
+      const rawLogs = localStorage.getItem(STORAGE_PRAYER_LOG_KEY);
+      const logs = rawLogs ? (JSON.parse(rawLogs) as PrayerLogMap) : {};
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const summary = buildAchievementsSummary(logs, todayKey, updated);
+      return claimNewlyUnlockedBadges(summary.badges).filter((b) => b.category === 'quran');
+    } catch {
+      return [];
+    }
+  }, []);
+
   const markPageRead = useCallback((pageNum: number) => {
     setAchievements((prev) => {
       if (prev.readPages.includes(pageNum)) return prev;
@@ -323,18 +343,25 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
         khatmahCount: nextKhatmah,
       };
       saveAchievements(updated);
+      const newlyUnlockedBadges = claimQuranNewBadges(updated);
       if (reachedFullPages) {
-        setQuranReward(
-          getKhatmahRewardState({
+        triggerHaptic('milestone');
+        uiSounds.playQuranRewardSound(true);
+        setQuranReward({
+          ...getKhatmahRewardState({
             completedSurahsCount: updated.completedSurahs.length,
             readPagesCount: updated.readPages.length,
             khatmahCount: updated.khatmahCount,
-          })
-        );
+          }),
+          newlyUnlockedBadges,
+        });
+      } else if (newlyUnlockedBadges.length > 0) {
+        triggerHaptic('milestone');
+        uiSounds.playHonorRankUpSound();
       }
       return updated;
     });
-  }, []);
+  }, [claimQuranNewBadges]);
 
   const handleCompleteSurah = useCallback((surahNumber: number, surahName: string) => {
     const prev = achievementsRef.current;
@@ -351,30 +378,41 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
     };
     setAchievements(updated);
     saveAchievements(updated);
-    triggerHaptic('celebrate');
-    uiSounds.playSuccessChime();
+    const newlyUnlockedBadges = claimQuranNewBadges(updated);
 
     if (completedAll114) {
-      setQuranReward(
-        getKhatmahRewardState({
+      triggerHaptic('milestone');
+      uiSounds.playQuranRewardSound(true);
+      setQuranReward({
+        ...getKhatmahRewardState({
           completedSurahsCount: updated.completedSurahs.length,
           readPagesCount: updated.readPages.length,
           khatmahCount: updated.khatmahCount,
-        })
-      );
+        }),
+        newlyUnlockedBadges,
+      });
       return;
     }
 
-    setQuranReward(
-      getSurahRewardState({
+    if (newlyUnlockedBadges.length > 0) {
+      triggerHaptic('milestone');
+      uiSounds.playHonorRankUpSound();
+    } else {
+      triggerHaptic('celebrate');
+      uiSounds.playQuranRewardSound(false);
+    }
+
+    setQuranReward({
+      ...getSurahRewardState({
         surahNumber,
         surahName,
         completedSurahsCount: updated.completedSurahs.length,
         readPagesCount: updated.readPages.length,
         khatmahCount: updated.khatmahCount,
-      })
-    );
-  }, []);
+      }),
+      newlyUnlockedBadges,
+    });
+  }, [claimQuranNewBadges]);
 
   const handleCompleteBlessedPassage = useCallback((passage: BlessedPassageShortcut) => {
     const prev = achievementsRef.current;
@@ -395,17 +433,26 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
     };
     setAchievements(updated);
     saveAchievements(updated);
-    triggerHaptic('celebrate');
+    const newlyUnlockedBadges = claimQuranNewBadges(updated);
 
-    setQuranReward(
-      getSpecialPassageRewardState({
+    if (newlyUnlockedBadges.length > 0) {
+      triggerHaptic('milestone');
+      uiSounds.playHonorRankUpSound();
+    } else {
+      triggerHaptic('celebrate');
+      uiSounds.playQuranRewardSound(false);
+    }
+
+    setQuranReward({
+      ...getSpecialPassageRewardState({
         passage,
         completedSurahsCount: updated.completedSurahs.length,
         readPagesCount: updated.readPages.length,
         khatmahCount: updated.khatmahCount,
-      })
-    );
-  }, []);
+      }),
+      newlyUnlockedBadges,
+    });
+  }, [claimQuranNewBadges]);
 
   const handleCompleteKhatmah = useCallback(() => {
     const prev = achievementsRef.current;
@@ -419,17 +466,19 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
     };
     setAchievements(updated);
     saveAchievements(updated);
-    triggerHaptic('celebrate');
-    uiSounds.playSuccessChime();
+    const newlyUnlockedBadges = claimQuranNewBadges(updated);
+    triggerHaptic('milestone');
+    uiSounds.playQuranRewardSound(true);
 
-    setQuranReward(
-      getKhatmahRewardState({
+    setQuranReward({
+      ...getKhatmahRewardState({
         completedSurahsCount: updated.completedSurahs.length,
         readPagesCount: updated.readPages.length,
         khatmahCount: updated.khatmahCount,
-      })
-    );
-  }, []);
+      }),
+      newlyUnlockedBadges,
+    });
+  }, [claimQuranNewBadges]);
 
   const handleStartNewKhatmah = useCallback(() => {
     const prev = achievementsRef.current;
@@ -1164,7 +1213,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       type="button"
                       onClick={stopAudio}
                       aria-label="إيقاف التلاوة نهائياً"
-                      className="inline-flex items-center justify-center w-11 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:opacity-85 transition-opacity"
+                      className="inline-flex items-center justify-center w-11 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:opacity-85 transition-opacity"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -1200,7 +1249,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   className={`inline-flex items-center justify-center sm:justify-start gap-1.5 w-11 sm:w-auto sm:px-3 py-2 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors ${
                     readerSettingsOpen
                       ? 'bg-[#F4B858]/20 border-[#F4B858]/60 text-[#805600] dark:text-[#FFD9A3]'
-                      : 'bg-[#ECEDF8] dark:bg-[#10131A] border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]'
+                      : 'bg-[#ECEDF8] dark:bg-[#1D2027] border-[#D4C4B1] dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA]'
                   }`}
                 >
                   <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
@@ -1212,17 +1261,17 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
             {/* Reader Options Drawer */}
             {readerSettingsOpen && (
               <div className="overflow-hidden animate-tab-enter">
-                <div className="pt-3 border-t border-[#D4C4B1]/50 dark:border-[#2A2E37] flex flex-col gap-3">
+                <div className="pt-3 border-t border-[#D4C4B1]/70 dark:border-[#2A2E37] flex flex-col gap-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] flex items-center gap-1.5">
-                      <Volume2 className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                      <SoundWaveOnIcon className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
                       <span>القارئ:</span>
                     </span>
                     <select
                       aria-label="اختيار القارئ"
                       value={reciterId}
                       onChange={(e) => handleReciterChange(e.target.value)}
-                      className="sm:w-72 rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/70 dark:border-[#2A2E37] px-3 py-2.5 min-h-[44px] text-sm font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+                      className="sm:w-72 rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2.5 min-h-[44px] text-sm font-medium text-[#191C23] dark:text-[#F5F6FA] focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
                     >
                       {QURAN_RECITERS.map((r) => (
                         <option key={r.id} value={r.id}>
@@ -1242,7 +1291,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                           type="button"
                           onClick={() => handleChangeFontSize(-1)}
                           disabled={fontSize <= FONT_SIZE_STEPS[0]}
-                          className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
+                          className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
                         >
                           <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>تصغير</span>
@@ -1251,7 +1300,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                           type="button"
                           onClick={() => handleChangeFontSize(1)}
                           disabled={fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]}
-                          className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
+                          className="inline-flex items-center gap-1 px-3 py-2 min-h-[44px] rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-35"
                         >
                           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>تكبير</span>
@@ -1263,7 +1312,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       <span className="text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]">
                         لون الورق:
                       </span>
-                      <div className="inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#10131A] p-1 border border-[#D4C4B1]/60 dark:border-[#2A2E37]">
+                      <div className="inline-flex items-center rounded-xl bg-[#ECEDF8] dark:bg-[#1D2027] p-1 border border-[#D4C4B1] dark:border-[#2A2E37]">
                         <button
                           type="button"
                           onClick={() => handleSetPaperMode('classic')}
@@ -1296,7 +1345,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
             {/* Selected / Reciting Ayah Action Strip */}
             {(selectedAyah || activeRecitingAyah || audioError) && (
               <div className="overflow-hidden animate-tab-enter">
-                <div className="rounded-xl bg-[#ECEDF8]/90 dark:bg-[#10131A] border border-[#D4C4B1]/50 dark:border-[#2A2E37] p-3 flex flex-col gap-2.5 text-xs sm:text-sm">
+                <div className="rounded-xl bg-[#ECEDF8]/90 dark:bg-[#1D2027] border border-[#D4C4B1] dark:border-[#2A2E37] p-3 flex flex-col gap-2.5 text-xs sm:text-sm">
                   <div className="flex items-center justify-between gap-2">
                     {audioError ? (
                       <span className="text-[#BA1A1A] dark:text-[#FFB4AB] font-medium">{audioError}</span>
@@ -1339,7 +1388,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                             : 'bg-[#F4B858] text-[#281800] hover:opacity-90'
                         }`}
                       >
-                        <Bookmark className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        <RibbonBookmarkIcon className="w-4 h-4" aria-hidden="true" />
                         <span>
                           {progress.hasExplicitPin &&
                           progress.globalAyahNumber === selectedAyah.number
@@ -1367,9 +1416,9 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                           });
                         }}
                         aria-label="مشاركة الآية كبطاقة"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/75 dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] px-3.5 py-2 min-h-[40px] text-xs font-bold hover:border-[#F4B858] active:scale-[0.97] transition-[transform,border-color]"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] text-[#805600] dark:text-[#FFD9A3] px-3.5 py-2 min-h-[40px] text-xs font-bold hover:border-[#F4B858] active:scale-[0.97] transition-[transform,border-color]"
                       >
-                        <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <ShareCardIcon className="w-4 h-4" aria-hidden="true" />
                         <span>مشاركة</span>
                       </button>
                     </div>
@@ -1581,7 +1630,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                         aria-label={`الآية ${ayah.numberInSurah}`}
                       >
                         {isSavedPin && (
-                          <Bookmark className="w-3 h-3 inline fill-current" aria-hidden="true" />
+                          <RibbonBookmarkIcon className="w-3.5 h-3.5 inline" aria-hidden="true" />
                         )}
                         <span>﴿{ayah.numberInSurah.toLocaleString('ar-EG')}﴾</span>
                       </span>{' '}
@@ -1602,7 +1651,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       onClick={() => handleCompleteBlessedPassage(passage)}
                       className="inline-flex items-center gap-2 rounded-xl bg-[#F4B858]/18 border border-[#F4B858]/45 px-4 py-2.5 min-h-[44px] text-xs sm:text-sm font-bold text-[#805600] dark:text-[#FFD9A3] hover:bg-[#F4B858]/28 transition-colors"
                     >
-                      <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <RubElHizbAwardIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>أتممت قراءة {passage.titleAr}</span>
                     </button>
                   ))}
@@ -1623,7 +1672,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                         {alreadyDone ? (
                           <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                         ) : (
-                          <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <RubElHizbAwardIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                         )}
                         <span>
                           {alreadyDone
@@ -1640,7 +1689,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       onClick={handleCompleteKhatmah}
                       className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] px-4 py-2.5 min-h-[44px] text-sm font-bold shadow-sm hover:opacity-95 transition-opacity"
                     >
-                      <Award className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <RubElHizbAwardIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>أتممت ختم القرآن الكريم</span>
                     </button>
                   )}
@@ -1806,9 +1855,9 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 className="inline-flex items-center justify-center rounded-xl bg-[#F3EDE0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] text-[#805600] dark:text-[#F4B858] w-11 h-11"
               >
                 {theme === 'dark' ? (
-                  <Sun className="w-4 h-4" aria-hidden="true" />
+                  <SunRadiantIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                 ) : (
-                  <Moon className="w-4 h-4" aria-hidden="true" />
+                  <CrescentMoonIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                 )}
               </button>
             )}
@@ -1844,7 +1893,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   </div>
 
                   <span className="w-11 h-11 rounded-xl bg-[#FAF7F0] dark:bg-[#10131A] border border-[#DFD5C3] dark:border-[#242936] flex items-center justify-center shrink-0 text-[#805600] dark:text-[#F4B858]">
-                    <Bookmark className="w-5 h-5 fill-current" aria-hidden="true" />
+                    <RibbonBookmarkIcon className="w-5 h-5" aria-hidden="true" />
                   </span>
                 </div>
 
@@ -1893,7 +1942,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   }}
                   className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#281800] px-5 py-3 min-h-[48px] text-sm font-bold hover:opacity-95 active:opacity-85 transition-opacity"
                 >
-                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <MushafBookIcon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                   <span>متابعة القراءة</span>
                   <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
@@ -1967,7 +2016,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   className="flex items-center gap-3 min-w-0 text-start flex-1"
                 >
                   <span className="w-9 h-9 rounded-xl bg-[#F4B858]/20 text-[#F4B858] dark:text-[#805600] flex items-center justify-center shrink-0">
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    <SoundWaveOnIcon className="w-[18px] h-[18px]" aria-hidden="true" />
                   </span>
                   <div className="flex flex-col min-w-0">
                     <span className="text-[11px] font-bold text-[#FFD9A3] dark:text-[#805600]">
@@ -2122,7 +2171,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 </div>
               ) : listError ? (
                 <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] p-8 flex flex-col items-center text-center gap-4">
-                  <BookOpen className="w-7 h-7 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                  <MushafBookIcon className="w-8 h-8 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
                   <p className="text-sm text-[#191C23] dark:text-[#F5F6FA]">{listError}</p>
                   <button
                     type="button"
@@ -2194,8 +2243,8 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                                 />
                               )}
                               {isCurrentSurah ? (
-                                <Bookmark
-                                  className="w-4 h-4 text-[#805600] dark:text-[#F4B858] fill-current shrink-0"
+                                <RibbonBookmarkIcon
+                                  className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0"
                                   aria-hidden="true"
                                 />
                               ) : (

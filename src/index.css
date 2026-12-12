@@ -10,13 +10,13 @@
   --font-quran: "Amiri", "IBM Plex Sans Arabic", serif;
 
   --color-light-primary: #805600;
-  --color-light-on-primary: #FFFFFF;
+  --color-light-on-primary: #F9F9FF;
   --color-light-primary-container: #F4B858;
   --color-light-on-primary-container: #281800;
   --color-light-surface: #F9F9FF;
   --color-light-surface-container-low: #F2F3FD;
   --color-light-surface-container: #ECEDF8;
-  --color-light-surface-container-high: #E6E8F2;
+  --color-light-surface-container-high: #E5E6F2;
   --color-light-on-surface: #191C23;
   --color-light-on-surface-variant: #504537;
   --color-light-outline-variant: #D4C4B1;
@@ -24,14 +24,14 @@
   --color-light-inverse-on-surface: #EFF0FA;
 
   --color-dark-primary: #FFD9A3;
-  --color-dark-on-primary: #442C00;
+  --color-dark-on-primary: #281800;
   --color-dark-primary-container: #F4B858;
   --color-dark-on-primary-container: #281800;
   --color-dark-surface: #10131A;
   --color-dark-surface-container-lowest: #0B0E15;
   --color-dark-surface-container-low: #191C23;
   --color-dark-surface-container: #1D2027;
-  --color-dark-surface-container-high: #272A31;
+  --color-dark-surface-container-high: #272A32;
   --color-dark-on-surface: #F5F6FA;
   --color-dark-on-surface-variant: #A9ABB4;
   --color-dark-outline-variant: #2A2E37;
@@ -67,6 +67,14 @@
   h1, h2, h3, .font-display, .font-headline, .font-title {
     font-family: "Cairo", sans-serif;
   }
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.bottom-safe-dock {
+  bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
 .contain-card {

@@ -1162,16 +1162,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     if (vibrator?.hasVibrator() == true) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             when (kind) {
+                                "milestone" -> vibrator.vibrate(
+                                    VibrationEffect.createWaveform(longArrayOf(0, 20, 44, 28, 56, 42), -1)
+                                )
                                 "celebrate" -> vibrator.vibrate(
-                                    VibrationEffect.createWaveform(longArrayOf(0, 22, 46, 32), -1)
+                                    VibrationEffect.createWaveform(longArrayOf(0, 22, 46, 34), -1)
+                                )
+                                "success" -> vibrator.vibrate(
+                                    VibrationEffect.createWaveform(longArrayOf(0, 16, 34, 22), -1)
                                 )
                                 else -> vibrator.vibrate(
-                                    VibrationEffect.createOneShot(20L, VibrationEffect.DEFAULT_AMPLITUDE)
+                                    VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE)
                                 )
                             }
                         } else {
                             @Suppress("DEPRECATION")
-                            vibrator.vibrate(if (kind == "celebrate") 45L else 20L)
+                            vibrator.vibrate(
+                                when (kind) {
+                                    "milestone" -> 60L
+                                    "celebrate" -> 45L
+                                    else -> 22L
+                                }
+                            )
                         }
                     } else {
                         webView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)

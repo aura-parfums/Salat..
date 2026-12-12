@@ -4,10 +4,10 @@ import {
   ArrowLeft,
   CheckCircle2,
   Download,
-  GitBranch,
-  Link2,
-  RefreshCw,
+  Lock,
+  Megaphone,
   Smartphone,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -18,11 +18,12 @@ import {
   MushafBookIcon,
   SunRadiantIcon,
   TasbihBeadsIcon,
+  WidgetMosaicIcon,
 } from './SalatIcons';
 import { CityLocation } from '../data/cities';
 import { HadithItem } from '../data/hadiths';
 import { DailyPrayerSchedule, MOSQUE_IMAGES } from '../utils/prayerService';
-import { AppScreenshotsGallery, RealAppHomePreview } from './AppScreenshotsGallery';
+import { AppScreenshotsGallery } from './AppScreenshotsGallery';
 import { WebPrayersView } from './WebPrayersView';
 import { QuranScreen } from './QuranScreen';
 import { AdhkarScreen } from './AdhkarScreen';
@@ -30,12 +31,8 @@ import { QuranMiniPlayerBar } from './QuranMiniPlayerBar';
 import { usePWAInstall } from './PWAInstallBanner';
 import { uiSounds } from '../utils/uiSounds';
 import { triggerHaptic } from '../utils/haptics';
-import {
-  getSavedGithubRepo,
-  normalizeGithubRepo,
-  saveGithubRepoLocal,
-} from '../utils/appUpdater';
-import appEmblemImg from '../assets/images/salat_luxury_crest_icon_1797008961857.jpg';
+import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
+import heroSanctuaryImg from '../assets/images/website_hero_sanctuary_v2_1797088716140.jpg';
 
 const CLIENT_ENV_APK_URL =
   ((import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? '').trim();
@@ -44,14 +41,11 @@ export type WebsiteSection = 'landing' | 'prayers' | 'quran' | 'adhkar';
 
 interface ApkMeta {
   available: boolean;
-  source?: 'github' | 'local' | 'env' | 'none';
+  source?: 'github' | 'local' | 'env' | 'custom' | 'none';
   downloadUrl: string | null;
-  directGithubUrl?: string | null;
   version: string;
-  versionCode?: number;
   minAndroid: string;
   sizeLabel: string;
-  githubRepo?: string;
 }
 
 interface WebsitePortalProps {
@@ -66,6 +60,7 @@ interface WebsitePortalProps {
   onOpenCityPicker: () => void;
   onOpenHadith: () => void;
   onEnterMobileAppPreview: () => void;
+  onOpenAdmin: () => void;
 }
 
 export const WebsitePortal: React.FC<WebsitePortalProps> = ({
@@ -80,6 +75,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   onOpenCityPicker,
   onOpenHadith,
   onEnterMobileAppPreview,
+  onOpenAdmin,
 }) => {
   const [section, setSection] = useState<WebsiteSection>('landing');
   const [visitedSections, setVisitedSections] = useState<Record<WebsiteSection, boolean>>({
@@ -89,10 +85,8 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     adhkar: false,
   });
   const [emblemFailed, setEmblemFailed] = useState(false);
-  const [savedRepo, setSavedRepo] = useState<string>(() => getSavedGithubRepo());
-  const [repoInput, setRepoInput] = useState<string>(() => getSavedGithubRepo());
-  const [repoSyncStatus, setRepoSyncStatus] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle');
-  const [repoFeedback, setRepoFeedback] = useState<string | null>(null);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [announcementText, setAnnouncementText] = useState('');
   const [apkMeta, setApkMeta] = useState<ApkMeta>({
     available: Boolean(CLIENT_ENV_APK_URL),
     source: CLIENT_ENV_APK_URL ? 'env' : 'none',
@@ -100,132 +94,61 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     version: '1.0.0',
     minAndroid: 'Android 7.0+',
     sizeLabel: '~18 MB',
-    githubRepo: getSavedGithubRepo(),
   });
   const [downloadModalOpen, setDownloadModalOpen] = useState(false);
   const { isInstallable, isInstalled, install } = usePWAInstall();
 
-  const fetchLatestApkMeta = async (repoOverride?: string) => {
-    const repo = normalizeGithubRepo(repoOverride ?? savedRepo);
-    const query = repo ? `?repo=${encodeURIComponent(repo)}` : '';
-    try {
-      const res = await fetch(`/api/v1/apk-meta${query}`, {
-        headers: { Accept: 'application/json' },
-      });
-      if (res.ok) {
-        const raw = (await res.text()).replace(/^\uFEFF/, '').trim();
-        if (raw.startsWith('{')) {
-          const data = JSON.parse(raw) as ApkMeta;
-          if (data.githubRepo && !savedRepo) {
-            setSavedRepo(data.githubRepo);
-            setRepoInput(data.githubRepo);
-          }
-          if (data.available && data.downloadUrl) {
-            setApkMeta(data);
-            return data;
-          }
-          if (CLIENT_ENV_APK_URL) {
-            const patched = {
-              ...data,
-              available: true,
-              downloadUrl: CLIENT_ENV_APK_URL,
-            };
-            setApkMeta(patched);
-            return patched;
-          }
-          setApkMeta(data);
-          return data;
-        }
-      }
-    } catch {
-      // Fallback below
-    }
+  useEffect(() => {
+    let active = true;
 
-    // Direct GitHub Releases check if server endpoint isn't available (static hosting fallback)
-    if (repo) {
+    const loadPublicConfig = async () => {
       try {
-        const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-          headers: { Accept: 'application/vnd.github+json' },
-        });
-        if (ghRes.ok) {
-          const release = (await ghRes.json()) as {
-            tag_name?: string;
-            assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>;
-          };
-          const apkAsset =
-            release.assets?.find((a) => a.name?.toLowerCase() === 'salat-latest.apk') ||
-            release.assets?.find((a) => a.name?.toLowerCase().endsWith('.apk'));
-          if (apkAsset?.browser_download_url) {
-            const version = String(release.tag_name || '1.0.0').replace(/^v/i, '');
-            const sizeLabel = apkAsset.size
-              ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB`
-              : '~18 MB';
-            const nextMeta: ApkMeta = {
-              available: true,
-              source: 'github',
-              downloadUrl: apkAsset.browser_download_url,
-              directGithubUrl: apkAsset.browser_download_url,
-              version,
-              minAndroid: 'Android 7.0+',
-              sizeLabel,
-              githubRepo: repo,
-            };
-            setApkMeta(nextMeta);
-            return nextMeta;
+        const [metaRes, siteRes] = await Promise.all([
+          fetch('/api/v1/apk-meta', { headers: { Accept: 'application/json' } }).catch(() => null),
+          fetch('/api/v1/site-config', { headers: { Accept: 'application/json' } }).catch(() => null),
+        ]);
+
+        if (active && siteRes?.ok) {
+          const siteData = (await siteRes.json()) as { announcementText?: string };
+          if (typeof siteData.announcementText === 'string') {
+            setAnnouncementText(siteData.announcementText.trim());
+          }
+        }
+
+        if (active && metaRes?.ok) {
+          const raw = (await metaRes.text()).replace(/^\uFEFF/, '').trim();
+          if (raw.startsWith('{')) {
+            const data = JSON.parse(raw) as ApkMeta;
+            if (data.available && data.downloadUrl) {
+              setApkMeta(data);
+              return;
+            }
+            if (CLIENT_ENV_APK_URL) {
+              setApkMeta({
+                ...data,
+                available: true,
+                source: 'env',
+                downloadUrl: CLIENT_ENV_APK_URL,
+              });
+              return;
+            }
+            setApkMeta(data);
           }
         }
       } catch {
-        // Ignore
+        // Fallback to static build config silently
       }
-    }
-    return null;
-  };
+    };
 
-  useEffect(() => {
-    void fetchLatestApkMeta();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void loadPublicConfig();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleSaveGithubRepo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = normalizeGithubRepo(repoInput);
-    if (!normalized) {
-      setRepoSyncStatus('error');
-      setRepoFeedback('أدخل اسم المستودع بهذا الشكل: username/salat أو رابط GitHub الكامل');
-      return;
-    }
-
-    setRepoSyncStatus('loading');
-    setRepoFeedback(null);
-    saveGithubRepoLocal(normalized);
-    setSavedRepo(normalized);
-
-    try {
-      await fetch('/api/v1/apk-source', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ githubRepo: normalized }),
-      });
-    } catch {
-      // Saved locally even on static hosts
-    }
-
-    const meta = await fetchLatestApkMeta(normalized);
-    if (meta?.available) {
-      setRepoSyncStatus('ok');
-      setRepoFeedback(
-        `تم الربط بنجاح — جاهز لتحميل الإصدار ${meta.version} تلقائياً عند كل بناء على GitHub`
-      );
-      triggerHaptic('success');
-    } else {
-      setRepoSyncStatus('ok');
-      setRepoFeedback(
-        `تم حفظ المستودع (${normalized}). فور انتهاء أول Build على GitHub سيظهر رابط التحميل هنا تلقائياً.`
-      );
-    }
-  };
-
   const navigateTo = (target: WebsiteSection) => {
+    triggerHaptic('tap');
+    uiSounds.playSoftTap();
     setVisitedSections((prev) => (prev[target] ? prev : { ...prev, [target]: true }));
     setSection(target);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -268,6 +191,14 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
   return (
     <div className="min-h-screen w-full bg-[#F9F9FF] dark:bg-[#10131A] text-[#191C23] dark:text-[#F5F6FA] flex flex-col">
+      {/* Optional Admin Announcement Banner */}
+      {announcementText && (
+        <div className="bg-[#191C23] dark:bg-[#1B202C] text-[#F5F6FA] border-b border-[#F4B858]/30 px-4 py-2 text-center text-xs font-medium flex items-center justify-center gap-2">
+          <Megaphone className="w-3.5 h-3.5 text-[#F4B858] shrink-0" aria-hidden="true" />
+          <span>{announcementText}</span>
+        </div>
+      )}
+
       {/* Clean 3-Zone Top Header */}
       <header className="sticky top-0 z-40 border-b border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD]/[0.98] dark:bg-[#10131A]/[0.98]">
         <div className="max-w-5xl mx-auto px-5 sm:px-6 h-16 flex items-center justify-between gap-6">
@@ -282,10 +213,10 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 alt="أيقونة تطبيق صلاتك"
                 referrerPolicy="no-referrer"
                 onError={() => setEmblemFailed(true)}
-                className="w-8 h-8 rounded-lg object-cover border border-[#D4C4B1]/50 dark:border-[#F4B858]/30 shrink-0"
+                className="w-9 h-9 rounded-xl object-cover border border-[#D4C4B1]/50 dark:border-[#F4B858]/35 shrink-0"
               />
             ) : (
-              <span className="w-8 h-8 rounded-lg bg-[#191C23] border border-[#F4B858]/40 inline-flex items-center justify-center text-[#F4B858] font-display font-bold text-sm">
+              <span className="w-9 h-9 rounded-xl bg-[#191C23] border border-[#F4B858]/40 inline-flex items-center justify-center text-[#F4B858] font-display font-bold text-sm">
                 ص
               </span>
             )}
@@ -327,14 +258,23 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             })}
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={scrollToDownload}
+              onClick={onEnterMobileAppPreview}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F9F9FF] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] px-3.5 py-2 min-h-[40px] text-xs font-semibold hover:border-[#F4B858] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+              <span>دخول للتطبيق</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadClick}
               className="inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2 min-h-[40px] text-xs sm:text-sm font-bold hover:opacity-90 active:scale-[0.97] transition-[transform,opacity] whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>تحميل التطبيق</span>
+              <span>تحميل APK</span>
             </button>
           </div>
         </div>
@@ -342,78 +282,91 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
 
       {/* Main Views */}
       <main className="flex-1 w-full">
-        {/* VIEW 1: Calm, Simplified Landing Showcase & GitHub-Synced APK Download */}
+        {/* VIEW 1: Calm, Simplified Landing Showcase */}
         <div className={section === 'landing' ? 'block' : 'hidden'}>
           {/* HERO SECTION */}
           <section className="border-b border-[#D4C4B1]/50 dark:border-[#2A2E37]/80">
-            <div className="max-w-5xl mx-auto px-5 sm:px-6 py-12 sm:py-16">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-                <div className="lg:col-span-7 flex flex-col items-start text-start">
-                  <span className="text-xs sm:text-sm font-semibold text-[#805600] dark:text-[#F4B858] mb-3">
+            <div className="max-w-5xl mx-auto px-5 sm:px-6 py-10 sm:py-14">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                <div className="lg:col-span-6 flex flex-col items-start text-start">
+                  <span className="text-xs sm:text-sm font-semibold text-[#805600] dark:text-[#F4B858] mb-2.5">
                     تطبيق صلاتك للأندرويد · الإصدار {apkMeta.version}
                   </span>
 
-                  <h1 className="font-display text-[clamp(2rem,3.6vw,3.1rem)] leading-[1.22] font-bold text-[#191C23] dark:text-[#F5F6FA] text-balance">
+                  <h1 className="font-display text-[clamp(2rem,3.6vw,3rem)] leading-[1.22] font-bold text-[#191C23] dark:text-[#F5F6FA] text-balance">
                     صلاتك في وقتها، بهدوء وبساطة
                   </h1>
 
                   <p className="mt-4 max-w-xl font-body text-base leading-[1.85] text-[#504537] dark:text-[#A9ABB4]">
-                    أذان دقيق، تذكير متكرر أو قفل تركيز، مصحف كامل، وأذكار ومسبحة خفيفة — تعمل حتى عند إطفاء الشاشة وبدون إنترنت أو إعلانات.
+                    أذان دقيق يعمل حتى عند إطفاء الشاشة، مصحف كامل بالرسم العثماني، أذكار يختفي مكتملها تلقائياً، وويدجت للشاشة الرئيسية — بلا إعلانات.
                   </p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <button
                       type="button"
-                      onClick={handleDownloadClick}
+                      onClick={onEnterMobileAppPreview}
                       className="inline-flex items-center justify-center gap-2.5 rounded-2xl bg-[#F4B858] text-[#281800] px-6 py-3.5 min-h-[50px] text-sm sm:text-base font-bold hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] w-full sm:w-auto"
                     >
-                      <Download className="w-5 h-5" aria-hidden="true" />
-                      <span>
-                        {apkMeta.available
-                          ? `تحميل التطبيق v${apkMeta.version} (${apkMeta.sizeLabel})`
-                          : 'تحميل تطبيق الأندرويد (APK)'}
-                      </span>
+                      <Smartphone className="w-5 h-5" aria-hidden="true" />
+                      <span>دخول للتطبيق</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={onEnterMobileAppPreview}
+                      onClick={handleDownloadClick}
                       className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] text-[#191C23] dark:text-[#F5F6FA] px-5 py-3.5 min-h-[50px] text-sm font-semibold hover:border-[#F4B858] w-full sm:w-auto"
                     >
-                      <Smartphone className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
-                      <span>فتح تجربة الموبايل</span>
+                      <Download className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                      <span>
+                        {apkMeta.available
+                          ? `تحميل الأندرويد v${apkMeta.version}`
+                          : 'تحميل نسخة الأندرويد (APK)'}
+                      </span>
                     </button>
                   </div>
 
                   <p className="mt-4 text-xs text-[#504537] dark:text-[#A9ABB4] tabular-nums">
-                    {apkMeta.minAndroid} · تحديث تلقائي مع GitHub · مجاني بلا إعلانات
+                    {apkMeta.minAndroid} · ويدجت مسبحة ومواقيت · مجاني بلا إعلانات
                   </p>
                 </div>
 
-                {/* Live Mobile App Preview Frame */}
-                <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                  <div className="relative rounded-[42px] bg-[#0B0E15] p-2.5 border-[3px] border-[#2A2E37] shadow-[0_24px_56px_rgba(10,14,26,0.3)]">
-                    <div aria-hidden="true" className="mx-auto mb-2 w-16 h-1.5 rounded-full bg-[#242936]" />
-                    <div
-                      className="relative overflow-hidden rounded-[30px] border border-white/10 bg-[#10131A]"
-                      style={{ width: 285, height: 574 }}
-                    >
-                      <div
-                        style={{
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                          width: 390,
-                          height: 786,
-                          transform: 'scale(0.730769)',
-                          transformOrigin: 'top left',
-                        }}
-                      >
-                        <RealAppHomePreview
-                          city={city}
-                          now={now}
-                          schedule={schedule}
-                          hadithPreview={currentHadith.preview}
+                {/* New Architectural Hero Visual with Live Next Prayer Overlay */}
+                <div className="lg:col-span-6">
+                  <div className="relative rounded-3xl overflow-hidden border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#10131A] shadow-[0_24px_60px_rgba(10,14,26,0.28)] aspect-[16/10]">
+                    {!heroImgFailed ? (
+                      <img
+                        src={heroSanctuaryImg}
+                        alt="مسجد هادئ وقت الغروب"
+                        referrerPolicy="no-referrer"
+                        onError={() => setHeroImgFailed(true)}
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#191C23] via-[#281800] to-[#10131A]" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0D1017] via-[#0D1017]/40 to-transparent" />
+
+                    <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex items-end justify-between gap-4 text-[#F5F6FA]">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-xs font-semibold text-[#F4B858]">
+                          الصلاة القادمة في {city.nameAr}
+                        </span>
+                        <div className="flex items-baseline gap-2.5">
+                          <span className="font-display text-2xl sm:text-3xl font-bold">
+                            {schedule.nextPrayer.nameAr}
+                          </span>
+                          <span className="font-display text-lg font-bold text-[#FFD9A3] tabular-nums">
+                            {schedule.nextPrayer.formatted12h}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <img
+                          src={appEmblemImg}
+                          alt="شعار صلاتك"
+                          referrerPolicy="no-referrer"
+                          className="w-11 h-11 rounded-2xl object-cover border border-[#F4B858]/45 shadow-lg"
                         />
                       </div>
                     </div>
@@ -478,35 +431,35 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             </div>
           </section>
 
-          {/* 3 SIMPLE PILLARS */}
-          <section className="max-w-5xl mx-auto px-5 sm:px-6 py-14">
-            <h2 className="font-display text-2xl font-bold text-[#191C23] dark:text-[#F5F6FA] mb-6">
-              كل ما تحتاجه في تطبيق واحد بسيط
+          {/* 3 SIMPLE PILLARS + ANDROID WIDGETS HIGHLIGHT */}
+          <section className="max-w-5xl mx-auto px-5 sm:px-6 py-12 sm:py-14 flex flex-col gap-6">
+            <h2 className="font-display text-2xl font-bold text-[#191C23] dark:text-[#F5F6FA]">
+              بسيط في يومك، دقيق في صلاتك
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {[
                 {
                   num: '٠١',
                   title: 'أذان يعمل والشاشة مطفئة',
-                  body: 'يصدح الأذان في وقته مع خيار قفل الشاشة أو التذكير المتكرر حتى تؤكد صلاتك.',
+                  body: 'يصدح الأذان في وقته مع خيار قفل التركيز أو التذكير المتكرر حتى تؤكد أداء صلاتك.',
                 },
                 {
                   num: '٠٢',
-                  title: 'مصحف وأذكار ومسبحة وويدجت',
-                  body: 'أذكار يختفي مكتملها تلقائياً، مسبحة دائرية مع ويدجت للشاشة الرئيسية، وتلاوة في الخلفية.',
+                  title: 'مصحف وأذكار سهلة',
+                  body: 'مصحف المدينة للاستماع والقراءة دون إنترنت، وأذكار يختفي ما أتممته تلقائياً لتصفو الصفحة.',
                 },
                 {
                   num: '٠٣',
-                  title: 'تحديث تلقائي مرتبط بـ GitHub',
-                  body: 'فور بناء نسخة جديدة على GitHub تصل تلقائياً للموقع وتُحدَّث داخل التطبيق بلمسة واحدة.',
+                  title: 'تخصيص الألوان بالكامل',
+                  body: 'اختر ألوانك الخاصة أو بدّل بين الوضعين الليلي والنهاري وتفعيل الوضع الخفيف.',
                 },
               ].map((step) => (
                 <div
                   key={step.num}
-                  className="rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-6 flex flex-col gap-2.5"
+                  className="rounded-3xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 flex flex-col gap-2"
                 >
-                  <span className="font-display text-xl font-bold text-[#805600] dark:text-[#F4B858]">
+                  <span className="font-display text-lg font-bold text-[#805600] dark:text-[#F4B858]">
                     {step.num}
                   </span>
                   <h3 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
@@ -518,6 +471,31 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 </div>
               ))}
             </div>
+
+            {/* Android Home Screen Widgets Discovery Card */}
+            <div className="rounded-3xl border border-[#F4B858]/40 bg-[#F2F3FD] dark:bg-[#161B26] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <span className="w-11 h-11 rounded-2xl bg-[#F4B858]/15 border border-[#F4B858]/35 text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0">
+                  <WidgetMosaicIcon className="w-5 h-5" aria-hidden={true} />
+                </span>
+                <div className="flex flex-col gap-1">
+                  <h3 className="font-title text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                    يتضمن التطبيق ويدجت (Widgets) للشاشة الرئيسية للأندرويد
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#504537] dark:text-[#A9ABB4] leading-relaxed">
+                    أضف <strong>ويدجت المسبحة التفاعلي</strong> للتسبيح من خارج التطبيق، أو{' '}
+                    <strong>ويدجت مواقيت الصلاة الدائري</strong> لمعرفة الصلاة القادمة مباشرة على شاشة هاتفك الرئيسية.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadClick}
+                className="shrink-0 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2.5 min-h-[44px] text-xs font-bold hover:opacity-90"
+              >
+                جرّب في الأندرويد
+              </button>
+            </div>
           </section>
 
           {/* APP SCREENSHOTS GALLERY */}
@@ -528,171 +506,71 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             hadithPreview={currentHadith.preview}
           />
 
-          {/* DIRECT WEB TOOLS */}
-          <section className="max-w-5xl mx-auto px-5 sm:px-6 py-10">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <button
-                type="button"
-                onClick={() => navigateTo('prayers')}
-                className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  <KaabaQiblaIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden={true} />
-                  <div>
-                    <div className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      المواقيت والقبلة
-                    </div>
-                    <div className="text-xs text-[#504537] dark:text-[#A9ABB4]">{city.nameAr}</div>
-                  </div>
-                </div>
-                <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4]" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('quran')}
-                className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  <MushafBookIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden={true} />
-                  <div>
-                    <div className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      المصحف الشريف
-                    </div>
-                    <div className="text-xs text-[#504537] dark:text-[#A9ABB4]">قراءة واستماع</div>
-                  </div>
-                </div>
-                <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4]" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigateTo('adhkar')}
-                className="group text-start rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] p-5 hover:border-[#F4B858] flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3">
-                  <TasbihBeadsIcon className="w-6 h-6 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden={true} />
-                  <div>
-                    <div className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      الأذكار والمسبحة
-                    </div>
-                    <div className="text-xs text-[#504537] dark:text-[#A9ABB4]">يختفي المكتمل تلقائياً</div>
-                  </div>
-                </div>
-                <ArrowLeft className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4]" aria-hidden="true" />
-              </button>
-            </div>
-          </section>
-
-          {/* DEDICATED APK DOWNLOAD & GITHUB AUTO-SYNC SECTION */}
+          {/* CLEAN APK DOWNLOAD CALLOUT */}
           <section
             id="download"
-            aria-label="تحميل تطبيق صلاتك وربطه بـ GitHub"
-            className="max-w-5xl mx-auto px-5 sm:px-6 py-12 sm:py-16"
+            aria-label="تحميل تطبيق صلاتك للأندرويد"
+            className="max-w-5xl mx-auto px-5 sm:px-6 pb-14"
           >
-            <div className="rounded-3xl bg-[#10131A] text-[#F5F6FA] border border-[#F4B858]/35 p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              <div className="lg:col-span-6 flex flex-col items-start gap-4">
-                <span className="text-xs font-semibold text-[#FFD9A3]">
-                  النسخة الرسمية للأندرويد · تحديث تلقائي
-                </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F6FA]">
-                  حمّل تطبيق صلاتك على هاتفك
-                </h2>
-                <p className="text-sm text-[#A9ABB4] leading-relaxed">
-                  عند كل بناء جديد على GitHub ينشر التطبيق نسخته هنا مباشرة ويُرسل تنبيه التحديث داخل التطبيق بلمسة واحدة دون الحاجة للكمبيوتر.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleDownloadClick}
-                    className="inline-flex items-center justify-center gap-2.5 rounded-2xl bg-[#F4B858] text-[#281800] px-6 py-3.5 min-h-[50px] text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-[transform,opacity]"
-                  >
-                    <Download className="w-5 h-5" aria-hidden="true" />
-                    <span>
-                      {apkMeta.available
-                        ? `تحميل APK الآن (v${apkMeta.version} · ${apkMeta.sizeLabel})`
-                        : `تحميل تطبيق صلاتك (${apkMeta.version})`}
-                    </span>
-                  </button>
-
-                  {!isInstalled && isInstallable && (
-                    <button
-                      type="button"
-                      onClick={() => void install()}
-                      className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#F4B858]/45 bg-[#F4B858]/10 text-[#FFD9A3] px-4 py-3.5 min-h-[50px] text-xs font-bold"
-                    >
-                      <Download className="w-4 h-4" aria-hidden="true" />
-                      <span>تثبيت نسخة الويب</span>
-                    </button>
+            <div className="rounded-3xl bg-[#10131A] text-[#F5F6FA] border border-[#F4B858]/35 p-6 sm:p-9 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <img
+                  src={appEmblemImg}
+                  alt="شعار تطبيق صلاتك"
+                  referrerPolicy="no-referrer"
+                  className="w-16 h-16 rounded-2xl object-cover border border-[#F4B858]/40 shrink-0 hidden sm:block"
+                />
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#FFD9A3]">
+                    النسخة الرسمية للأندرويد · الإصدار {apkMeta.version}
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F5F6FA]">
+                    حمّل تطبيق صلاتك على هاتفك
+                  </h2>
+                  <p className="text-sm text-[#A9ABB4] leading-relaxed max-w-xl">
+                    يعمل بالأذان والتنبيهات في الخلفية مع ويدجت المسبحة والصلوات للشاشة الرئيسية، مع تحديث تلقائي داخل التطبيق فور صدور أي نسخة جديدة.
+                  </p>
+                  {apkMeta.available && (
+                    <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400 pt-0.5">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>متاح للتحميل المباشر ({apkMeta.sizeLabel})</span>
+                    </p>
                   )}
                 </div>
-
-                {apkMeta.source === 'github' && apkMeta.githubRepo && (
-                  <p className="inline-flex items-center gap-1.5 text-xs text-emerald-400">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>مرتبط تلقائياً بمستودع {apkMeta.githubRepo}</span>
-                  </p>
-                )}
               </div>
 
-              {/* GitHub Auto-Sync Connection Box */}
-              <div className="lg:col-span-6 rounded-2xl bg-[#191C23] border border-[#2A2E37] p-5 flex flex-col gap-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-title text-sm font-bold text-[#FFD9A3] flex items-center gap-2">
-                    <GitBranch className="w-4 h-4" aria-hidden="true" />
-                    <span>الربط التلقائي مع GitHub</span>
-                  </h3>
-                  {savedRepo && (
-                    <button
-                      type="button"
-                      onClick={() => void fetchLatestApkMeta()}
-                      aria-label="تحديث حالة البناء من GitHub"
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#A9ABB4] hover:text-[#F5F6FA]"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>فحص الآن</span>
-                    </button>
-                  )}
-                </div>
+              <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleDownloadClick}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] px-6 py-3.5 min-h-[50px] text-sm font-bold hover:opacity-90 active:scale-[0.98] transition-[transform,opacity]"
+                >
+                  <Download className="w-5 h-5" aria-hidden="true" />
+                  <span>
+                    {apkMeta.available
+                      ? `تحميل APK (v${apkMeta.version})`
+                      : 'تحميل تطبيق الأندرويد'}
+                  </span>
+                </button>
 
-                <p className="text-xs text-[#A9ABB4] leading-relaxed">
-                  أدخل رابط أو اسم مستودع GitHub الخاص بك ليرتبط الموقع به مباشرة؛ وبمجرد إتمام البناء في GitHub يتم توفير ملف الـ APK هنا وتحديث التطبيقات تلقائياً.
-                </p>
+                <button
+                  type="button"
+                  onClick={onEnterMobileAppPreview}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#2A2E37] bg-[#191C23] text-[#F5F6FA] px-5 py-3 min-h-[46px] text-xs font-semibold hover:border-[#F4B858]/60"
+                >
+                  <Sparkles className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
+                  <span>دخول للتطبيق من المتصفح</span>
+                </button>
 
-                <form onSubmit={(e) => void handleSaveGithubRepo(e)} className="flex flex-col sm:flex-row gap-2">
-                  <div className="relative flex-1">
-                    <Link2
-                      className="w-4 h-4 text-[#A9ABB4] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={repoInput}
-                      onChange={(e) => setRepoInput(e.target.value)}
-                      placeholder="username/salat-app"
-                      aria-label="اسم أو رابط مستودع GitHub"
-                      className="w-full rounded-xl bg-[#10131A] border border-[#2A2E37] ps-9 pe-3 py-2.5 min-h-[44px] text-xs text-[#F5F6FA] placeholder:text-[#A9ABB4]/60 focus:outline-none focus:border-[#F4B858]"
-                    />
-                  </div>
+                {!isInstalled && isInstallable && (
                   <button
-                    type="submit"
-                    disabled={repoSyncStatus === 'loading'}
-                    className="rounded-xl bg-[#F4B858] text-[#281800] px-4 py-2.5 min-h-[44px] text-xs font-bold shrink-0 disabled:opacity-60"
+                    type="button"
+                    onClick={() => void install()}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#F4B858]/40 bg-[#F4B858]/10 text-[#FFD9A3] px-4 py-2.5 min-h-[42px] text-xs font-bold"
                   >
-                    {repoSyncStatus === 'loading' ? 'جارٍ الربط...' : 'ربط تلقائي'}
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    <span>تثبيت نسخة الويب</span>
                   </button>
-                </form>
-
-                {repoFeedback && (
-                  <p
-                    className={`text-xs leading-relaxed ${
-                      repoSyncStatus === 'error' ? 'text-rose-400' : 'text-emerald-400'
-                    }`}
-                  >
-                    {repoFeedback}
-                  </p>
                 )}
               </div>
             </div>
@@ -757,7 +635,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <button
               type="button"
               onClick={onOpenCityPicker}
@@ -788,10 +666,19 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             <button
               type="button"
               onClick={onEnterMobileAppPreview}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#504537] dark:text-[#A9ABB4]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#191C23] dark:text-[#F5F6FA]"
             >
-              <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
-              <span>نسخة الموبايل</span>
+              <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+              <span>دخول للتطبيق</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1]/70 dark:border-[#2A2E37] bg-transparent px-3 py-2 min-h-[40px] text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden={true} />
+              <span>الإدارة</span>
             </button>
           </div>
         </div>
@@ -836,7 +723,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
         })}
       </nav>
 
-      {/* Modal when APK isn't attached yet: lets owner link GitHub repo directly in 1 step */}
+      {/* Clean Fallback Sheet when APK file isn't published yet */}
       {downloadModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -853,15 +740,18 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             >
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 rounded-xl bg-[#F4B858]/20 text-[#805600] dark:text-[#F4B858] inline-flex items-center justify-center shrink-0">
-                    <GitBranch className="w-5 h-5" aria-hidden="true" />
-                  </span>
+                  <img
+                    src={appEmblemImg}
+                    alt="صلاتك"
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-2xl object-cover border border-[#F4B858]/40 shrink-0"
+                  />
                   <div>
                     <h3 className="font-display text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                      ربط البناء التلقائي مع GitHub
+                      نسخة الأندرويد قيد النشر
                     </h3>
                     <p className="text-xs text-[#504537] dark:text-[#A9ABB4]">
-                      لتصلك ملفات APK فور بنائها تلقائياً
+                      سيتم توفير رابط تحميل APK مباشرة هنا فور صدور البناء
                     </p>
                   </div>
                 </div>
@@ -869,63 +759,41 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                   type="button"
                   onClick={() => setDownloadModalOpen(false)}
                   aria-label="إغلاق"
-                  className="w-11 h-11 rounded-full bg-[#ECEDF8] dark:bg-[#1D2027] text-[#504537] dark:text-[#A9ABB4] inline-flex items-center justify-center"
+                  className="w-10 h-10 rounded-full bg-[#ECEDF8] dark:bg-[#1D2027] text-[#504537] dark:text-[#A9ABB4] inline-flex items-center justify-center"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
-              <form onSubmit={(e) => void handleSaveGithubRepo(e)} className="flex flex-col gap-3">
-                <label className="text-xs text-[#504537] dark:text-[#CBD0DC] leading-relaxed">
-                  أدخل اسم مستودع GitHub (مثال: <span dir="ltr" className="font-mono">user/salat</span>) وسيتصل الموقع بالبناء الجديد تلقائياً:
-                </label>
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={repoInput}
-                  onChange={(e) => setRepoInput(e.target.value)}
-                  placeholder="username/salat-app"
-                  className="w-full rounded-xl bg-[#F9F9FF] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] px-3.5 py-2.5 min-h-[44px] text-xs text-[#191C23] dark:text-[#F5F6FA]"
-                />
-                {repoFeedback && (
-                  <p className={`text-xs ${repoSyncStatus === 'error' ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                    {repoFeedback}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  disabled={repoSyncStatus === 'loading'}
-                  className="w-full rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[46px] text-sm font-bold"
-                >
-                  {repoSyncStatus === 'loading' ? 'جارٍ الفحص والربط...' : 'حفظ والاتصال بـ GitHub'}
-                </button>
-              </form>
+              <p className="text-xs sm:text-sm text-[#504537] dark:text-[#CBD0DC] leading-relaxed mb-4">
+                يمكنك الدخول للتطبيق الآن عبر المتصفح وتجربة جميع الميزات (المواقيت، المصحف، الأذكار والمسبحة)، أو تثبيته على شاشة هاتفك فوراً.
+              </p>
 
-              <div className="mt-3 flex flex-col gap-2">
-                {apkMeta.available && apkMeta.downloadUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDownloadModalOpen(false);
-                      handleDownloadClick();
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-white py-3 min-h-[46px] text-sm font-bold"
-                  >
-                    <Download className="w-4 h-4" aria-hidden="true" />
-                    <span>تحميل APK الآن (v{apkMeta.version})</span>
-                  </button>
-                )}
-
+              <div className="flex flex-col gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setDownloadModalOpen(false);
                     onEnterMobileAppPreview();
                   }}
-                  className="w-full rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] py-2.5 min-h-[44px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] py-3 min-h-[48px] text-sm font-bold"
                 >
-                  معاينة تجربة الموبايل في المتصفح
+                  <Smartphone className="w-4 h-4" aria-hidden="true" />
+                  <span>دخول للتطبيق الآن</span>
                 </button>
+
+                {!isInstalled && isInstallable && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDownloadModalOpen(false);
+                      void install();
+                    }}
+                    className="w-full rounded-2xl border border-[#D4C4B1] dark:border-[#2A2E37] py-2.5 min-h-[44px] text-xs font-semibold text-[#191C23] dark:text-[#F5F6FA]"
+                  >
+                    تثبيت كتطبيق ويب على الهاتف
+                  </button>
+                )}
               </div>
             </div>
           </div>,

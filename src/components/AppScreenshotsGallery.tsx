@@ -86,10 +86,10 @@ const SHOWCASE_SCREENS: ShowcaseScreenMeta[] = [
     id: 'adhkar',
     num: '05',
     shortLabelAr: 'المسبحة',
-    titleAr: 'الأذكار اليومية والمسبحة الكهرمانية',
+    titleAr: 'الأذكار اليومية والمسبحة الدائرية',
     subtitleAr:
-      'أذكار الصباح والمساء وبعد الصلاة ووِرد يومي متجدد، مع مسبحة دائرية بخرزات مضيئة تدور مع كل تسبيحة.',
-    highlightAr: 'تسبيح ٣٣/٣٣/٣٤ · تسبيح مفتوح · صوت نقر واهتزاز لطيف',
+      'أذكار الصباح والمساء وبعد الصلاة يختفي مكتملها تلقائياً لتصفو أمامك، مع مسبحة دائرية وويدجت للأندرويد.',
+    highlightAr: 'تسبيح ٣٣/٣٣/٣٤ · تسبيح مفتوح · ويدجت للشاشة الرئيسية',
   },
 ];
 
@@ -104,7 +104,7 @@ const CELESTIAL_STARS = [
   { cx: 294, cy: 72, r: 1.2 },
 ];
 
-const MINARET_IMAGE = '/src/assets/images/minaret_clean_1796944876471.jpg';
+const MINARET_IMAGE = '/src/assets/images/adhan_minaret_night_v2_1797088717267.jpg';
 
 function renderPrayerPeriodIcon(prayerId: PrayerId, isNext: boolean) {
   const cls = `w-4 h-4 shrink-0 ${isNext ? 'text-[#805600]' : 'text-[#D5B77E]/80'}`;

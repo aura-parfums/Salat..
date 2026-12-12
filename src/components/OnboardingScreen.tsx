@@ -5,25 +5,28 @@ import {
   Bell,
   Check,
   ShieldCheck,
-  Smartphone,
-  Sparkles,
 } from 'lucide-react';
 import {
   KaabaQiblaIcon,
   MihrabPinIcon,
   MinaretBellIcon,
-  MushafBookIcon,
   PrayerLockIcon,
   ShieldSanctuaryIcon,
-  TasbihBeadsIcon,
+  WidgetMosaicIcon,
 } from './SalatIcons';
 import { PrayerReminderMode } from '../utils/salatSettings';
 import {
   getNotificationPermission,
   requestNotificationPermission,
 } from '../utils/notificationService';
+import {
+  isNativeAndroidShell,
+  requestNativePinPrayerWidget,
+  requestNativePinTasbihWidget,
+} from '../utils/tasbihStore';
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
+import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
 
 interface AndroidOnboardingBridge extends Window {
   SalatNative?: {
@@ -49,7 +52,7 @@ interface OnboardingScreenProps {
   onComplete: () => void;
 }
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 3;
 
 export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   cityNameAr,
@@ -64,9 +67,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   const [overlayGranted, setOverlayGranted] = useState<boolean>(true);
   const [fullScreenGranted, setFullScreenGranted] = useState<boolean>(true);
   const [batteryGranted, setBatteryGranted] = useState<boolean>(true);
+  const [widgetMessage, setWidgetMessage] = useState<string | null>(null);
 
-  const isAndroidNative =
-    typeof window !== 'undefined' && Boolean((window as AndroidOnboardingBridge).SalatNative);
+  const isAndroidNative = isNativeAndroidShell();
 
   const refreshPermissionStates = () => {
     const native = (window as AndroidOnboardingBridge).SalatNative;
@@ -116,6 +119,24 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     }
     const status = await requestNotificationPermission();
     setNotifGranted(status === 'granted');
+  };
+
+  const handlePinWidgetDemo = (kind: 'tasbih' | 'prayer') => {
+    triggerHaptic('tap');
+    uiSounds.playSoftTap();
+    if (isAndroidNative) {
+      const ok =
+        kind === 'tasbih' ? requestNativePinTasbihWidget() : requestNativePinPrayerWidget();
+      setWidgetMessage(
+        ok
+          ? 'اختر «إضافة» لإضافة الويدجت على شاشة هاتفك الرئيسية'
+          : 'يمكنك إضافته لاحقاً بالضغط مطولاً على الشاشة الرئيسية ← الأدوات المصغرة (Widgets)'
+      );
+    } else {
+      setWidgetMessage(
+        'متاح عند تثبيت تطبيق الأندرويد: اضغط مطولاً على الشاشة الرئيسية ← الأدوات المصغرة ← صلاتك'
+      );
+    }
   };
 
   const handleFinish = () => {
@@ -236,18 +257,22 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
       {/* Main Slide Content */}
       <main className="w-full max-w-lg mx-auto flex-1 px-5 py-4 flex flex-col justify-center">
+        {/* STEP 1: Welcome & City */}
         {step === 0 && (
           <section className="flex flex-col items-center text-center gap-5 animate-tab-enter">
-            <div className="w-20 h-20 rounded-3xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
-              <KaabaQiblaIcon className="w-10 h-10" aria-hidden={true} />
-            </div>
+            <img
+              src={appEmblemImg}
+              alt="شعار تطبيق صلاتك"
+              referrerPolicy="no-referrer"
+              className="w-20 h-20 rounded-3xl object-cover border border-salat-accent/40 shadow-lg"
+            />
 
             <div className="flex flex-col gap-2">
               <h1 className="font-display text-2xl sm:text-[28px] font-bold text-salat-text">
                 أهلاً بك في تطبيق صلاتك
               </h1>
               <p className="text-sm text-salat-muted leading-relaxed max-w-sm mx-auto">
-                رفيقك اليومي الهادئ للمحافظة على الصلوات الخمس في وقتها، مع المصحف والأذكار والمسبحة — بدون إعلانات.
+                أذان دقيق، مصحف كامل، وأذكار ومسبحة تعمل حتى بدون إنترنت — بواجهة هادئة وبسيطة بدون إعلانات.
               </p>
             </div>
 
@@ -265,20 +290,28 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </span>
               <span className="text-xs font-bold text-salat-accent">{cityNameAr} · تغيير</span>
             </button>
+
+            <div className="w-full rounded-2xl bg-salat-surface-soft/75 border border-salat-border px-4 py-3 flex items-center gap-3 text-start">
+              <KaabaQiblaIcon className="w-5 h-5 text-salat-accent shrink-0" aria-hidden={true} />
+              <span className="text-xs text-salat-muted leading-relaxed">
+                يمكنك تغيير الألوان والوضع الليلي أو النهاري في أي وقت من صفحة الإعدادات.
+              </span>
+            </div>
           </section>
         )}
 
+        {/* STEP 2: Reminder Mode + Android Home Screen Widgets Info */}
         {step === 1 && (
-          <section className="flex flex-col gap-5 animate-tab-enter">
-            <div className="flex flex-col items-center text-center gap-3">
-              <div className="w-16 h-16 rounded-3xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
-                <MinaretBellIcon className="w-8 h-8" aria-hidden={true} />
+          <section className="flex flex-col gap-4 animate-tab-enter">
+            <div className="flex flex-col items-center text-center gap-2">
+              <div className="w-14 h-14 rounded-2xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
+                <MinaretBellIcon className="w-7 h-7" aria-hidden={true} />
               </div>
               <h2 className="font-display text-2xl font-bold text-salat-text">
-                لا تفوّت صلاتك أبداً
+                التذكير بالصلاة والويدجت
               </h2>
-              <p className="text-sm text-salat-muted leading-relaxed">
-                اختر الطريقة التي تناسبك للتذكير عند دخول وقت الصلاة:
+              <p className="text-xs sm:text-sm text-salat-muted leading-relaxed">
+                اختر كيف ينبهك التطبيق عند دخول وقت الصلاة:
               </p>
             </div>
 
@@ -288,7 +321,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   {
                     id: 'strict_lock' as PrayerReminderMode,
                     title: 'قفل التركيز أثناء الصلاة',
-                    desc: 'تظهر شاشة التذكير فوق الهاتف حتى تصلي وتضغط تأكيد، ولو دخل وقت الصلاة التالية تظل الفائتة والحالية أمامك.',
+                    desc: 'تظهر شاشة التذكير فوق الهاتف حتى تصلي وتؤكد أداءها، ولا تختفي حتى مع تداخل الصلوات.',
                     icon: PrayerLockIcon,
                   },
                   {
@@ -310,7 +343,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                       uiSounds.playSoftTap();
                       onSelectReminderMode(opt.id);
                     }}
-                    className={`w-full text-start p-4 min-h-[64px] flex items-start gap-3 transition-colors ${
+                    className={`w-full text-start p-4 min-h-[60px] flex items-start gap-3 transition-colors ${
                       active ? 'bg-salat-accent/10' : 'hover:bg-salat-surface-soft'
                     }`}
                   >
@@ -334,64 +367,51 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 );
               })}
             </div>
+
+            {/* Dedicated Android Home Screen Widgets Discovery Card */}
+            <div className="rounded-3xl bg-salat-surface-soft border border-salat-accent/35 p-4 flex flex-col gap-2.5">
+              <div className="flex items-start gap-3">
+                <span className="w-9 h-9 rounded-xl bg-salat-accent/15 text-salat-accent flex items-center justify-center shrink-0">
+                  <WidgetMosaicIcon className="w-5 h-5" aria-hidden={true} />
+                </span>
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-title text-xs sm:text-sm font-bold text-salat-text">
+                    ويدجت الشاشة الرئيسية للأندرويد (Widgets)
+                  </span>
+                  <span className="text-[11px] text-salat-muted leading-relaxed">
+                    يتوفر ويدجت <strong>المسبحة التفاعلي</strong> وويدجت <strong>مواقيت الصلاة الدائري</strong> لإضافتهما مباشرة على شاشة هاتفك من خارج التطبيق (ملاحظة: زر المسبحة العائم داخل التطبيق مطفأ تلقائياً للهدوء).
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => handlePinWidgetDemo('tasbih')}
+                  className="flex-1 rounded-xl bg-salat-surface border border-salat-border hover:border-salat-accent px-3 py-2 min-h-[38px] text-[11px] font-bold text-salat-text"
+                >
+                  {isAndroidNative ? 'تثبيت ويدجت المسبحة' : 'معرفة طريقة الإضافة'}
+                </button>
+                {isAndroidNative && (
+                  <button
+                    type="button"
+                    onClick={() => handlePinWidgetDemo('prayer')}
+                    className="flex-1 rounded-xl bg-salat-surface border border-salat-border hover:border-salat-accent px-3 py-2 min-h-[38px] text-[11px] font-bold text-salat-text"
+                  >
+                    تثبيت ويدجت المواقيت
+                  </button>
+                )}
+              </div>
+
+              {widgetMessage && (
+                <p className="text-[11px] font-medium text-salat-accent-glow">{widgetMessage}</p>
+              )}
+            </div>
           </section>
         )}
 
+        {/* STEP 3: Permissions Activation */}
         {step === 2 && (
-          <section className="flex flex-col gap-5 animate-tab-enter">
-            <div className="flex flex-col items-center text-center gap-3">
-              <div className="w-16 h-16 rounded-3xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
-                <Sparkles className="w-8 h-8" aria-hidden={true} />
-              </div>
-              <h2 className="font-display text-2xl font-bold text-salat-text">
-                كل عبادتك في مكان واحد
-              </h2>
-              <p className="text-sm text-salat-muted leading-relaxed">
-                أدوات يومية بسيطة وسريعة تعمل حتى بدون إنترنت:
-              </p>
-            </div>
-
-            <div className="rounded-3xl bg-salat-surface border border-salat-border divide-y divide-salat-divider overflow-hidden">
-              <div className="p-4 flex items-center gap-3.5">
-                <MushafBookIcon className="w-6 h-6 text-salat-accent shrink-0" aria-hidden={true} />
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-title text-sm font-bold text-salat-text">
-                    المصحف الشريف وتلاوة في الخلفية
-                  </span>
-                  <span className="text-xs text-salat-muted">
-                    استمع لقراءتك حتى عند إطفاء الشاشة مع حفظ موضعك ومكافآت الختم.
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 flex items-center gap-3.5">
-                <TasbihBeadsIcon className="w-6 h-6 text-salat-accent shrink-0" aria-hidden={true} />
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-title text-sm font-bold text-salat-text">
-                    أذكار مختصرة ومسبحة دائرية
-                  </span>
-                  <span className="text-xs text-salat-muted">
-                    يختفي كل ذِكر فور إتمامه لتركّز على المتبقي فقط، مع ويدجت للشاشة الرئيسية.
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 flex items-center gap-3.5">
-                <Smartphone className="w-6 h-6 text-salat-accent shrink-0" aria-hidden={true} />
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-title text-sm font-bold text-salat-text">
-                    تخصيص الألوان وتحديث تلقائي
-                  </span>
-                  <span className="text-xs text-salat-muted">
-                    غيّر ألوان التطبيق كيفما تشاء، وستصلك التحديثات الجديدة تلقائياً بلمسة واحدة.
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-        )}
-
-        {step === 3 && (
           <section className="flex flex-col gap-4 animate-tab-enter">
             <div className="flex flex-col items-center text-center gap-2.5">
               <div className="w-16 h-16 rounded-3xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
@@ -463,7 +483,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           onClick={handleNext}
           className="flex-1 inline-flex items-center justify-center gap-2 rounded-2xl bg-salat-accent text-salat-on-accent px-6 py-3.5 min-h-[50px] text-sm font-bold shadow-[0_8px_24px_rgba(244,184,88,0.2)] active:scale-[0.98] transition-transform"
         >
-          <span>{step < TOTAL_STEPS - 1 ? 'التالي' : 'ابدأ استخدام التطبيق'}</span>
+          <span>{step < TOTAL_STEPS - 1 ? 'التالي' : 'دخول للتطبيق'}</span>
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         </button>
       </footer>

@@ -65,8 +65,6 @@ import {
   AvailableAppUpdate,
   checkLatestGithubRelease,
   getCurrentNativeVersionInfo,
-  getSavedGithubRepo,
-  saveGithubRepoLocal,
   triggerNativeApkUpdate,
 } from '../utils/appUpdater';
 import {
@@ -109,14 +107,13 @@ interface AndroidBridgeWindow extends Window {
   };
 }
 
-type SettingsCategory = 'all' | 'adhan' | 'appearance' | 'sunnah' | 'device';
+type SettingsCategory = 'all' | 'adhan' | 'appearance' | 'device';
 
 const SETTINGS_CATEGORIES: Array<{ id: SettingsCategory; label: string }> = [
   { id: 'all', label: 'الكل' },
-  { id: 'adhan', label: 'الأذان والقفل' },
-  { id: 'appearance', label: 'الألوان والمظهر' },
-  { id: 'sunnah', label: 'السنن والصمت' },
-  { id: 'device', label: 'الجهاز والويدجت' },
+  { id: 'adhan', label: 'الأذان والصلاة' },
+  { id: 'appearance', label: 'المظهر' },
+  { id: 'device', label: 'الجهاز' },
 ];
 
 const MAX_CUSTOM_AUDIO_BYTES = 15 * 1024 * 1024;
@@ -171,7 +168,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
     const [widgetHint, setWidgetHint] = useState<string | null>(null);
     const [isSavingCustom, setIsSavingCustom] = useState(false);
     const [permissionsManualOpen, setPermissionsManualOpen] = useState<boolean | null>(null);
-    const [githubRepoInput, setGithubRepoInput] = useState<string>(() => getSavedGithubRepo());
     const [checkingUpdate, setCheckingUpdate] = useState(false);
     const [updateCheckResult, setUpdateCheckResult] = useState<AvailableAppUpdate | null>(null);
     const [updateStatusMessage, setUpdateStatusMessage] = useState<string | null>(null);
@@ -395,7 +391,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
 
     const showAdhan = activeCategory === 'all' || activeCategory === 'adhan';
     const showAppearance = activeCategory === 'all' || activeCategory === 'appearance';
-    const showSunnah = activeCategory === 'all' || activeCategory === 'sunnah';
+    const showSunnah = activeCategory === 'all' || activeCategory === 'adhan';
     const showDevice = activeCategory === 'all' || activeCategory === 'device';
     const isFiltered = activeCategory !== 'all';
 
@@ -1154,7 +1150,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   زر المسبحة العائم داخل التطبيق
                 </span>
                 <span className="text-xs text-salat-muted">
-                  زر تسبيح سريع يظهر في الشاشات الأخرى للذكر بلمسة واحدة
+                  مطفأ تلقائياً للهدوء — يمكنك تفعيله هنا أو استخدام ويدجت الشاشة الرئيسية أدناه
                 </span>
               </div>
               <ToggleSwitch
@@ -1348,19 +1344,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   onClick={() => {
                     triggerHaptic('tap');
                     uiSounds.playSoftTap();
-                    const saved = saveGithubRepoLocal(githubRepoInput);
-                    if (saved) setGithubRepoInput(saved);
                     setCheckingUpdate(true);
                     setUpdateStatusMessage(null);
-                    void checkLatestGithubRelease(saved || undefined)
+                    void checkLatestGithubRelease()
                       .then((res) => {
                         setUpdateCheckResult(res);
                         if (!res) {
-                          setUpdateStatusMessage(
-                            saved
-                              ? 'تعذر العثور على إصدار منشور في المستودع بعد'
-                              : 'أدخل اسم مستودع GitHub أدناه لتفعيل التحديث التلقائي'
-                          );
+                          setUpdateStatusMessage('أنت تستخدم النسخة المتاحة حالياً');
                         } else if (!res.hasUpdate) {
                           setUpdateStatusMessage(`أنت تستخدم أحدث إصدار (${res.latestVersion}) ✓`);
                         } else {
@@ -1377,22 +1367,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   />
                   <span>{checkingUpdate ? 'جارٍ الفحص...' : 'فحص التحديثات'}</span>
                 </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={githubRepoInput}
-                  onChange={(e) => setGithubRepoInput(e.target.value)}
-                  onBlur={() => {
-                    const saved = saveGithubRepoLocal(githubRepoInput);
-                    if (saved) setGithubRepoInput(saved);
-                  }}
-                  placeholder="username/salat-app"
-                  aria-label="رابط أو اسم مستودع GitHub"
-                  className="flex-1 min-w-0 rounded-xl bg-salat-surface-soft border border-salat-border px-3 py-2 min-h-[42px] text-xs text-salat-text placeholder:text-salat-muted/70 focus:outline-none focus:border-salat-accent"
-                />
               </div>
 
               {updateStatusMessage && (

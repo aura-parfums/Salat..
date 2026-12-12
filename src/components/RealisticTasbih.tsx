@@ -66,7 +66,7 @@ const CY = 140;
 const RING_RADIUS = 114;
 
 export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
-  ({ uiSoundsEnabled = true, onToggleUiSounds, floatingWidgetEnabled, onToggleFloatingWidget }) => {
+  ({ uiSoundsEnabled = true, onToggleUiSounds }) => {
     const [state, setState] = useState<TasbihState>(() => tasbihStore.getState());
     const [widgetNotice, setWidgetNotice] = useState<string | null>(null);
     const [pressed, setPressed] = useState(false);
@@ -117,17 +117,14 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
         setWidgetNotice(
           pinned
             ? 'اختر «إضافة» لتثبيت ويدجت المسبحة على الشاشة الرئيسية'
-            : 'أضفه يدوياً: اضغط مطولاً على الشاشة الرئيسية ← الأدوات المصغّرة ← مسبحة صلاتك'
+            : 'أضفه يدوياً: اضغط مطولاً على الشاشة الرئيسية ← الأدوات المصغرة ← مسبحة صلاتك'
         );
-      } else if (onToggleFloatingWidget) {
-        onToggleFloatingWidget();
+      } else {
         setWidgetNotice(
-          floatingWidgetEnabled
-            ? 'تم إخفاء ويدجت المسبحة السريع داخل التطبيق (وويدجت أندرويد جاهز في ملف التطبيق APK)'
-            : 'تم تفعيل ويدجت المسبحة السريع داخل التطبيق (وويدجت أندرويد جاهز للشاشة الرئيسية في APK)'
+          'لإضافة ويدجت المسبحة على الشاشة الرئيسية: ثبّت نسخة الأندرويد ثم اضغط مطولاً على الشاشة الرئيسية ← الأدوات المصغرة ← مسبحة صلاتك'
         );
       }
-      window.setTimeout(() => setWidgetNotice(null), 5000);
+      window.setTimeout(() => setWidgetNotice(null), 5500);
     };
 
     // Precompute flat circular coordinates for each bead starting at 12 o'clock clockwise
@@ -437,7 +434,7 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
               </div>
             </div>
             <span className="shrink-0 rounded-lg bg-salat-accent text-salat-on-accent px-3 py-1.5 text-xs font-bold">
-              {isAndroid ? 'إضافة' : floatingWidgetEnabled ? 'مفعّل' : 'تفعيل'}
+              {isAndroid ? 'إضافة' : 'طريقة الإضافة'}
             </span>
           </button>
 

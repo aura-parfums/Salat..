@@ -73,6 +73,9 @@ const SettingsScreen = lazy(() =>
 const WebsitePortal = lazy(() =>
   import('./components/WebsitePortal').then((m) => ({ default: m.WebsitePortal }))
 );
+const AdminPortal = lazy(() =>
+  import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal }))
+);
 const CitySelectorModal = lazy(() =>
   import('./components/CitySelectorModal').then((m) => ({ default: m.CitySelectorModal }))
 );
@@ -131,6 +134,21 @@ const STORAGE_LOG_KEY = 'prayer_app_completed_v1';
 const STORAGE_LOCKS_KEY = 'prayer_app_pending_locks_v1';
 const STORAGE_REPEAT_KEY = 'prayer_app_active_repeat_v1';
 const STORAGE_ONBOARDING_KEY = 'prayer_app_onboarding_done_v1';
+
+function hasCompletedOnboarding(): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_ONBOARDING_KEY) === '1') return true;
+    const native = (window as { SalatNative?: { isOnboardingCompleted?: () => boolean } })
+      .SalatNative;
+    if (native?.isOnboardingCompleted?.()) {
+      localStorage.setItem(STORAGE_ONBOARDING_KEY, '1');
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 const OBLIGATORY_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const PRAYER_ORDER: Record<PrayerId, number> = {
@@ -303,8 +321,29 @@ export default function App() {
     typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
   const useNativeAppShell = isAndroidNativeShell || previewMobileApp;
 
+  const [adminOpen, setAdminOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.location.pathname === '/admin' || window.location.hash === '#admin';
+  });
+
+  const [websiteSplashVisible, setWebsiteSplashVisible] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const sp = new URLSearchParams(window.location.search);
+    const isDirectAdmin =
+      window.location.pathname === '/admin' || window.location.hash === '#admin';
+    const isAppMode =
+      Boolean((window as { SalatNative?: unknown }).SalatNative) || sp.get('mode') === 'app';
+    return !isDirectAdmin && !isAppMode;
+  });
+
+  const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
+    loadSavedLogs
+  );
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasCompletedOnboarding());
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
+    // Onboarding always runs BEFORE Splash on first-ever launch
+    if (!hasCompletedOnboarding()) return false;
     const native = (
       window as { SalatNative?: { consumeShouldShowSplash?: () => boolean } }
     ).SalatNative;
@@ -322,26 +361,58 @@ export default function App() {
       (window.navigator as { standalone?: boolean }).standalone === true;
     return isStandalone && sp.get('mode') !== 'web';
   });
-  const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
-    loadSavedLogs
-  );
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      if (localStorage.getItem(STORAGE_ONBOARDING_KEY) === '1') return false;
-      const native = (window as { SalatNative?: { isOnboardingCompleted?: () => boolean } })
-        .SalatNative;
-      if (native?.isOnboardingCompleted?.()) {
-        localStorage.setItem(STORAGE_ONBOARDING_KEY, '1');
-        return false;
-      }
-      return true;
-    } catch {
-      return false;
-    }
-  });
   const [availableUpdate, setAvailableUpdate] = useState<AvailableAppUpdate | null>(null);
   const [updateProgress, setUpdateProgress] = useState<ApkInstallProgress | null>(null);
+
+  useEffect(() => {
+    const syncAdminRoute = () => {
+      setAdminOpen(window.location.pathname === '/admin' || window.location.hash === '#admin');
+    };
+    window.addEventListener('hashchange', syncAdminRoute);
+    window.addEventListener('popstate', syncAdminRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncAdminRoute);
+      window.removeEventListener('popstate', syncAdminRoute);
+    };
+  }, []);
+
+  const handleOpenAdmin = useCallback(() => {
+    setAdminOpen(true);
+    try {
+      window.location.hash = 'admin';
+    } catch {
+      // Ignore hash restriction
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleCloseAdmin = useCallback(() => {
+    setAdminOpen(false);
+    try {
+      if (window.location.pathname === '/admin') {
+        window.history.replaceState({}, '', '/');
+      } else if (window.location.hash === '#admin') {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+    } catch {
+      // Ignore history restriction
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleEnterMobileApp = useCallback(() => {
+    setAdminOpen(false);
+    setWebsiteSplashVisible(false);
+    setPreviewMobileApp(true);
+    if (!hasCompletedOnboarding()) {
+      setShowSplash(false);
+      setShowOnboarding(true);
+    } else {
+      setShowOnboarding(false);
+      setShowSplash(true);
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const handleSplashComplete = useCallback(() => {
     setShowSplash(false);
@@ -361,6 +432,8 @@ export default function App() {
     } catch {
       // Ignore bridge error
     }
+    // Show Splash smoothly right after Onboarding finishes
+    setShowSplash(true);
   }, []);
 
   const handleUpdateSettings = useCallback((next: SalatSettings) => {
@@ -1631,10 +1704,44 @@ export default function App() {
     );
   }
 
-  // Website Visitor Experience: App Showcase, APK Download & Islamic Web Portal
+  // Website Visitor Experience & Protected Admin Portal
   if (!useNativeAppShell) {
+    if (adminOpen) {
+      return (
+        <Suspense fallback={<TabFallback />}>
+          <AdminPortal
+            onBackToWebsite={handleCloseAdmin}
+            onOpenLabModal={() => {
+              setPreviewMobileApp(true);
+              setShowSplash(false);
+              setShowOnboarding(false);
+              setDevPreviewOpen(true);
+            }}
+            onPreviewSplash={() => {
+              handleCloseAdmin();
+              setWebsiteSplashVisible(true);
+            }}
+            onPreviewOnboarding={() => {
+              setAdminOpen(false);
+              setPreviewMobileApp(true);
+              setShowSplash(false);
+              setShowOnboarding(true);
+            }}
+            onEnterMobilePreview={handleEnterMobileApp}
+          />
+        </Suspense>
+      );
+    }
+
     return (
       <Suspense fallback={<TabFallback />}>
+        {websiteSplashVisible && (
+          <SplashScreen
+            subtitle="مواقيت الصلاة · المصحف · الأذكار"
+            onComplete={() => setWebsiteSplashVisible(false)}
+          />
+        )}
+
         <WebsitePortal
           city={city}
           now={now}
@@ -1653,11 +1760,8 @@ export default function App() {
           onToggleTheme={handleToggleTheme}
           onOpenCityPicker={handleOpenCityPicker}
           onOpenHadith={handleOpenHadith}
-          onEnterMobileAppPreview={() => {
-            setShowSplash(false);
-            setPreviewMobileApp(true);
-            window.scrollTo({ top: 0, behavior: 'auto' });
-          }}
+          onEnterMobileAppPreview={handleEnterMobileApp}
+          onOpenAdmin={handleOpenAdmin}
         />
 
         {cityModalOpen && (
@@ -1756,13 +1860,6 @@ export default function App() {
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setHadithModalOpen(true)}
-              className="py-2 text-salat-muted hover:text-salat-text transition-colors whitespace-nowrap shrink-0"
-            >
-              حديث اليوم
-            </button>
           </nav>
 
           <div className="shrink-0">
@@ -1821,6 +1918,7 @@ export default function App() {
                 onToggleFloatingTasbihWidget={handleToggleFloatingTasbihWidget}
                 onToggleTheme={handleToggleTheme}
                 onOpenCityPicker={handleOpenCityPicker}
+                onExitAdhkar={() => handleSelectTab('home')}
               />
             </Suspense>
           </div>
@@ -1835,6 +1933,7 @@ export default function App() {
                 theme={theme}
                 onToggleTheme={handleToggleTheme}
                 onOpenCityPicker={handleOpenCityPicker}
+                onExitQuran={() => handleSelectTab('home')}
               />
             </Suspense>
           </div>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -222,12 +223,14 @@ interface QuranScreenProps {
   theme?: 'dark' | 'light';
   onToggleTheme?: () => void;
   onOpenCityPicker?: () => void;
+  onExitQuran?: () => void;
 }
 
 export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
   ({
     theme = 'dark',
     onToggleTheme,
+    onExitQuran,
   }) => {
     const [surahs, setSurahs] = useState<QuranSurahMeta[]>([]);
     const [surahRenderLimit, setSurahRenderLimit] = useState<number>(24);
@@ -1165,9 +1168,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   setPageTurnDir('fade');
                   setActivePage(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl px-3 py-2 min-h-[44px] bg-salat-surface border border-salat-border text-xs sm:text-sm font-bold text-salat-text hover:border-salat-accent transition-colors shrink-0"
+                aria-label="العودة إلى فهرس المصحف"
+                className="inline-flex items-center gap-1.5 rounded-2xl px-3 py-2 min-h-[44px] bg-salat-surface border border-salat-border text-xs sm:text-sm font-bold text-salat-text hover:border-salat-accent transition-colors shrink-0"
               >
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 <span>الفهرس</span>
               </button>
 
@@ -1805,15 +1809,31 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
   return (
     <>
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-28 flex flex-col gap-5">
-        {/* Clean Editorial Top Header */}
-        <header className="flex items-center justify-between gap-3">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <h1 className="font-display text-2xl sm:text-[26px] font-bold text-salat-text leading-tight">
-              المصحف الشريف
-            </h1>
-            <p className="text-xs text-salat-muted tabular-nums">
-              مصحف المدينة · 604 صفحة · أتممت {achievements.completedSurahs.length} من 114 سورة
-            </p>
+        {/* Clean Editorial Top Header (consistent with Adhkar & Settings) */}
+        <header className="flex items-center justify-between gap-3 pb-3 border-b border-salat-divider">
+          <div className="flex items-center gap-3 min-w-0">
+            {onExitQuran && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  uiSounds.playSoftTap();
+                  onExitQuran();
+                }}
+                aria-label="الرجوع للرئيسية"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-salat-surface-soft border border-salat-border text-salat-text hover:bg-salat-surface-alt active:scale-95 transition-transform shrink-0"
+              >
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <h1 className="font-display text-2xl sm:text-[26px] font-bold text-salat-text leading-tight truncate">
+                المصحف الشريف
+              </h1>
+              <p className="text-xs text-salat-muted tabular-nums truncate">
+                مصحف المدينة · 604 صفحة · أتممت {achievements.completedSurahs.length} من 114 سورة
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1845,7 +1865,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   ? `${offlinePagesCount}/604`
                   : isFullQuranCached
                   ? 'محفوظ'
-                  : 'حفظ بلا نت'}
+                  : 'الحفظ والصوت'}
               </span>
             </button>
 
@@ -1952,67 +1972,6 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </section>
-
-            {/* Clean Stacked Audio & Offline Access Card */}
-            <div className="rounded-3xl bg-salat-surface border border-salat-border divide-y divide-salat-divider overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  uiSounds.playSoftTap();
-                  setAudioDownloadModalOpen(true);
-                }}
-                className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 text-start hover:bg-salat-surface-soft transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-salat-surface-soft text-salat-accent flex items-center justify-center shrink-0">
-                    <Headphones className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-title text-sm font-bold text-salat-text truncate">
-                      تحميل التلاوة الصوتية
-                    </span>
-                    <span className="text-xs text-salat-muted truncate">
-                      اختر قارئك واستمع بدون إنترنت
-                    </span>
-                  </div>
-                </div>
-                <ChevronLeft className="w-4 h-4 text-salat-accent shrink-0" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic('tap');
-                  uiSounds.playSoftTap();
-                  setOfflineSheetOpen(true);
-                }}
-                className="w-full px-4 py-3.5 min-h-[60px] flex items-center justify-between gap-3 text-start hover:bg-salat-surface-soft transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-9 h-9 rounded-xl bg-salat-surface-soft text-salat-accent flex items-center justify-center shrink-0">
-                    {isFullQuranCached ? (
-                      <Check className="w-4 h-4 text-[#175B36] dark:text-[#3BC493]" aria-hidden="true" />
-                    ) : (
-                      <Download className="w-4 h-4" aria-hidden="true" />
-                    )}
-                  </span>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-title text-sm font-bold text-salat-text truncate">
-                      حفظ صفحات المصحف
-                    </span>
-                    <span className="text-xs text-salat-muted tabular-nums truncate">
-                      {isFullQuranCached
-                        ? 'المصحف كاملاً محفوظ (604/604 صفحة)'
-                        : offlinePagesCount > 0
-                        ? `تم حفظ ${offlinePagesCount} من 604 صفحة`
-                        : 'متاح للقراءة عند انقطاع الإنترنت'}
-                    </span>
-                  </div>
-                </div>
-                <ChevronLeft className="w-4 h-4 text-salat-accent shrink-0" aria-hidden="true" />
-              </button>
-            </div>
           </div>
 
           {/* Column 2: Active Recitation + Search + Clean 3-Tab Directory */}

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -41,6 +42,7 @@ interface AdhkarScreenProps {
   onToggleFloatingTasbihWidget?: () => void;
   onToggleTheme: () => void;
   onOpenCityPicker: () => void;
+  onExitAdhkar?: () => void;
 }
 
 const STORAGE_ADHKAR_PROGRESS_KEY = 'prayer_app_adhkar_progress_v1';
@@ -239,10 +241,9 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
     theme,
     initialTab,
     uiSoundsEnabled = true,
-    floatingTasbihWidget = true,
     onToggleUiSounds,
-    onToggleFloatingTasbihWidget,
     onToggleTheme,
+    onExitAdhkar,
   }) => {
     const [activeTab, setActiveTab] = useState<AdhkarScreenTab>(
       () => initialTab ?? getSuggestedTabForPeriod(celestialPeriod)
@@ -482,16 +483,30 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
 
     return (
       <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-28 flex flex-col gap-4">
-        {/* Minimal Calm Header */}
-        <header className="flex items-center justify-between gap-3">
+        {/* Minimal Calm Header (consistent with Quran & Settings) */}
+        <header className="flex items-center justify-between gap-3 pb-3 border-b border-salat-divider">
           <div className="flex items-center gap-3 min-w-0">
+            {onExitAdhkar && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  uiSounds.playSoftTap();
+                  onExitAdhkar();
+                }}
+                aria-label="الرجوع للرئيسية"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-salat-surface-soft border border-salat-border text-salat-text hover:bg-salat-surface-alt active:scale-95 transition-transform shrink-0"
+              >
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
             <CounterRing
               remaining={Math.max(0, TOTAL_DAILY_DHIKR_ITEMS - completedDailyItems)}
               target={TOTAL_DAILY_DHIKR_ITEMS}
               done={completedDailyItems >= TOTAL_DAILY_DHIKR_ITEMS}
             />
             <div className="flex flex-col gap-0.5 min-w-0">
-              <h1 className="font-display text-2xl font-bold text-salat-text leading-tight">
+              <h1 className="font-display text-2xl sm:text-[26px] font-bold text-salat-text leading-tight truncate">
                 الأذكار والمسبحة
               </h1>
               <p className="text-xs text-salat-muted tabular-nums">
@@ -940,8 +955,6 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
           <RealisticTasbih
             uiSoundsEnabled={uiSoundsEnabled}
             onToggleUiSounds={onToggleUiSounds}
-            floatingWidgetEnabled={floatingTasbihWidget}
-            onToggleFloatingWidget={onToggleFloatingTasbihWidget}
           />
         )}
       </div>

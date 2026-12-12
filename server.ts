@@ -1,5 +1,6 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -439,9 +440,125 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // 10. Android APK metadata, GitHub auto-release sync & direct download
+  // 10. Admin Auth, Site Config, Android APK metadata & GitHub auto-release sync
   const GITHUB_REPO_FILE = path.resolve(__dirname, '.salat-github-repo.json');
+  const ADMIN_AUTH_FILE = path.resolve(__dirname, '.salat-admin-auth.json');
+  const SITE_CONFIG_FILE = path.resolve(__dirname, '.salat-site-config.json');
+  const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+  const adminSessions = new Map<string, number>();
   let runtimeGithubRepo = '';
+  let runtimeSiteConfig: { announcementText: string; customApkUrl: string } = {
+    announcementText: '',
+    customApkUrl: '',
+  };
+
+  try {
+    if (fs.existsSync(SITE_CONFIG_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SITE_CONFIG_FILE, 'utf8')) as {
+        announcementText?: string;
+        customApkUrl?: string;
+      };
+      runtimeSiteConfig = {
+        announcementText: typeof parsed.announcementText === 'string' ? parsed.announcementText : '',
+        customApkUrl: typeof parsed.customApkUrl === 'string' ? parsed.customApkUrl : '',
+      };
+    }
+  } catch {
+    // Ignore site config read error
+  }
+
+  const readSavedAdminHash = (): { salt: string; hash: string } | null => {
+    try {
+      if (!fs.existsSync(ADMIN_AUTH_FILE)) return null;
+      const parsed = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf8')) as {
+        salt?: string;
+        hash?: string;
+      };
+      if (typeof parsed.salt === 'string' && typeof parsed.hash === 'string' && parsed.salt && parsed.hash) {
+        return { salt: parsed.salt, hash: parsed.hash };
+      }
+    } catch {
+      // Ignore auth file read error
+    }
+    return null;
+  };
+
+  const isAdminConfigured = (): boolean => {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) return true;
+    return readSavedAdminHash() !== null;
+  };
+
+  const verifyAdminPasscode = (candidate: string): boolean => {
+    const envPass = process.env.ADMIN_PASSCODE?.trim();
+    if (envPass) {
+      const d1 = crypto.createHash('sha256').update(candidate).digest();
+      const d2 = crypto.createHash('sha256').update(envPass).digest();
+      return crypto.timingSafeEqual(d1, d2);
+    }
+    const saved = readSavedAdminHash();
+    if (!saved) return false;
+    try {
+      const derived = crypto.scryptSync(candidate, saved.salt, 64);
+      const storedBuf = Buffer.from(saved.hash, 'hex');
+      if (derived.length !== storedBuf.length) return false;
+      return crypto.timingSafeEqual(derived, storedBuf);
+    } catch {
+      return false;
+    }
+  };
+
+  const createAdminSession = (): string => {
+    const now = Date.now();
+    for (const [tok, exp] of adminSessions.entries()) {
+      if (exp <= now) adminSessions.delete(tok);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    adminSessions.set(token, now + ADMIN_SESSION_TTL_MS);
+    return token;
+  };
+
+  const extractBearerToken = (req: Request): string => {
+    const auth = req.headers.authorization || '';
+    if (auth.startsWith('Bearer ')) {
+      return auth.slice(7).trim();
+    }
+    return '';
+  };
+
+  const isSessionValid = (token: string): boolean => {
+    if (!token) return false;
+    const exp = adminSessions.get(token);
+    if (!exp) return false;
+    if (Date.now() > exp) {
+      adminSessions.delete(token);
+      return false;
+    }
+    return true;
+  };
+
+  const requireAdminAuth = (req: Request, res: Response, next: NextFunction): void => {
+    const token = extractBearerToken(req);
+    if (!isSessionValid(token)) {
+      res.status(401).json({ error: 'يرجى تسجيل الدخول كمشرف للمتابعة' });
+      return;
+    }
+    next();
+  };
+
+  const sanitizeHttpUrl = (rawUrl: string): string => {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // Invalid URL
+    }
+    return '';
+  };
 
   const normalizeGithubRepo = (raw: string): string => {
     const cleaned = String(raw || '')
@@ -464,10 +581,6 @@ async function startServer(): Promise<void> {
       const q = normalizeGithubRepo(queryRepo);
       if (q) return q;
     }
-    const envRepo = normalizeGithubRepo(
-      process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO || ''
-    );
-    if (envRepo) return envRepo;
     if (runtimeGithubRepo) return runtimeGithubRepo;
     try {
       if (fs.existsSync(GITHUB_REPO_FILE)) {
@@ -483,6 +596,10 @@ async function startServer(): Promise<void> {
     } catch {
       // Ignore file read error
     }
+    const envRepo = normalizeGithubRepo(
+      process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO || ''
+    );
+    if (envRepo) return envRepo;
     return '';
   };
 
@@ -509,11 +626,16 @@ async function startServer(): Promise<void> {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 5000);
       try {
+        const ghHeaders: Record<string, string> = {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'Salat-App-Portal',
+        };
+        const ghToken = process.env.GITHUB_TOKEN?.trim();
+        if (ghToken) {
+          ghHeaders.Authorization = `Bearer ${ghToken}`;
+        }
         const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-          headers: {
-            Accept: 'application/vnd.github+json',
-            'User-Agent': 'Salat-App-Portal',
-          },
+          headers: ghHeaders,
           signal: controller.signal,
         });
         if (!ghRes.ok) {
@@ -563,7 +685,6 @@ async function startServer(): Promise<void> {
           updatedAt: release.published_at || '',
           githubRepo: repo,
         };
-        // Short 2-minute cache so every new GitHub build reflects on the website automatically
         setCached(cacheKey, meta, 2 * 60 * 1000, 24 * 60 * 60 * 1000);
         return meta;
       } finally {
@@ -588,11 +709,161 @@ async function startServer(): Promise<void> {
     return null;
   };
 
-  app.post('/api/v1/apk-source', express.json({ limit: '8kb' }), (req: Request, res: Response) => {
+  app.get('/api/v1/site-config', (_req: Request, res: Response) => {
+    res.json({
+      announcementText: runtimeSiteConfig.announcementText,
+    });
+  });
+
+  app.get('/api/v1/admin/status', (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    res.json({
+      configured: isAdminConfigured(),
+      envLocked: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+      authenticated: isSessionValid(token),
+    });
+  });
+
+  app.post('/api/v1/admin/setup', express.json({ limit: '4kb' }), (req: Request, res: Response) => {
+    if (isAdminConfigured()) {
+      res.status(409).json({ error: 'تم إعداد كلمة مرور الإدارة مسبقاً' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (passcode.length < 4 || passcode.length > 128) {
+      res.status(400).json({ error: 'كلمة المرور يجب أن تكون ٤ أحرف على الأقل' });
+      return;
+    }
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
+    try {
+      fs.writeFileSync(
+        ADMIN_AUTH_FILE,
+        JSON.stringify({ salt, hash, createdAt: new Date().toISOString() }),
+        'utf8'
+      );
+    } catch {
+      res.status(500).json({ error: 'تعذر حفظ بيانات الإدارة على الخادم' });
+      return;
+    }
+    const token = createAdminSession();
+    res.json({ ok: true, token });
+  });
+
+  app.post('/api/v1/admin/login', express.json({ limit: '4kb' }), (req: Request, res: Response) => {
+    if (!isAdminConfigured()) {
+      res.status(409).json({ error: 'لم يتم إنشاء كلمة مرور الإدارة بعد' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+    if (!passcode || !verifyAdminPasscode(passcode)) {
+      res.status(401).json({ error: 'كلمة المرور غير صحيحة' });
+      return;
+    }
+    const token = createAdminSession();
+    res.json({ ok: true, token });
+  });
+
+  app.post('/api/v1/admin/logout', (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    if (token) adminSessions.delete(token);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/v1/admin/overview', requireAdminAuth, async (_req: Request, res: Response) => {
+    const githubRepo = getConfiguredGithubRepo();
+    const ghMeta = githubRepo ? await fetchGithubReleaseMeta(githubRepo) : null;
+    res.json({
+      githubRepo,
+      siteConfig: runtimeSiteConfig,
+      releaseMeta: ghMeta,
+      envStatus: {
+        hasAdminPasscodeEnv: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+        hasGithubRepoEnv: Boolean((process.env.GITHUB_REPO || process.env.VITE_GITHUB_REPO)?.trim()),
+        hasGithubTokenEnv: Boolean(process.env.GITHUB_TOKEN?.trim()),
+      },
+    });
+  });
+
+  app.post('/api/v1/admin/config', requireAdminAuth, express.json({ limit: '8kb' }), (req: Request, res: Response) => {
+    const rawAnnouncement =
+      typeof req.body?.announcementText === 'string' ? req.body.announcementText.trim().slice(0, 240) : '';
+    const rawCustomUrl =
+      typeof req.body?.customApkUrl === 'string' ? req.body.customApkUrl.trim() : '';
+
+    if (rawCustomUrl && !sanitizeHttpUrl(rawCustomUrl)) {
+      res.status(400).json({ error: 'رابط التنزيل المخصص غير صالح (يجب أن يبدأ بـ https:// أو http://)' });
+      return;
+    }
+
+    runtimeSiteConfig = {
+      announcementText: rawAnnouncement,
+      customApkUrl: rawCustomUrl ? sanitizeHttpUrl(rawCustomUrl) : '',
+    };
+    try {
+      fs.writeFileSync(
+        SITE_CONFIG_FILE,
+        JSON.stringify({ ...runtimeSiteConfig, updatedAt: new Date().toISOString() }),
+        'utf8'
+      );
+    } catch {
+      // Keep in-memory state if read-only fs
+    }
+    res.json({ ok: true, siteConfig: runtimeSiteConfig });
+  });
+
+  app.get('/api/v1/admin/health-check', requireAdminAuth, async (_req: Request, res: Response) => {
+    const ping = async (label: string, url: string, extraHeaders?: Record<string, string>) => {
+      const start = Date.now();
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 3500);
+      try {
+        const resp = await fetch(url, { headers: extraHeaders, signal: controller.signal });
+        return { label, ok: resp.ok, status: resp.status, ms: Date.now() - start };
+      } catch {
+        return { label, ok: false, status: 0, ms: Date.now() - start };
+      } finally {
+        clearTimeout(t);
+      }
+    };
+
+    const repo = getConfiguredGithubRepo();
+    const ghHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'Salat-App-Portal',
+    };
+    if (process.env.GITHUB_TOKEN?.trim()) {
+      ghHeaders.Authorization = `Bearer ${process.env.GITHUB_TOKEN.trim()}`;
+    }
+
+    const checks = await Promise.all([
+      ping('مواقيت الصلاة المغربية (Habous)', `${UPSTREAM_BASE}/api/v1/health`),
+      ping('خدمة المصحف الشريف', `${QURAN_API_BASE}/surah`),
+      ...(repo
+        ? [ping(`إصدارات GitHub (${repo})`, `https://api.github.com/repos/${repo}/releases/latest`, ghHeaders)]
+        : []),
+    ]);
+
+    res.json({ checks });
+  });
+
+  app.post('/api/v1/apk-source', requireAdminAuth, express.json({ limit: '8kb' }), async (req: Request, res: Response) => {
     const rawRepo = typeof req.body?.githubRepo === 'string' ? req.body.githubRepo : '';
-    const normalized = normalizeGithubRepo(rawRepo);
+    const trimmed = rawRepo.trim();
+    if (!trimmed) {
+      runtimeGithubRepo = '';
+      try {
+        if (fs.existsSync(GITHUB_REPO_FILE)) fs.unlinkSync(GITHUB_REPO_FILE);
+      } catch {
+        // Ignore
+      }
+      res.json({ ok: true, githubRepo: '', releaseMeta: null });
+      return;
+    }
+
+    const normalized = normalizeGithubRepo(trimmed);
     if (!normalized) {
-      res.status(400).json({ error: 'صيغة مستودع GitHub غير صحيحة، مثال: username/salat-app' });
+      res.status(400).json({ error: 'صيغة مستودع GitHub غير صحيحة، مثال: username/salat-releases' });
       return;
     }
     runtimeGithubRepo = normalized;
@@ -606,11 +877,13 @@ async function startServer(): Promise<void> {
       // Keep in-memory setting even if filesystem is read-only
     }
     cache.delete(`gh-release:${normalized}`);
-    res.json({ ok: true, githubRepo: normalized });
+    const releaseMeta = await fetchGithubReleaseMeta(normalized);
+    res.json({ ok: true, githubRepo: normalized, releaseMeta });
   });
 
   app.get('/api/v1/apk-meta', async (req: Request, res: Response) => {
-    const externalUrl = process.env.VITE_APK_DOWNLOAD_URL?.trim() || '';
+    const customUrl = sanitizeHttpUrl(runtimeSiteConfig.customApkUrl);
+    const externalUrl = sanitizeHttpUrl(process.env.VITE_APK_DOWNLOAD_URL || '');
     const queryRepo = typeof req.query.repo === 'string' ? req.query.repo : '';
     const githubRepo = getConfiguredGithubRepo(queryRepo);
     const apkPath = findApkPath();
@@ -621,6 +894,20 @@ async function startServer(): Promise<void> {
         res.json(ghMeta);
         return;
       }
+    }
+
+    if (customUrl) {
+      res.json({
+        available: true,
+        source: 'env',
+        downloadUrl: customUrl,
+        version: '1.0.0',
+        versionCode: 1,
+        minAndroid: 'Android 7.0+',
+        sizeLabel: 'APK',
+        githubRepo,
+      });
+      return;
     }
 
     if (apkPath) {
@@ -677,6 +964,12 @@ async function startServer(): Promise<void> {
         res.redirect(302, ghMeta.directGithubUrl);
         return;
       }
+    }
+
+    const customUrl = sanitizeHttpUrl(runtimeSiteConfig.customApkUrl);
+    if (customUrl) {
+      res.redirect(302, customUrl);
+      return;
     }
 
     const apkPath = findApkPath();

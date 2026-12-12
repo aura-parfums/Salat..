@@ -437,9 +437,9 @@ export function calculateDailySchedule(
 
 export const MOSQUE_IMAGES: Record<'dawn' | 'noon' | 'afternoon' | 'sunset' | 'night', string> = {
   dawn: '/src/assets/images/mosque_fajr_dawn_1796943976518.jpg',
-  noon: '/src/assets/images/mosque_dhuhr_noon_1796943976038.jpg',
+  noon: '/src/assets/images/website_hero_sanctuary_v2_1797088716140.jpg',
   afternoon: '/src/assets/images/mosque_asr_afternoon_1796943976038.jpg',
-  sunset: '/src/assets/images/mosque_sunset_hero_1796942301475.jpg',
+  sunset: '/src/assets/images/mosque_horizon_dusk_v2_1797088718285.jpg',
   night: '/src/assets/images/mosque_isha_night_1796943976480.jpg',
 };
 

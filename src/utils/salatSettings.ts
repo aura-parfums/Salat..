@@ -93,7 +93,7 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   autoDndMinutes: 15,
   uiSoundsEnabled: true,
   liteMode: false,
-  floatingTasbihWidget: true,
+  floatingTasbihWidget: false,
 };
 
 export const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';

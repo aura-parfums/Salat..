@@ -161,8 +161,7 @@ export async function checkLatestGithubRelease(
 
   // 1. Try server /api/v1/apk-meta first when online against web host
   try {
-    const query = repo ? `?repo=${encodeURIComponent(repo)}` : '';
-    const res = await fetch(`/api/v1/apk-meta${query}`, {
+    const res = await fetch('/api/v1/apk-meta', {
       headers: { Accept: 'application/json' },
     });
     if (res.ok) {

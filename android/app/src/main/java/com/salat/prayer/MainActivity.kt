@@ -428,9 +428,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             unregisterReceiver(quranMediaReceiver)
         } catch (_: Exception) {
         }
-        try {
-            stopService(Intent(this, QuranPlaybackService::class.java))
-        } catch (_: Exception) {
+        if (!isChangingConfigurations) {
+            try {
+                stopService(Intent(this, QuranPlaybackService::class.java))
+            } catch (_: Exception) {
+            }
         }
         super.onDestroy()
     }

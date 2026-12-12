@@ -113,6 +113,9 @@ const QuranRewardModal = lazy(() =>
 const AchievementsModal = lazy(() =>
   import('./components/AchievementsModal').then((m) => ({ default: m.AchievementsModal }))
 );
+const ReportBugModal = lazy(() =>
+  import('./components/ReportBugModal').then((m) => ({ default: m.ReportBugModal }))
+);
 
 function TabFallback() {
   return (
@@ -288,6 +291,7 @@ export default function App() {
   );
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [hadithModalOpen, setHadithModalOpen] = useState(false);
+  const [bugReportModalOpen, setBugReportModalOpen] = useState(false);
   const [settings, setSettings] = useState<SalatSettings>(loadSalatSettings);
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [simOffsetMs, setSimOffsetMs] = useState<number>(0);
@@ -1393,6 +1397,7 @@ export default function App() {
     activeTab,
     cityModalOpen,
     hadithModalOpen,
+    bugReportModalOpen,
     achievementsModalOpen,
     activeReward,
     devPreviewOpen,
@@ -1405,6 +1410,7 @@ export default function App() {
     activeTab,
     cityModalOpen,
     hadithModalOpen,
+    bugReportModalOpen,
     achievementsModalOpen,
     activeReward,
     devPreviewOpen,
@@ -1426,6 +1432,10 @@ export default function App() {
       }
       if (s.devPreviewOpen) {
         setDevPreviewOpen(false);
+        return true;
+      }
+      if (s.bugReportModalOpen) {
+        setBugReportModalOpen(false);
         return true;
       }
       if (s.cityModalOpen) {
@@ -2064,6 +2074,7 @@ export default function App() {
           onOpenCityPicker={handleOpenCityPicker}
           onOpenHadith={handleOpenHadith}
           onEnterMobileAppPreview={handleEnterMobileApp}
+          onOpenBugReport={() => setBugReportModalOpen(true)}
           onSecretLabTrigger={handleOpenDevPreview}
         />
 
@@ -2087,6 +2098,17 @@ export default function App() {
             }
             onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
             onClose={handleCloseHadith}
+          />
+        )}
+
+        {bugReportModalOpen && (
+          <ReportBugModal
+            isOpen={bugReportModalOpen}
+            defaultCategory="website"
+            cityNameAr={city.nameAr}
+            theme={theme}
+            screen="website"
+            onClose={() => setBugReportModalOpen(false)}
           />
         )}
 
@@ -2286,6 +2308,7 @@ export default function App() {
                 onToggleTheme={handleToggleTheme}
                 onOpenCityPicker={handleOpenCityPicker}
                 onReplayOnboarding={() => setShowOnboarding(true)}
+                onOpenBugReport={() => setBugReportModalOpen(true)}
                 onExitSettings={handleExitSettings}
               />
             </Suspense>
@@ -2414,6 +2437,25 @@ export default function App() {
             reward={devQuranReward}
             onStartNewKhatmah={() => setDevQuranReward(null)}
             onClose={() => setDevQuranReward(null)}
+          />
+        )}
+
+        {bugReportModalOpen && (
+          <ReportBugModal
+            isOpen={bugReportModalOpen}
+            defaultCategory={
+              activeTab === 'quran'
+                ? 'quran'
+                : activeTab === 'adhkar'
+                ? 'adhkar_tasbih'
+                : activeTab === 'settings'
+                ? 'settings_widget'
+                : 'prayer_adhan'
+            }
+            cityNameAr={city.nameAr}
+            theme={theme}
+            screen={activeTab}
+            onClose={() => setBugReportModalOpen(false)}
           />
         )}
 

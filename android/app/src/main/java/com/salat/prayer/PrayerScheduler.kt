@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.icu.util.ULocale
-import android.net.Uri
 import android.os.Build
 import com.batoulapps.adhan.CalculationMethod
 import com.batoulapps.adhan.CalculationParameters
@@ -666,8 +665,6 @@ object PrayerScheduler {
                     (settings.fadeInMode == "fajr" && prayer.id == "fajr")
 
             val adhanIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                action = "com.salat.prayer.ACTION_ADHAN_${prayer.dateKey}_${prayer.id}"
-                data = Uri.parse("salat://adhan/${prayer.dateKey}/${prayer.id}")
                 putExtra("alarmType", "adhan")
                 putExtra("prayerId", prayer.id)
                 putExtra("prayerNameAr", prayer.nameAr)
@@ -691,8 +688,6 @@ object PrayerScheduler {
                 val preTriggerAt = prayer.triggerAtMs - settings.preAdhanMinutes * 60_000L
                 if (preTriggerAt > nowMs + 2000L) {
                     val preIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-                        action = "com.salat.prayer.ACTION_PRE_ADHAN_${prayer.dateKey}_${prayer.id}"
-                        data = Uri.parse("salat://pre_adhan/${prayer.dateKey}/${prayer.id}")
                         putExtra("alarmType", "pre_adhan")
                         putExtra("prayerId", prayer.id)
                         putExtra("prayerNameAr", prayer.nameAr)

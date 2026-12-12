@@ -79,7 +79,8 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                   سلسلة الالتزام والأوسمة
                 </h2>
                 <span className="text-xs text-salat-muted tabular-nums">
-                  {streak.rankTitleAr} · {summary.unlockedCount} من {summary.totalCount} وسام
+                  {streak.rankTitleAr} · {summary.unlockedCount} من {summary.totalCount}{' '}
+                  {summary.totalCount <= 10 ? 'أوسمة' : 'وساماً'}
                 </span>
               </div>
             </div>

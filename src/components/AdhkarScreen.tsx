@@ -512,7 +512,13 @@ export const AdhkarScreen: React.FC<AdhkarScreenProps> = React.memo(
               <p className="text-xs text-salat-muted tabular-nums">
                 {completedDailyItems >= TOTAL_DAILY_DHIKR_ITEMS
                   ? 'أتممت أذكار اليوم بحمد الله'
-                  : `تبقّى ${TOTAL_DAILY_DHIKR_ITEMS - completedDailyItems} ذِكر لليوم`}
+                  : (() => {
+                      const rem = TOTAL_DAILY_DHIKR_ITEMS - completedDailyItems;
+                      if (rem === 1) return 'تبقّى ذِكر واحد لليوم';
+                      if (rem === 2) return 'تبقّى ذِكران لليوم';
+                      if (rem >= 3 && rem <= 10) return `تبقّت ${rem} أذكار لليوم`;
+                      return `تبقّى ${rem} ذِكراً لليوم`;
+                    })()}
               </p>
             </div>
           </div>

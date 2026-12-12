@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Bell,
   Check,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   KaabaQiblaIcon,
@@ -328,7 +326,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                     id: 'repeat_reminder' as PrayerReminderMode,
                     title: 'التذكير المتكرر بالإشعارات',
                     desc: 'يبقى الهاتف مفتوحاً ويذكّرك تلقائياً كل بضع دقائق حتى تؤكد أنك صليت.',
-                    icon: Bell,
+                    icon: MinaretBellIcon,
                   },
                 ] as const
               ).map((opt) => {
@@ -415,11 +413,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           <section className="flex flex-col gap-4 animate-tab-enter">
             <div className="flex flex-col items-center text-center gap-2.5">
               <div className="w-16 h-16 rounded-3xl bg-salat-accent/15 border border-salat-accent/35 flex items-center justify-center text-salat-accent">
-                {allGranted ? (
-                  <ShieldCheck className="w-8 h-8" aria-hidden={true} />
-                ) : (
-                  <ShieldSanctuaryIcon className="w-8 h-8" aria-hidden={true} />
-                )}
+                <ShieldSanctuaryIcon className="w-8 h-8" aria-hidden={true} />
               </div>
               <h2 className="font-display text-2xl font-bold text-salat-text">
                 تفعيل الأذونات

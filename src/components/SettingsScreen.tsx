@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -71,6 +72,7 @@ interface SettingsScreenProps {
   onToggleTheme: () => void;
   onOpenCityPicker: () => void;
   onReplayOnboarding?: () => void;
+  onOpenBugReport?: () => void;
   onExitSettings?: () => void;
 }
 
@@ -136,6 +138,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
     onToggleTheme,
     onOpenCityPicker,
     onReplayOnboarding,
+    onOpenBugReport,
     onExitSettings,
   }) => {
     const [activeCategory, setActiveCategory] = useState<SettingsCategory>('all');
@@ -401,7 +404,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-salat-text">تكرار التذكير كل:</span>
                   <span className="font-bold text-salat-accent tabular-nums">
-                    {settings.repeatReminderMinutes} دقيقة
+                    {settings.repeatReminderMinutes}{' '}
+                    {settings.repeatReminderMinutes <= 10 ? 'دقائق' : 'دقيقة'}
                   </span>
                 </div>
                 <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-salat-surface-alt">
@@ -1208,6 +1212,31 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
               >
                 <span className="font-title text-sm font-semibold text-salat-text">
                   إعادة فتح شاشات البداية وتفعيل الأذونات
+                </span>
+                <ChevronLeft className="w-4 h-4 text-salat-muted shrink-0" aria-hidden="true" />
+              </button>
+            )}
+
+            {onOpenBugReport && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  uiSounds.playSoftTap();
+                  onOpenBugReport();
+                }}
+                className="w-full px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-start hover:bg-salat-surface-soft transition-colors"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <AlertCircle className="w-4.5 h-4.5 text-salat-accent shrink-0" aria-hidden="true" />
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-title text-sm font-semibold text-salat-text">
+                      الإبلاغ عن خطأ أو مشكلة
+                    </span>
+                    <span className="text-[11px] text-salat-muted truncate">
+                      صف أي خلل واجهته ليصلح في التحديث القادم
+                    </span>
+                  </span>
                 </span>
                 <ChevronLeft className="w-4 h-4 text-salat-muted shrink-0" aria-hidden="true" />
               </button>

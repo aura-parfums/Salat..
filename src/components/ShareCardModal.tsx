@@ -697,7 +697,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           href={whatsappTextUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden"
+          className="sr-only"
           aria-hidden="true"
           tabIndex={-1}
         />

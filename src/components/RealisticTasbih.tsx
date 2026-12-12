@@ -370,8 +370,13 @@ export const RealisticTasbih: React.FC<RealisticTasbihProps> = React.memo(
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-bold text-salat-accent-glow">
-                  {state.fatimaCyclesToday}{' '}
-                  {state.fatimaCyclesToday === 1 ? 'دورة كاملة' : 'دورات كاملة'}
+                  {state.fatimaCyclesToday === 1
+                    ? 'دورة واحدة كاملة'
+                    : state.fatimaCyclesToday === 2
+                    ? 'دورتان كاملتان'
+                    : state.fatimaCyclesToday <= 10
+                    ? `${state.fatimaCyclesToday} دورات كاملة`
+                    : `${state.fatimaCyclesToday} دورة كاملة`}
                 </span>
               </>
             )}

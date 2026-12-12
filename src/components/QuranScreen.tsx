@@ -214,6 +214,13 @@ function formatKhatmahCountAr(count: number): string {
   return `${count} ختمة`;
 }
 
+function formatRemainingSurahsAr(count: number): string {
+  if (count === 1) return 'المتبقي سورة واحدة';
+  if (count === 2) return 'المتبقي سورتان';
+  if (count >= 3 && count <= 10) return `المتبقي ${count} سور`;
+  return `المتبقي ${count} سورة`;
+}
+
 type IndexTab = 'surahs' | 'juzs' | 'featured';
 
 interface QuranScreenProps {
@@ -326,7 +333,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
     try {
       const rawLogs = localStorage.getItem(STORAGE_PRAYER_LOG_KEY);
       const logs = rawLogs ? (JSON.parse(rawLogs) as PrayerLogMap) : {};
-      const todayKey = new Date().toISOString().slice(0, 10);
+      const d = new Date();
+      const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
       const summary = buildAchievementsSummary(logs, todayKey, updated);
       return claimNewlyUnlockedBadges(summary.badges).filter((b) => b.category === 'quran');
     } catch {
@@ -1831,7 +1841,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 المصحف الشريف
               </h1>
               <p className="text-xs text-salat-muted tabular-nums truncate">
-                مصحف المدينة · 604 صفحة · أتممت {achievements.completedSurahs.length} من 114 سورة
+                مصحف المدينة · 604 صفحات · أتممت {achievements.completedSurahs.length} من 114 سورة
               </p>
             </div>
           </div>
@@ -1926,7 +1936,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between text-xs tabular-nums">
                   <span className="text-salat-muted">
-                    الختمة الحالية ({achievements.readPages.length} / 604 صفحة)
+                    الختمة الحالية ({achievements.readPages.length} / 604 صفحات)
                   </span>
                   <span className="font-bold text-salat-accent">
                     {readingCompletionPct}%
@@ -2258,7 +2268,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                         }
                         className="flex-1 rounded-xl bg-salat-surface-soft border border-salat-border px-4 py-2.5 min-h-[44px] text-xs font-bold text-salat-text"
                       >
-                        عرض المزيد (المتبقي {remainingSurahsCount} سورة)
+                        عرض المزيد ({formatRemainingSurahsAr(remainingSurahsCount)})
                       </button>
                       <button
                         type="button"
@@ -2332,10 +2342,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                     </span>
                     <span className="text-xs opacity-80 tabular-nums">
                       {isFullQuranCached
-                        ? 'يعمل المصحف كاملاً بدون اتصال (604 صفحة)'
+                        ? 'يعمل المصحف كاملاً بدون اتصال (604 صفحات)'
                         : offlinePagesCount > 0
-                        ? `تم حفظ ${offlinePagesCount} من 604 صفحة · اضغط للاستكمال`
-                        : 'احفظ 604 صفحة لقراءتها في أي وقت بدون إنترنت'}
+                        ? `تم حفظ ${offlinePagesCount} من 604 صفحات · اضغط للاستكمال`
+                        : 'احفظ 604 صفحات لقراءتها في أي وقت بدون إنترنت'}
                     </span>
                   </div>
                 </div>

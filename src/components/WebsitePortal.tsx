@@ -1,15 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  BookOpen,
+  AlertCircle,
   CheckCircle2,
-  Compass,
   Download,
   Megaphone,
-  ShieldCheck,
   Smartphone,
-  Sparkles,
-  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -17,6 +13,9 @@ import {
   HadithScrollIcon,
   KaabaQiblaIcon,
   MihrabPinIcon,
+  MinaretBellIcon,
+  MushafBookIcon,
+  ShieldSanctuaryIcon,
   SunRadiantIcon,
   TasbihBeadsIcon,
   WidgetMosaicIcon,
@@ -52,17 +51,18 @@ interface WebsitePortalProps {
   onOpenCityPicker: () => void;
   onOpenHadith: () => void;
   onEnterMobileAppPreview: () => void;
+  onOpenBugReport?: () => void;
   onSecretLabTrigger?: () => void;
 }
 
 const APP_FEATURES = [
   {
-    Icon: Volume2,
+    Icon: MinaretBellIcon,
     title: 'أذان دقيق وقفل تركيز اختياري',
     body: 'يعمل الأذان في وقته حتى والشاشة مطفئة مع خيار التدرج الصوتي للفجر، وقفل التركيز أو التذكير المتكرر حتى تؤكد صلاتك.',
   },
   {
-    Icon: BookOpen,
+    Icon: MushafBookIcon,
     title: 'المصحف العثماني وتلاوة الخلفية',
     body: '604 صفحات كاملة بالرسم العثماني للقراءة بلا إنترنت، مع تلاوة لستة قرّاء تتوقف تلقائياً عند دخول وقت الصلاة.',
   },
@@ -72,7 +72,7 @@ const APP_FEATURES = [
     body: 'أذكار الصباح والمساء وبعد الصلاة يختفي مكتملها تلقائياً لتصفو الصفحة، مع مسبحة ٣٣/٣٣/٣٤ وتسبيح مفتوح.',
   },
   {
-    Icon: Compass,
+    Icon: KaabaQiblaIcon,
     title: 'بوصلة القبلة وسلسلة الالتزام',
     body: 'تحديد دقيق لاتجاه القبلة لمدينتك، وسلسلة التزام يومية مع أوسمة تحفيزية ومشاركة الآيات والأحاديث كصور.',
   },
@@ -82,7 +82,7 @@ const APP_FEATURES = [
     body: 'ويدجت المسبحة التفاعلي للتسبيح بنقرة واحدة من خارج التطبيق، وويدجت دائري لمعرفة الصلاة القادمة مباشرة.',
   },
   {
-    Icon: ShieldCheck,
+    Icon: ShieldSanctuaryIcon,
     title: 'خفيف ومجاني بلا إعلانات',
     body: 'مصمم بأداء سريع وسلس على الهواتف المتوسطة والضعيفة مع دعم كامل للوضعين الليلي والنهاري دون أي اشتراكات.',
   },
@@ -98,6 +98,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   onOpenCityPicker,
   onOpenHadith,
   onEnterMobileAppPreview,
+  onOpenBugReport,
   onSecretLabTrigger,
 }) => {
   const [emblemFailed, setEmblemFailed] = useState(false);
@@ -564,7 +565,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
                 onClick={onEnterMobileAppPreview}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#2A2E37] bg-[#191C23] text-[#F5F6FA] px-5 py-3 min-h-[46px] text-xs font-semibold hover:border-[#F4B858]/60"
               >
-                <Sparkles className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
+                <Smartphone className="w-4 h-4 text-[#F4B858]" aria-hidden="true" />
                 <span>معاينة التطبيق من المتصفح</span>
               </button>
 
@@ -631,6 +632,17 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
               <span>معاينة التطبيق</span>
             </button>
+
+            {onOpenBugReport && (
+              <button
+                type="button"
+                onClick={onOpenBugReport}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+                <span>الإبلاغ عن خطأ</span>
+              </button>
+            )}
           </div>
         </div>
       </footer>

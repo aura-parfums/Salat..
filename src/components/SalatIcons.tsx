@@ -22,7 +22,8 @@ export const MosqueHomeIcon: React.FC<SalatIconProps> = ({
     {...rest}
   >
     {/* Finial stem & crescent */}
-    <path d="M12 2.4v2.3" />
+    <path d="M10.8 1.9a1.35 1.35 0 0 0 2.4 0" />
+    <path d="M12 3v1.7" />
     {/* Graceful pointed dome */}
     <path
       d="M5.5 12.5c0-3.4 2.4-6 6.5-7.8 4.1 1.8 6.5 4.4 6.5 7.8Z"

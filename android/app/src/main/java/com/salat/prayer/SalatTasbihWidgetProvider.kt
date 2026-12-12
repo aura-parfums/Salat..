@@ -141,7 +141,10 @@ class SalatTasbihWidgetProvider : AppWidgetProvider() {
                 }
             } else {
                 val next = prefs.getInt("freeCount", 0) + 1
-                if (next % 33 == 0 || next % 100 == 0) milestone = true
+                val freeTarget = prefs.getInt("freeTarget", 33)
+                if (next % 100 == 0 || (freeTarget > 0 && next % freeTarget == 0) || next % 33 == 0) {
+                    milestone = true
+                }
                 editor.putInt("freeCount", next)
             }
 
@@ -215,6 +218,8 @@ class SalatTasbihWidgetProvider : AppWidgetProvider() {
                 put("fatimaCyclesToday", prefs.getInt("fatimaCyclesToday", 0))
                 put("freePhraseIndex", prefs.getInt("freePhraseIndex", 0))
                 put("freeCount", prefs.getInt("freeCount", 0))
+                put("freeTarget", prefs.getInt("freeTarget", 33))
+                put("beadMaterial", prefs.getString("beadMaterial", "amber"))
                 put("totalToday", prefs.getInt("totalToday", 0))
                 put("updatedAt", prefs.getLong("updatedAt", 0L))
             }
@@ -259,8 +264,9 @@ class SalatTasbihWidgetProvider : AppWidgetProvider() {
             } else {
                 phrase = FREE_PHRASES[freeIdx]
                 countVal = prefs.getInt("freeCount", 0)
+                val freeTarget = prefs.getInt("freeTarget", 33)
                 ringTotal = 33
-                subText = "اليوم $totalToday"
+                subText = if (freeTarget > 0) "من $freeTarget · اليوم $totalToday" else "اليوم $totalToday"
             }
 
             val filledOnRing = if (countVal == 0) {

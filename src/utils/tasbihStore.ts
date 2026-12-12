@@ -277,27 +277,42 @@ class TasbihStore {
       const raw = native.getTasbihWidgetState();
       if (!raw) return;
       const remote = JSON.parse(raw) as Partial<TasbihState>;
+      const base = this.getState();
       if (
         typeof remote.updatedAt === 'number' &&
-        remote.updatedAt > this.state.updatedAt &&
+        remote.updatedAt > base.updatedAt &&
         remote.dateKey === getTodayDateKey()
       ) {
+        const nextTotalToday =
+          typeof remote.totalToday === 'number' ? Math.max(0, remote.totalToday) : base.totalToday;
+        const deltaBeads = Math.max(0, nextTotalToday - base.totalToday);
+        const validMaterial =
+          remote.beadMaterial && BEAD_MATERIALS.some((m) => m.id === remote.beadMaterial)
+            ? remote.beadMaterial
+            : base.beadMaterial;
+        const nextFreeTarget: FreeTasbihTarget =
+          remote.freeTarget === 33 || remote.freeTarget === 100 || remote.freeTarget === 0
+            ? remote.freeTarget
+            : base.freeTarget;
+
         this.state = {
-          ...this.state,
+          ...base,
           mode: remote.mode === 'free' ? 'free' : 'fatima',
           fatimaIndex:
-            typeof remote.fatimaIndex === 'number' ? Math.max(0, Math.min(2, remote.fatimaIndex)) : this.state.fatimaIndex,
+            typeof remote.fatimaIndex === 'number' ? Math.max(0, Math.min(2, remote.fatimaIndex)) : base.fatimaIndex,
           fatimaPhaseCount:
-            typeof remote.fatimaPhaseCount === 'number' ? Math.max(0, remote.fatimaPhaseCount) : this.state.fatimaPhaseCount,
+            typeof remote.fatimaPhaseCount === 'number' ? Math.max(0, remote.fatimaPhaseCount) : base.fatimaPhaseCount,
           fatimaCyclesToday:
-            typeof remote.fatimaCyclesToday === 'number' ? Math.max(0, remote.fatimaCyclesToday) : this.state.fatimaCyclesToday,
+            typeof remote.fatimaCyclesToday === 'number' ? Math.max(0, remote.fatimaCyclesToday) : base.fatimaCyclesToday,
           freePhraseIndex:
             typeof remote.freePhraseIndex === 'number'
               ? Math.max(0, Math.min(FREE_TASBIH_PHRASES.length - 1, remote.freePhraseIndex))
-              : this.state.freePhraseIndex,
-          freeCount: typeof remote.freeCount === 'number' ? Math.max(0, remote.freeCount) : this.state.freeCount,
-          totalToday: typeof remote.totalToday === 'number' ? Math.max(0, remote.totalToday) : this.state.totalToday,
-          totalBeadsMoved: this.state.totalBeadsMoved + 1,
+              : base.freePhraseIndex,
+          freeCount: typeof remote.freeCount === 'number' ? Math.max(0, remote.freeCount) : base.freeCount,
+          freeTarget: nextFreeTarget,
+          beadMaterial: validMaterial,
+          totalToday: nextTotalToday,
+          totalBeadsMoved: base.totalBeadsMoved + deltaBeads,
           updatedAt: remote.updatedAt,
         };
         try {

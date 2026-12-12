@@ -663,7 +663,7 @@ async function startServer(): Promise<void> {
         const meta = {
           available: true,
           source: 'github' as const,
-          downloadUrl: `/api/v1/apk-download?repo=${encodeURIComponent(repo)}`,
+          downloadUrl: '/api/v1/apk-download',
           directGithubUrl: apkAsset.browser_download_url,
           version,
           versionCode,
@@ -867,11 +867,10 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, githubRepo: normalized, releaseMeta });
   });
 
-  app.get('/api/v1/apk-meta', async (req: Request, res: Response) => {
+  app.get('/api/v1/apk-meta', async (_req: Request, res: Response) => {
     const customUrl = sanitizeHttpUrl(runtimeSiteConfig.customApkUrl);
     const externalUrl = sanitizeHttpUrl(process.env.VITE_APK_DOWNLOAD_URL || '');
-    const queryRepo = typeof req.query.repo === 'string' ? req.query.repo : '';
-    const githubRepo = getConfiguredGithubRepo(queryRepo);
+    const githubRepo = getConfiguredGithubRepo();
     const apkPath = findApkPath();
 
     if (githubRepo) {
@@ -938,9 +937,8 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.get('/api/v1/apk-download', async (req: Request, res: Response) => {
-    const queryRepo = typeof req.query.repo === 'string' ? req.query.repo : '';
-    const githubRepo = getConfiguredGithubRepo(queryRepo);
+  app.get('/api/v1/apk-download', async (_req: Request, res: Response) => {
+    const githubRepo = getConfiguredGithubRepo();
 
     if (githubRepo) {
       const ghMeta = (await fetchGithubReleaseMeta(githubRepo)) as {
@@ -966,7 +964,224 @@ async function startServer(): Promise<void> {
     res.download(apkPath, 'Salat-latest.apk');
   });
 
+  // 11. User Bug Reports (Public Rate-Limited Submission + Admin-Only Management)
+  const BUG_REPORTS_FILE = path.resolve(__dirname, '.salat-bug-reports.json');
+  const MAX_STORED_BUG_REPORTS = 300;
+  const VALID_BUG_CATEGORIES = new Set([
+    'prayer_adhan',
+    'quran',
+    'adhkar_tasbih',
+    'settings_widget',
+    'website',
+    'other',
+  ]);
+  const VALID_BUG_STATUSES = new Set(['open', 'in_progress', 'resolved']);
+  const bugReportSubmissions = new Map<string, { count: number; resetAt: number }>();
 
+  interface StoredBugReport {
+    id: string;
+    category: string;
+    description: string;
+    contact: string;
+    status: 'open' | 'in_progress' | 'resolved';
+    adminNote: string;
+    createdAt: string;
+    updatedAt: string;
+    diagnostics: {
+      appVersion: string;
+      platform: string;
+      cityName: string;
+      theme: string;
+      screen: string;
+    };
+  }
+
+  const readBugReports = (): StoredBugReport[] => {
+    try {
+      if (!fs.existsSync(BUG_REPORTS_FILE)) return [];
+      const raw = fs.readFileSync(BUG_REPORTS_FILE, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as StoredBugReport[]) : [];
+    } catch {
+      return [];
+    }
+  };
+
+  let runtimeBugReports: StoredBugReport[] = readBugReports();
+
+  const persistBugReports = (list: StoredBugReport[]): void => {
+    runtimeBugReports = list.slice(0, MAX_STORED_BUG_REPORTS);
+    try {
+      fs.writeFileSync(BUG_REPORTS_FILE, JSON.stringify(runtimeBugReports, null, 2), 'utf8');
+    } catch {
+      // Keep in-memory state if filesystem is read-only
+    }
+  };
+
+  const setPublicBugCorsHeaders = (res: Response): void => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  };
+
+  app.options('/api/v1/bug-reports', (_req: Request, res: Response) => {
+    setPublicBugCorsHeaders(res);
+    res.status(204).end();
+  });
+
+  app.post('/api/v1/bug-reports', express.json({ limit: '12kb' }), (req: Request, res: Response) => {
+    setPublicBugCorsHeaders(res);
+
+    const ip = getClientIp(req);
+    const now = Date.now();
+    const limiter = bugReportSubmissions.get(ip);
+    if (limiter && limiter.resetAt > now && limiter.count >= 6) {
+      res.status(429).json({
+        error: 'تم إرسال عدة بلاغات متتالية، يرجى الانتظار قليلاً قبل المحاولة مجدداً.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      category?: unknown;
+      description?: unknown;
+      contact?: unknown;
+      diagnostics?: unknown;
+    };
+
+    const category =
+      typeof body.category === 'string' && VALID_BUG_CATEGORIES.has(body.category)
+        ? body.category
+        : 'other';
+
+    const description =
+      typeof body.description === 'string'
+        ? body.description.replace(/\r\n/g, '\n').trim()
+        : '';
+
+    if (description.length < 10) {
+      res.status(400).json({ error: 'يرجى كتابة وصف واضح للمشكلة (10 أحرف على الأقل).' });
+      return;
+    }
+    if (description.length > 1500) {
+      res.status(400).json({ error: 'وصف المشكلة طويل جداً (الحد الأقصى 1500 حرف).' });
+      return;
+    }
+
+    const contact =
+      typeof body.contact === 'string' ? body.contact.trim().slice(0, 120) : '';
+
+    const rawDiag =
+      body.diagnostics && typeof body.diagnostics === 'object'
+        ? (body.diagnostics as Record<string, unknown>)
+        : {};
+    const cleanDiagText = (val: unknown, maxLen: number) =>
+      typeof val === 'string' ? val.replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen) : '';
+
+    const idSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const nowIso = new Date().toISOString();
+    const report: StoredBugReport = {
+      id: `RPT-${idSuffix}`,
+      category,
+      description,
+      contact,
+      status: 'open',
+      adminNote: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      diagnostics: {
+        appVersion: cleanDiagText(rawDiag.appVersion, 40) || 'web',
+        platform: cleanDiagText(rawDiag.platform, 40) || 'web',
+        cityName: cleanDiagText(rawDiag.cityName, 60),
+        theme: cleanDiagText(rawDiag.theme, 16),
+        screen: cleanDiagText(rawDiag.screen, 40),
+      },
+    };
+
+    const nextCount = limiter && limiter.resetAt > now ? limiter.count + 1 : 1;
+    bugReportSubmissions.set(ip, {
+      count: nextCount,
+      resetAt: limiter && limiter.resetAt > now ? limiter.resetAt : now + 15 * 60 * 1000,
+    });
+
+    persistBugReports([report, ...runtimeBugReports]);
+    res.status(201).json({
+      ok: true,
+      reportId: report.id,
+      createdAt: report.createdAt,
+    });
+  });
+
+  app.get('/api/v1/admin/bug-reports', requireAdminBearer, (_req: Request, res: Response) => {
+    const reports = runtimeBugReports;
+    const open = reports.filter((r) => r.status === 'open').length;
+    const inProgress = reports.filter((r) => r.status === 'in_progress').length;
+    const resolved = reports.filter((r) => r.status === 'resolved').length;
+    res.json({
+      reports,
+      counts: {
+        total: reports.length,
+        open,
+        inProgress,
+        resolved,
+      },
+    });
+  });
+
+  app.patch(
+    '/api/v1/admin/bug-reports/:id',
+    requireAdminBearer,
+    express.json({ limit: '6kb' }),
+    (req: Request, res: Response) => {
+      const reportId = String(req.params.id || '').trim();
+      if (!/^RPT-[A-Z0-9]{4,12}$/.test(reportId)) {
+        res.status(400).json({ error: 'معرّف البلاغ غير صالح' });
+        return;
+      }
+
+      const idx = runtimeBugReports.findIndex((r) => r.id === reportId);
+      if (idx === -1) {
+        res.status(404).json({ error: 'البلاغ غير موجود' });
+        return;
+      }
+
+      const existing = runtimeBugReports[idx];
+      const nextStatus =
+        typeof req.body?.status === 'string' && VALID_BUG_STATUSES.has(req.body.status)
+          ? (req.body.status as StoredBugReport['status'])
+          : existing.status;
+      const nextNote =
+        typeof req.body?.adminNote === 'string'
+          ? req.body.adminNote.trim().slice(0, 400)
+          : existing.adminNote;
+
+      const updated: StoredBugReport = {
+        ...existing,
+        status: nextStatus,
+        adminNote: nextNote,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextList = [...runtimeBugReports];
+      nextList[idx] = updated;
+      persistBugReports(nextList);
+      res.json({ ok: true, report: updated });
+    }
+  );
+
+  app.delete('/api/v1/admin/bug-reports/:id', requireAdminBearer, (req: Request, res: Response) => {
+    const reportId = String(req.params.id || '').trim();
+    if (!/^RPT-[A-Z0-9]{4,12}$/.test(reportId)) {
+      res.status(400).json({ error: 'معرّف البلاغ غير صالح' });
+      return;
+    }
+    const nextList = runtimeBugReports.filter((r) => r.id !== reportId);
+    if (nextList.length === runtimeBugReports.length) {
+      res.status(404).json({ error: 'البلاغ غير موجود' });
+      return;
+    }
+    persistBugReports(nextList);
+    res.json({ ok: true });
+  });
 
   // Ensure unknown /api routes always return JSON rather than SPA index.html
   app.use('/api', (_req: Request, res: Response) => {

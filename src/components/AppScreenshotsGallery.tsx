@@ -693,7 +693,7 @@ export const AppScreenshotsGallery: React.FC<AppScreenshotsGalleryProps> = ({
                     الأذكار والمسبحة
                   </h4>
                   <p className="text-[11px] text-[#A9ABB4] tabular-nums">
-                    تبقّى 11 ذِكر لليوم
+                    تبقّى 11 ذِكراً لليوم
                   </p>
                 </div>
               </div>

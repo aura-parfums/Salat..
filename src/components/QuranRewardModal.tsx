@@ -161,7 +161,7 @@ export const QuranRewardModal: React.FC<QuranRewardModalProps> = ({
     kind: 'achievement' as const,
     titleAr: reward.title,
     mainText: reward.quote.replace(/^«|»$/g, ''),
-    attributionAr: `${reward.source} · ${reward.completedSurahsCount}/114 سورة · ${reward.readPagesCount}/604 صفحة`,
+    attributionAr: `${reward.source} · ${reward.completedSurahsCount}/114 سورة · ${reward.readPagesCount}/604 صفحات`,
   };
 
   return createPortal(

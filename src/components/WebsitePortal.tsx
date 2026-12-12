@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { CityLocation } from '../data/cities';
 import { HadithItem } from '../data/hadiths';
-import { DailyPrayerSchedule } from '../utils/prayerService';
+import { DailyPrayerSchedule, MOSQUE_IMAGES } from '../utils/prayerService';
 import { AppScreenshotsGallery, RealAppHomePreview } from './AppScreenshotsGallery';
 import { WebPrayersView } from './WebPrayersView';
 import { QuranScreen } from './QuranScreen';
@@ -725,8 +725,13 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
             <AdhkarScreen
               todayDateKey={schedule.localDateKey}
               celestialPeriod={schedule.celestialPeriod}
+              heroImageSrc={MOSQUE_IMAGES[schedule.celestialPeriod]}
+              cityNameAr={city.nameAr}
+              theme={theme}
               uiSoundsEnabled={uiSoundsEnabled}
               onToggleUiSounds={onToggleUiSounds}
+              onToggleTheme={onToggleTheme}
+              onOpenCityPicker={onOpenCityPicker}
             />
           </div>
         )}

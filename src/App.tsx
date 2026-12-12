@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES, CityLocation, DEFAULT_CITY } from './data/cities';
 import { getDailyHadithIndex, HADITHS } from './data/hadiths';
 import { calculateDailySchedule, MOSQUE_IMAGES, PrayerEntry, PrayerId } from './utils/prayerService';
@@ -8,19 +8,13 @@ import { ApiPrayerTimingDay, fetchPrayerTimesByCityId } from './utils/salahApi';
 import { HomeScreen } from './components/HomeScreen';
 import { AdhanScreen } from './components/AdhanScreen';
 import { PendingPrayerLock, ReminderScreen } from './components/ReminderScreen';
-import { CitySelectorModal } from './components/CitySelectorModal';
-import { HadithModal } from './components/HadithModal';
-import { DevPreviewModal } from './components/DevPreviewModal';
-import { PrayerRewardModal, RewardState } from './components/PrayerRewardModal';
+import type { RewardState } from './components/PrayerRewardModal';
 import { AppTab, BottomNav } from './components/BottomNav';
-import { QuranScreen } from './components/QuranScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { OfflineIndicator } from './components/PWAInstallBanner';
-import { SettingsScreen } from './components/SettingsScreen';
-import { AdhkarScreen } from './components/AdhkarScreen';
-import { QuranRewardModal } from './components/QuranRewardModal';
+import type { AdhkarScreenTab } from './components/AdhkarScreen';
 import { QuranMiniPlayerBar } from './components/QuranMiniPlayerBar';
-import { WebsitePortal } from './components/WebsitePortal';
+import { TasbihMiniWidget } from './components/TasbihMiniWidget';
 import {
   getKhatmahRewardState,
   getSurahRewardState,
@@ -38,6 +32,43 @@ import {
 } from './utils/salatSettings';
 import { triggerHaptic } from './utils/haptics';
 import { uiSounds } from './utils/uiSounds';
+import { tasbihStore } from './utils/tasbihStore';
+
+const QuranScreen = lazy(() =>
+  import('./components/QuranScreen').then((m) => ({ default: m.QuranScreen }))
+);
+const AdhkarScreen = lazy(() =>
+  import('./components/AdhkarScreen').then((m) => ({ default: m.AdhkarScreen }))
+);
+const SettingsScreen = lazy(() =>
+  import('./components/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
+const WebsitePortal = lazy(() =>
+  import('./components/WebsitePortal').then((m) => ({ default: m.WebsitePortal }))
+);
+const CitySelectorModal = lazy(() =>
+  import('./components/CitySelectorModal').then((m) => ({ default: m.CitySelectorModal }))
+);
+const HadithModal = lazy(() =>
+  import('./components/HadithModal').then((m) => ({ default: m.HadithModal }))
+);
+const DevPreviewModal = lazy(() =>
+  import('./components/DevPreviewModal').then((m) => ({ default: m.DevPreviewModal }))
+);
+const PrayerRewardModal = lazy(() =>
+  import('./components/PrayerRewardModal').then((m) => ({ default: m.PrayerRewardModal }))
+);
+const QuranRewardModal = lazy(() =>
+  import('./components/QuranRewardModal').then((m) => ({ default: m.QuranRewardModal }))
+);
+
+function TabFallback() {
+  return (
+    <div className="w-full py-20 flex items-center justify-center text-xs font-medium text-[#6B5D4D] dark:text-[#98A0B0]">
+      جارٍ التحميل...
+    </div>
+  );
+}
 
 const STORAGE_CITY_KEY = 'prayer_app_city_v1';
 const STORAGE_THEME_KEY = 'prayer_app_theme_v1';
@@ -218,12 +249,10 @@ export default function App() {
   );
 
   const [activeTab, setActiveTab] = useState<AppTab>('home');
-  const [visitedTabs, setVisitedTabs] = useState<Record<AppTab, boolean>>({
-    home: true,
-    adhkar: false,
-    quran: false,
-    settings: false,
-  });
+  const [adhkarInitialTab, setAdhkarInitialTab] = useState<AdhkarScreenTab | undefined>(undefined);
+  const [isQuranAudioActive, setIsQuranAudioActive] = useState<boolean>(
+    () => quranAudio.getSnapshot().status !== 'idle'
+  );
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [hadithModalOpen, setHadithModalOpen] = useState(false);
   const [settings, setSettings] = useState<SalatSettings>(loadSalatSettings);
@@ -290,6 +319,32 @@ export default function App() {
     const nativeBridge = (window as { SalatNative?: { syncSettings?: (s: string) => void } })
       .SalatNative;
     nativeBridge?.syncSettings?.(JSON.stringify(next));
+  }, []);
+
+  // Sync Lite Mode CSS class for low-end / very weak phones
+  useEffect(() => {
+    document.documentElement.classList.toggle('lite-mode', Boolean(settings.liteMode));
+  }, [settings.liteMode]);
+
+  // Track background Quran playback so QuranScreen stays mounted only when active or playing
+  useEffect(() => {
+    return quranAudio.subscribe((snap) => {
+      setIsQuranAudioActive(snap.status !== 'idle');
+    });
+  }, []);
+
+  // Sync Android Home Screen Tasbih Widget state on startup and resume
+  useEffect(() => {
+    tasbihStore.syncFromNativeWidget();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        tasbihStore.syncFromNativeWidget();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   // Ensure Android shell always receives current settings (including default strict_lock) and logs on startup
@@ -1002,12 +1057,21 @@ export default function App() {
   activeTabRef.current = activeTab;
 
   const handleSelectTab = useCallback((tab: AppTab) => {
-    setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+    if (tab !== 'adhkar') {
+      setAdhkarInitialTab(undefined);
+    }
     if (activeTabRef.current !== tab) {
       uiSounds.playSoftTap();
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
     setActiveTab(tab);
+  }, []);
+
+  const handleOpenFullTasbih = useCallback(() => {
+    setAdhkarInitialTab('tasbih');
+    uiSounds.playSoftTap();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    setActiveTab('adhkar');
   }, []);
 
   const handleOpenQuranTab = useCallback(() => {
@@ -1029,6 +1093,14 @@ export default function App() {
       uiSounds.setEnabled(true);
       uiSounds.playTasbihTick();
     }
+  }, [handleUpdateSettings]);
+
+  const handleToggleFloatingTasbihWidget = useCallback(() => {
+    const curr = settingsRef.current;
+    handleUpdateSettings({
+      ...curr,
+      floatingTasbihWidget: !curr.floatingTasbihWidget,
+    });
   }, [handleUpdateSettings]);
 
   const heroImageSrc = MOSQUE_IMAGES[schedule.celestialPeriod];
@@ -1207,7 +1279,7 @@ export default function App() {
   // Website Visitor Experience: App Showcase, APK Download & Islamic Web Portal
   if (!useNativeAppShell) {
     return (
-      <>
+      <Suspense fallback={<TabFallback />}>
         <WebsitePortal
           city={city}
           now={now}
@@ -1233,25 +1305,29 @@ export default function App() {
           }}
         />
 
-        <CitySelectorModal
-          isOpen={cityModalOpen}
-          selectedCity={city}
-          onSelectCity={handleSelectCity}
-          onClose={handleCloseCityPicker}
-        />
+        {cityModalOpen && (
+          <CitySelectorModal
+            isOpen={cityModalOpen}
+            selectedCity={city}
+            onSelectCity={handleSelectCity}
+            onClose={handleCloseCityPicker}
+          />
+        )}
 
-        <HadithModal
-          isOpen={hadithModalOpen}
-          hadith={HADITHS[hadithIndex]}
-          currentIndex={hadithIndex}
-          totalCount={HADITHS.length}
-          onPrev={() =>
-            setHadithIndex((prev) => (prev - 1 + HADITHS.length) % HADITHS.length)
-          }
-          onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
-          onClose={handleCloseHadith}
-        />
-      </>
+        {hadithModalOpen && (
+          <HadithModal
+            isOpen={hadithModalOpen}
+            hadith={HADITHS[hadithIndex]}
+            currentIndex={hadithIndex}
+            totalCount={HADITHS.length}
+            onPrev={() =>
+              setHadithIndex((prev) => (prev - 1 + HADITHS.length) % HADITHS.length)
+            }
+            onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
+            onClose={handleCloseHadith}
+          />
+        )}
+      </Suspense>
     );
   }
 
@@ -1380,9 +1456,9 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content (lazy-mounted & preserved tabs for instant 0ms switching) */}
+      {/* Main Content (unmounts inactive tabs to minimize DOM & RAM usage on weak phones) */}
       <main id="top" className="flex-1 w-full">
-        <div className={activeTab === 'home' ? '' : 'hidden'}>
+        {activeTab === 'home' && (
           <HomeScreen
             city={city}
             now={now}
@@ -1402,51 +1478,53 @@ export default function App() {
             onTogglePrayerCompleted={handleTogglePrayerFromHome}
             onSecretTrigger={handleOpenDevPreview}
           />
-        </div>
+        )}
 
-        {visitedTabs.adhkar && (
-          <div className={activeTab === 'adhkar' ? '' : 'hidden'}>
+        {activeTab === 'adhkar' && (
+          <Suspense fallback={<TabFallback />}>
             <AdhkarScreen
               todayDateKey={schedule.localDateKey}
               celestialPeriod={schedule.celestialPeriod}
-              heroImageSrc={heroImageSrc}
               cityNameAr={city.nameAr}
               theme={theme}
+              initialTab={adhkarInitialTab}
               uiSoundsEnabled={settings.uiSoundsEnabled}
+              floatingTasbihWidget={settings.floatingTasbihWidget}
               onToggleUiSounds={handleToggleUiSoundsSetting}
+              onToggleFloatingTasbihWidget={handleToggleFloatingTasbihWidget}
               onToggleTheme={handleToggleTheme}
               onOpenCityPicker={handleOpenCityPicker}
             />
-          </div>
+          </Suspense>
         )}
 
-        {visitedTabs.quran && (
+        {(activeTab === 'quran' || isQuranAudioActive) && (
           <div className={activeTab === 'quran' ? '' : 'hidden'}>
-            <QuranScreen
-              celestialPeriod={schedule.celestialPeriod}
-              heroImageSrc={heroImageSrc}
-              cityNameAr={city.nameAr}
-              theme={theme}
-              onToggleTheme={handleToggleTheme}
-              onOpenCityPicker={handleOpenCityPicker}
-            />
+            <Suspense fallback={<TabFallback />}>
+              <QuranScreen
+                celestialPeriod={schedule.celestialPeriod}
+                cityNameAr={city.nameAr}
+                theme={theme}
+                onToggleTheme={handleToggleTheme}
+                onOpenCityPicker={handleOpenCityPicker}
+              />
+            </Suspense>
           </div>
         )}
 
-        {visitedTabs.settings && (
-          <div className={activeTab === 'settings' ? '' : 'hidden'}>
+        {activeTab === 'settings' && (
+          <Suspense fallback={<TabFallback />}>
             <SettingsScreen
               settings={settings}
               cityNameAr={city.nameAr}
               theme={theme}
               celestialPeriod={schedule.celestialPeriod}
-              heroImageSrc={heroImageSrc}
               lastThirdNightTimeFormatted={schedule.lastThirdNightFormatted}
               onUpdateSettings={handleUpdateSettings}
               onToggleTheme={handleToggleTheme}
               onOpenCityPicker={handleOpenCityPicker}
             />
-          </div>
+          </Suspense>
         )}
       </main>
 
@@ -1457,48 +1535,74 @@ export default function App() {
         bottomOffsetClass="bottom-24 md:bottom-5"
       />
 
+      {/* Lightweight Floating Tasbih Mini-Widget */}
+      <TasbihMiniWidget
+        visible={
+          settings.floatingTasbihWidget &&
+          activeTab !== 'adhkar' &&
+          !activeAdhanPrayer &&
+          pendingLocks.length === 0
+        }
+        onOpenFullTasbih={handleOpenFullTasbih}
+        bottomOffsetClass={
+          isQuranAudioActive && activeTab !== 'quran'
+            ? 'bottom-40 md:bottom-20'
+            : 'bottom-24 md:bottom-5'
+        }
+      />
+
       {/* Floating Oval Bottom Navigation Dock (Home, Quran & Settings; never shown on Focus Lock screens) */}
       <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
 
-      {/* City Selector & Hadith Modals */}
-      <CitySelectorModal
-        isOpen={cityModalOpen}
-        selectedCity={city}
-        onSelectCity={handleSelectCity}
-        onClose={handleCloseCityPicker}
-      />
+      {/* Lazy-Mounted Modals (zero RAM cost when closed) */}
+      <Suspense fallback={null}>
+        {cityModalOpen && (
+          <CitySelectorModal
+            isOpen={cityModalOpen}
+            selectedCity={city}
+            onSelectCity={handleSelectCity}
+            onClose={handleCloseCityPicker}
+          />
+        )}
 
-      <HadithModal
-        isOpen={hadithModalOpen}
-        hadith={HADITHS[hadithIndex]}
-        currentIndex={hadithIndex}
-        totalCount={HADITHS.length}
-        onPrev={() =>
-          setHadithIndex((prev) => (prev - 1 + HADITHS.length) % HADITHS.length)
-        }
-        onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
-        onClose={handleCloseHadith}
-      />
+        {hadithModalOpen && (
+          <HadithModal
+            isOpen={hadithModalOpen}
+            hadith={HADITHS[hadithIndex]}
+            currentIndex={hadithIndex}
+            totalCount={HADITHS.length}
+            onPrev={() =>
+              setHadithIndex((prev) => (prev - 1 + HADITHS.length) % HADITHS.length)
+            }
+            onNext={() => setHadithIndex((prev) => (prev + 1) % HADITHS.length)}
+            onClose={handleCloseHadith}
+          />
+        )}
 
-      <PrayerRewardModal
-        reward={activeReward}
-        completedPrayers={todayCompleted}
-        onClose={() => setActiveReward(null)}
-      />
+        {activeReward && (
+          <PrayerRewardModal
+            reward={activeReward}
+            completedPrayers={todayCompleted}
+            onClose={() => setActiveReward(null)}
+          />
+        )}
 
-      <QuranRewardModal
-        reward={devQuranReward}
-        onStartNewKhatmah={() => setDevQuranReward(null)}
-        onClose={() => setDevQuranReward(null)}
-      />
+        {devQuranReward && (
+          <QuranRewardModal
+            reward={devQuranReward}
+            onStartNewKhatmah={() => setDevQuranReward(null)}
+            onClose={() => setDevQuranReward(null)}
+          />
+        )}
 
-      <DevPreviewModal
-        isOpen={devPreviewOpen}
-        prayers={schedule.prayers}
-        onTriggerAdhanFlow={(prayer) => {
-          setDevForceLockPreview(true);
-          triggerPrayerArrival(prayer, { forceLock: true });
-        }}
+        {devPreviewOpen && (
+          <DevPreviewModal
+            isOpen={devPreviewOpen}
+            prayers={schedule.prayers}
+            onTriggerAdhanFlow={(prayer) => {
+              setDevForceLockPreview(true);
+              triggerPrayerArrival(prayer, { forceLock: true });
+            }}
         onTriggerReminderDirect={(prayer) => {
           setDevForceLockPreview(true);
           enqueueLock({
@@ -1655,11 +1759,13 @@ export default function App() {
             })
           );
         }}
-        onReplaySplash={() => {
-          setShowSplash(true);
-        }}
-        onClose={() => setDevPreviewOpen(false)}
-      />
+            onReplaySplash={() => {
+              setShowSplash(true);
+            }}
+            onClose={() => setDevPreviewOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

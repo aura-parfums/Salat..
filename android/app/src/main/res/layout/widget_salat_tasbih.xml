@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_tasbih_widget_card"
+    android:gravity="center_horizontal"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <!-- Center Circular Flat 33-Bead Misbaha Tap Area -->
+    <FrameLayout
+        android:id="@+id/tasbihTapArea"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ImageView
+            android:id="@+id/tasbihBeadsCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="المسبحة الدائرية"
+            android:scaleType="fitCenter" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp">
+
+            <TextView
+                android:id="@+id/tasbihPhrase"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="سُبْحَانَ اللَّهِ"
+                android:textColor="#FFE3AE"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tasbihCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:text="0"
+                android:textColor="#F7F8FC"
+                android:textSize="32sp" />
+
+            <TextView
+                android:id="@+id/tasbihSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:text="من 33 · اليوم 0"
+                android:textColor="#A9ABB4"
+                android:textSize="10sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Bottom Compact Controls: Switch Phrase + Reset + Open App -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tasbihSwitchBtn"
+            android:layout_width="0dp"
+            android:layout_height="28dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tasbih_widget_btn"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="تبديل"
+            android:textColor="#FFE3AE"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tasbihResetBtn"
+            android:layout_width="0dp"
+            android:layout_height="28dp"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tasbih_widget_btn"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="تصفير"
+            android:textColor="#D6D8E0"
+            android:textSize="10.5sp" />
+
+        <TextView
+            android:id="@+id/tasbihOpenAppBtn"
+            android:layout_width="0dp"
+            android:layout_height="28dp"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_tasbih_widget_btn"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="صلاتك"
+            android:textColor="#F4B858"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

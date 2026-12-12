@@ -103,6 +103,21 @@
                 android:resource="@xml/salat_circular_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".SalatTasbihWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_tasbih_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.salat.prayer.ACTION_TASBIH_TAP" />
+                <action android:name="com.salat.prayer.ACTION_TASBIH_RESET" />
+                <action android:name="com.salat.prayer.ACTION_TASBIH_SWITCH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/salat_tasbih_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

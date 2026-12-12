@@ -2,10 +2,13 @@ package com.salat.prayer
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -1175,6 +1178,58 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     }
                 } catch (_: Exception) {
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun isLowRamDevice(): Boolean {
+            return try {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                am?.isLowRamDevice == true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun syncTasbihState(jsonStr: String) {
+            SalatTasbihWidgetProvider.syncFromWeb(context, jsonStr)
+        }
+
+        @JavascriptInterface
+        fun getTasbihWidgetState(): String {
+            return SalatTasbihWidgetProvider.getWidgetStateJson(context)
+        }
+
+        @JavascriptInterface
+        fun isPinWidgetSupported(): Boolean {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported
+        }
+
+        @JavascriptInterface
+        fun requestPinTasbihWidget(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            return try {
+                val manager = AppWidgetManager.getInstance(context)
+                if (!manager.isRequestPinAppWidgetSupported) return false
+                val provider = ComponentName(context, SalatTasbihWidgetProvider::class.java)
+                manager.requestPinAppWidget(provider, null, null)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun requestPinPrayerWidget(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            return try {
+                val manager = AppWidgetManager.getInstance(context)
+                if (!manager.isRequestPinAppWidgetSupported) return false
+                val provider = ComponentName(context, SalatCircularWidgetProvider::class.java)
+                manager.requestPinAppWidget(provider, null, null)
+            } catch (_: Exception) {
+                false
             }
         }
     }

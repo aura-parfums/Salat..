@@ -1,5 +1,6 @@
 package com.salat.prayer
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -105,8 +106,10 @@ class SalatCircularWidgetProvider : AppWidgetProvider() {
         }
 
         private fun renderCircularRingBitmap(context: Context, progressPercent: Int): Bitmap {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val lowRam = am?.isLowRamDevice == true
             val density = context.resources.displayMetrics.density
-            val sizePx = (156f * density).toInt().coerceIn(240, 480)
+            val sizePx = if (lowRam) 200 else (156f * density).toInt().coerceIn(220, 360)
             val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
 

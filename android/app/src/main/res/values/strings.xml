@@ -10,4 +10,6 @@
     <string name="channel_quran_desc">مشغّل القرآن في الخلفية وأزرار التحكم من الإشعارات وشاشة القفل</string>
     <string name="widget_circular_label">صلاتك — ويدجت دائري</string>
     <string name="widget_circular_desc">يعرض الصلاة القادمة والوقت المتبقي على الشاشة الرئيسية</string>
+    <string name="widget_tasbih_label">صلاتك — ويدجت المسبحة</string>
+    <string name="widget_tasbih_desc">مسبحة تفاعلية على الشاشة الرئيسية للتسبيح السريع بلمسة واحدة</string>
 </resources>

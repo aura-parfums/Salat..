@@ -452,6 +452,54 @@
   overflow: hidden;
 }
 
+@keyframes tasbih-bead-fall {
+  0% {
+    transform: translate3d(0, -48px, 0) scale(0.92);
+  }
+  72% {
+    transform: translate3d(0, 3px, 0) scale(1.03);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-bead-fall {
+  animation: tasbih-bead-fall 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tasbih-strand-shift {
+  0% {
+    transform: translate3d(0, -14px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-strand-shift {
+  animation: tasbih-strand-shift 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Ultra-Light Mode for low-end & very weak Android phones (1-2 GB RAM) */
+html.lite-mode *,
+html.lite-mode *::before,
+html.lite-mode *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.lite-mode .btn-gold-sheen::after,
+html.lite-mode .animate-shimmer-gold::after,
+html.lite-mode .animate-star-twinkle {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-minaret-ripple {
     animation: none;
@@ -475,7 +523,9 @@
   .animate-stagger-rise,
   .animate-seal-spin-slow,
   .animate-aurora-drift,
-  .animate-card-reveal {
+  .animate-card-reveal,
+  .animate-bead-fall,
+  .animate-strand-shift {
     animation: none;
   }
   .btn-gold-sheen::after,

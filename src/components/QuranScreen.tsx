@@ -10,7 +10,6 @@ import {
   Download,
   Headphones,
   Loader2,
-  MapPin,
   Minus,
   Moon,
   Pause,
@@ -49,8 +48,7 @@ import {
   getSurahRewardState,
   QuranRewardState,
 } from '../data/quranRewards';
-import { CelestialPeriod, MOSQUE_IMAGES } from '../utils/prayerService';
-import { SanctuaryHeroBanner } from './SanctuaryHeroBanner';
+import { CelestialPeriod } from '../utils/prayerService';
 import { QuranRewardModal } from './QuranRewardModal';
 import { QuranAudioDownloadModal } from './QuranAudioDownloadModal';
 import { triggerHaptic } from '../utils/haptics';
@@ -220,15 +218,11 @@ interface QuranScreenProps {
 
 export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
   ({
-    celestialPeriod = 'night',
-    heroImageSrc = MOSQUE_IMAGES.night,
-    cityNameAr = 'مكة المكرمة',
     theme = 'dark',
     onToggleTheme,
-    onOpenCityPicker,
   }) => {
     const [surahs, setSurahs] = useState<QuranSurahMeta[]>([]);
-    const [surahRenderLimit, setSurahRenderLimit] = useState<number>(28);
+    const [surahRenderLimit, setSurahRenderLimit] = useState<number>(24);
     const [loadingList, setLoadingList] = useState(true);
     const [listError, setListError] = useState<string | null>(null);
 
@@ -469,15 +463,6 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
       .catch((err: Error) => setListError(err.message || 'تعذر تحميل فهرس السور'))
       .finally(() => setLoadingList(false));
   };
-
-  useEffect(() => {
-    if (surahs.length <= 28 || surahRenderLimit >= surahs.length) return;
-    let rafId = 0;
-    rafId = window.requestAnimationFrame(() => {
-      setSurahRenderLimit((prev) => (prev < 72 ? 72 : surahs.length));
-    });
-    return () => window.cancelAnimationFrame(rafId);
-  }, [surahs.length, surahRenderLimit]);
 
   useEffect(() => {
     loadDirectory();
@@ -1121,8 +1106,8 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
           ref={containerRef}
           className="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col gap-4"
         >
-          {/* Clean Non-Sticky Mushaf Reader Header (scrolls naturally without covering Quran text) */}
-          <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-3 sm:p-4 flex flex-col gap-3 shadow-sm">
+          {/* Clean Non-Sticky Mushaf Reader Header */}
+          <div className="rounded-2xl bg-[#F3EDE0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] p-3 sm:p-4 flex flex-col gap-3">
             <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-3">
               <button
                 type="button"
@@ -1131,7 +1116,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   setPageTurnDir('fade');
                   setActivePage(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl px-3 py-2 min-h-[44px] bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1]/60 dark:border-[#2A2E37] text-xs sm:text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/60 transition-colors shrink-0"
+                className="inline-flex items-center gap-1 rounded-xl px-3 py-2 min-h-[44px] bg-[#FAF7F0] dark:bg-[#10131A] border border-[#DFD5C3] dark:border-[#242936] text-xs sm:text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] hover:border-[#C99B3B] transition-colors shrink-0"
               >
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 <span>الفهرس</span>
@@ -1671,10 +1656,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
               type="button"
               disabled={activePage <= 1}
               onClick={() => handleChangePage(activePage - 1)}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] px-4 py-3.5 min-h-[52px] text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-40 hover:bg-[#ECEDF8] dark:hover:bg-[#272A31] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#F3EDE0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] px-4 py-3.5 min-h-[50px] text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] disabled:opacity-40 hover:border-[#C99B3B] transition-colors"
             >
               <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              <span>الصفحة السابقة</span>
+              <span>السابقة</span>
             </button>
 
             {pageJumpOpen ? (
@@ -1689,7 +1674,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   onChange={(e) => setJumpPageInput(e.target.value)}
                   placeholder="1-604"
                   aria-label="رقم الصفحة"
-                  className="w-20 rounded-xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#F4B858] px-2 py-2.5 min-h-[46px] text-center text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums focus:outline-none"
+                  className="w-20 rounded-xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#F4B858] px-2 py-2.5 min-h-[46px] text-center text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] tabular-nums focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -1720,9 +1705,9 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
               type="button"
               disabled={activePage >= 604}
               onClick={() => handleChangePage(activePage + 1)}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3.5 min-h-[52px] text-sm font-bold disabled:opacity-40 hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3.5 min-h-[50px] text-sm font-bold disabled:opacity-40 hover:opacity-90 transition-opacity"
             >
-              <span>الصفحة التالية</span>
+              <span>التالية</span>
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
@@ -1733,203 +1718,255 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
           onStartNewKhatmah={handleStartNewKhatmah}
           onClose={() => setQuranReward(null)}
         />
+
+        <ShareCardModal
+          isOpen={Boolean(shareAyahPayload)}
+          data={shareAyahPayload}
+          onClose={() => setShareAyahPayload(null)}
+        />
       </>
     );
   }
 
-  // VIEW 1: ATMOSPHERIC MUSHAF SANCTUARY (Aligned with HomeScreen Aesthetic)
+  // VIEW 1: CALM EDITORIAL MUSHAF INDEX (Lightweight, Photo-Free, Fast on Weak Phones)
   const isFullQuranCached = offlinePagesCount >= 604;
   const readingCompletionPct = Math.min(
     100,
     Math.round((achievements.readPages.length / 604) * 100)
   );
-  const displayedSurahs = searchQuery.trim()
+  let currentJuzForProgress = 1;
+  for (let i = 0; i < JUZ_START_PAGES.length; i++) {
+    if (progress.pageNumber >= JUZ_START_PAGES[i]) {
+      currentJuzForProgress = i + 1;
+    } else {
+      break;
+    }
+  }
+
+  const isSearching = Boolean(searchQuery.trim());
+  const displayedSurahs = isSearching
     ? filteredSurahs
     : filteredSurahs.slice(0, surahRenderLimit);
+  const remainingSurahsCount = Math.max(0, filteredSurahs.length - displayedSurahs.length);
 
   return (
     <>
-      <div className="w-full max-w-6xl mx-auto lg:px-6 lg:py-8 pb-28">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-8 items-start">
-          {/* Column 1: Nocturnal Sanctuary Hero (Matching HomeScreen) */}
-          <div className="lg:col-span-5 flex flex-col gap-5">
-            <SanctuaryHeroBanner
-              celestialPeriod={celestialPeriod}
-              heroImageSrc={heroImageSrc}
-              ariaLabel="المصحف الشريف ومتابعة القراءة"
-              topStart={
-                onOpenCityPicker ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      uiSounds.playSoftTap();
-                      onOpenCityPicker();
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] px-3.5 py-2 min-h-[44px] text-xs font-medium transition-transform duration-100 active:scale-[0.95] hover:border-[#F4B858]/40"
-                  >
-                    <MapPin className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
-                    <span className="whitespace-nowrap">{cityNameAr}</span>
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] px-3.5 py-2 min-h-[44px] text-xs font-medium">
-                    <BookOpen className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
-                    <span>المصحف الشريف</span>
-                  </span>
-                )
-              }
-              topEnd={
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      uiSounds.playSoftTap();
-                      setOfflineSheetOpen(true);
-                    }}
-                    aria-label="القراءة والاستماع بدون إنترنت"
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-2 min-h-[44px] text-xs font-bold transition-transform duration-100 active:scale-[0.95] ${
-                      isDownloadingOffline
-                        ? 'bg-[#F4B858] border-transparent text-[#281800]'
-                        : isFullQuranCached
-                        ? 'bg-[#10131A]/75 border-emerald-400/50 text-emerald-300'
-                        : 'bg-[#10131A]/75 border-white/15 text-[#F5F6FA] hover:border-[#F4B858]/40'
-                    }`}
-                  >
-                    {isDownloadingOffline ? (
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                    ) : isFullQuranCached ? (
-                      <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Download className="w-4 h-4 text-[#F4B858] shrink-0" aria-hidden="true" />
-                    )}
-                    <span>دون إنترنت</span>
-                  </button>
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-28 flex flex-col gap-5">
+        {/* Clean Editorial Top Header */}
+        <header className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <h1 className="font-display text-2xl sm:text-[28px] font-bold text-[#191C23] dark:text-[#F5F6FA] leading-tight">
+              المصحف الشريف
+            </h1>
+            <p className="text-xs text-[#6B5D4D] dark:text-[#98A0B0] tabular-nums">
+              مصحف المدينة · 604 صفحة · {achievements.completedSurahs.length}/114 سورة مكتملة
+            </p>
+          </div>
 
-                  {onToggleTheme && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                uiSounds.playSoftTap();
+                setOfflineSheetOpen(true);
+              }}
+              aria-label="القراءة والاستماع بدون إنترنت"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 min-h-[44px] text-xs font-bold transition-colors ${
+                isDownloadingOffline
+                  ? 'bg-[#F4B858] border-transparent text-[#281800]'
+                  : isFullQuranCached
+                  ? 'bg-[#EEF5F0] dark:bg-[#13221A] border-[#96C7A8] dark:border-[#24523A] text-[#175B36] dark:text-[#7CE0A6]'
+                  : 'bg-[#F3EDE0] dark:bg-[#141821] border-[#DFD5C3] dark:border-[#242936] text-[#191C23] dark:text-[#F5F6FA]'
+              }`}
+            >
+              {isDownloadingOffline ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+              ) : isFullQuranCached ? (
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Download className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {isFullQuranCached ? 'محفوظ' : 'دون إنترنت'}
+              </span>
+            </button>
+
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic('tap');
+                  uiSounds.playSoftTap();
+                  onToggleTheme();
+                }}
+                aria-label={
+                  theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'
+                }
+                className="inline-flex items-center justify-center rounded-xl bg-[#F3EDE0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] text-[#805600] dark:text-[#F4B858] w-11 h-11"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Column 1: Bookmark Folio + Quick Blessed Passages + Audio Download */}
+          <div className="lg:col-span-5 flex flex-col gap-4">
+            {/* Illuminated Bookmark Folio Card */}
+            <section
+              aria-label="متابعة القراءة والختمة"
+              className="rounded-2xl bg-[#F3EDE0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] overflow-hidden"
+            >
+              <div className="h-[3px] w-full bg-[#C99B3B]/80 dark:bg-[#F4B858]/75" aria-hidden="true" />
+
+              <div className="p-5 flex flex-col gap-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="text-[11px] font-bold text-[#805600] dark:text-[#F4B858]">
+                      علامة التلاوة المحفوظة
+                    </span>
+                    <h2 className="font-[var(--font-quran)] text-[28px] sm:text-[32px] leading-snug font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                      {progress.surahName}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B5D4D] dark:text-[#98A0B0] tabular-nums">
+                      <span>صفحة {progress.pageNumber}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>الآية {progress.ayahNumber}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>الجزء {currentJuzForProgress}</span>
+                    </div>
+                  </div>
+
+                  <span className="w-11 h-11 rounded-xl bg-[#FAF7F0] dark:bg-[#10131A] border border-[#DFD5C3] dark:border-[#242936] flex items-center justify-center shrink-0 text-[#805600] dark:text-[#F4B858]">
+                    <Bookmark className="w-5 h-5 fill-current" aria-hidden="true" />
+                  </span>
+                </div>
+
+                {/* Khatmah Progress Bar */}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="text-[#504537] dark:text-[#A9ABB4]">
+                      تقدم الختمة ({achievements.readPages.length} / 604 صفحة)
+                    </span>
+                    <span className="font-bold text-[#805600] dark:text-[#F4B858]">
+                      {readingCompletionPct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#E3D9C6] dark:bg-[#222836] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#B88424] dark:bg-[#F4B858]"
+                      style={{ width: `${Math.max(2, readingCompletionPct)}%` }}
+                    />
+                  </div>
+                  {achievements.khatmahCount > 0 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        uiSounds.playSoftTap();
-                        onToggleTheme();
-                      }}
-                      aria-label={
-                        theme === 'dark' ? 'التبديل إلى الوضع النهاري' : 'التبديل إلى الوضع الليلي'
+                      onClick={() =>
+                        setQuranReward(
+                          getKhatmahRewardState({
+                            completedSurahsCount: achievements.completedSurahs.length,
+                            readPagesCount: achievements.readPages.length,
+                            khatmahCount: achievements.khatmahCount,
+                          })
+                        )
                       }
-                      className="inline-flex items-center justify-center rounded-full bg-[#10131A]/75 border border-white/15 text-[#F5F6FA] min-w-[44px] min-h-[44px] transition-transform duration-100 active:scale-[0.95] hover:border-[#F4B858]/40"
+                      className="self-start text-xs font-bold text-[#805600] dark:text-[#FFD9A3] underline pt-0.5"
                     >
-                      {theme === 'dark' ? (
-                        <Sun className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
-                      ) : (
-                        <Moon className="w-4 h-4 text-[#FFD9A3]" aria-hidden="true" />
-                      )}
+                      أتممت {formatKhatmahCountAr(achievements.khatmahCount)} بحمد الله
                     </button>
                   )}
-                </>
-              }
-            >
-              {/* Integrated Current Reading & Khatmah Hero Spotlight */}
-              <div className="flex flex-col items-center text-center gap-1.5 pt-1 w-full">
-                <span className="font-title text-xs sm:text-sm font-semibold text-[#FFD9A3] [text-shadow:0_1px_6px_rgba(0,0,0,0.75)]">
-                  المصحف الشريف · واصل من حيث توقفت
-                </span>
-
-                <h1 className="font-[var(--font-quran)] text-[32px] sm:text-[36px] leading-snug font-bold text-[#F5F6FA] [text-shadow:0_2px_12px_rgba(0,0,0,0.8)] truncate max-w-full">
-                  {progress.surahName}
-                </h1>
-
-                <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#D6D8E0] [text-shadow:0_1px_6px_rgba(0,0,0,0.8)] tabular-nums">
-                  <span>صفحة {progress.pageNumber}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>الآية {progress.ayahNumber}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>أنجزت {achievements.readPages.length}/604</span>
-                  {achievements.khatmahCount > 0 && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuranReward(
-                            getKhatmahRewardState({
-                              completedSurahsCount: achievements.completedSurahs.length,
-                              readPagesCount: achievements.readPages.length,
-                              khatmahCount: achievements.khatmahCount,
-                            })
-                          )
-                        }
-                        className="font-bold text-[#FFD9A3] underline"
-                      >
-                        {formatKhatmahCountAr(achievements.khatmahCount)}
-                      </button>
-                    </>
-                  )}
                 </div>
 
-                {/* Slim Gold Khatmah Progress */}
-                <div className="mt-2 w-full max-w-xs h-1.5 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[#F4B858] transition-[width] duration-200"
-                    style={{ width: `${Math.max(3, readingCompletionPct)}%` }}
-                  />
-                </div>
-
-                {/* Primary Hero Action Button */}
+                {/* Primary CTA */}
                 <button
                   type="button"
-                  onClick={() => setActivePage(progress.pageNumber)}
-                  className="mt-3 inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F7C266] to-[#E8A73B] text-[#281800] px-6 py-3 min-h-[48px] text-sm font-bold shadow-sm transition-transform duration-100 active:scale-[0.96] hover:opacity-95"
+                  onClick={() => {
+                    triggerHaptic('tap');
+                    uiSounds.playSoftTap();
+                    setActivePage(progress.pageNumber);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#281800] px-5 py-3 min-h-[48px] text-sm font-bold hover:opacity-95 active:opacity-85 transition-opacity"
                 >
-                  <Bookmark className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+                  <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>متابعة القراءة</span>
                   <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
               </div>
-            </SanctuaryHeroBanner>
+            </section>
 
-            {/* Desktop Secondary Card: Audio Download & Completion Stats (mirrors HadithCard slot) */}
-            <div className="hidden lg:flex rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37] flex-col overflow-hidden">
-              <div className="px-5 py-4 flex items-center justify-between">
-                <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
-                  إنجاز السور
-                </span>
-                <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858] tabular-nums">
-                  {achievements.completedSurahs.length} / ١١٤ سورة
-                </span>
+            {/* Quick Access: Blessed Passages (الكهف، الملك، يس، آية الكرسي...) */}
+            <section aria-label="سور وآيات مباركة" className="flex flex-col gap-2">
+              <h2 className="font-title text-xs font-bold text-[#6B5D4D] dark:text-[#98A0B0] px-1">
+                سور وآيات مأثورة
+              </h2>
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                {BLESSED_PASSAGES.map((passage) => (
+                  <button
+                    key={passage.id}
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      uiSounds.playSoftTap();
+                      setPageTurnDir('fade');
+                      setActivePage(passage.pageNumber);
+                    }}
+                    className="shrink-0 rounded-xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] hover:border-[#C99B3B] px-3.5 py-2.5 min-h-[48px] flex flex-col items-start text-start gap-0.5 transition-colors"
+                  >
+                    <span className="font-[var(--font-quran)] text-[15px] font-bold text-[#191C23] dark:text-[#F5F6FA] leading-snug whitespace-nowrap">
+                      {passage.titleAr}
+                    </span>
+                    <span className="text-[11px] text-[#805600] dark:text-[#F4B858] tabular-nums whitespace-nowrap">
+                      صفحة {passage.pageNumber}
+                    </span>
+                  </button>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setAudioDownloadModalOpen(true)}
-                className="px-5 py-4 flex items-center justify-between text-start hover:bg-[#ECEDF8]/70 dark:hover:bg-[#1D2027] transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Headphones className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
-                  <div className="flex flex-col">
-                    <span className="font-title text-sm font-semibold text-[#191C23] dark:text-[#F5F6FA]">
-                      تحميل التلاوة الصوتية
-                    </span>
-                    <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
-                      حفظ التلاوات للاستماع بدون إنترنت
-                    </span>
-                  </div>
+            </section>
+
+            {/* Quick Audio & Offline Row */}
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('tap');
+                uiSounds.playSoftTap();
+                setAudioDownloadModalOpen(true);
+              }}
+              className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] hover:border-[#C99B3B] px-4 py-3.5 min-h-[56px] flex items-center justify-between gap-3 text-start transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-9 h-9 rounded-xl bg-[#F3EDE0] dark:bg-[#1C2230] text-[#805600] dark:text-[#F4B858] flex items-center justify-center shrink-0">
+                  <Headphones className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA] truncate">
+                    التلاوة الصوتية دون إنترنت
+                  </span>
+                  <span className="text-xs text-[#6B5D4D] dark:text-[#98A0B0] truncate">
+                    اختر القارئ وحمّل السور للاستماع في أي وقت
+                  </span>
                 </div>
-                <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
-              </button>
-            </div>
+              </div>
+              <ChevronLeft className="w-4 h-4 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
+            </button>
           </div>
 
           {/* Column 2: Active Recitation + Search & Segmented Index + Hairline Surah Directory */}
-          <div className="lg:col-span-7 flex flex-col gap-4 px-5 lg:px-0">
-            {/* Active Background Recitation Mini-Bar (only shown while playing/paused) */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
+            {/* Active Background Recitation Bar */}
             {playingGlobalAyah !== null && (
-              <div className="rounded-2xl bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border border-[#F4B858]/70 px-4 py-3 flex items-center justify-between gap-3 shadow-sm">
+              <div className="rounded-2xl bg-[#252830] text-[#EFF0FA] dark:bg-[#F3EDE0] dark:text-[#141619] border border-[#C99B3B]/60 px-4 py-3 flex items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => setActivePage(playingPageRef.current ?? progress.pageNumber)}
                   className="flex items-center gap-3 min-w-0 text-start flex-1"
                 >
-                  <span className="w-9 h-9 rounded-xl bg-[#F4B858]/22 text-[#F4B858] dark:text-[#805600] flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-xl bg-[#F4B858]/20 text-[#F4B858] dark:text-[#805600] flex items-center justify-center shrink-0">
                     <Volume2 className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <div className="flex flex-col min-w-0">
@@ -1956,7 +1993,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                     ) : (
                       <>
                         <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>إيقاف مؤقت</span>
+                        <span>إيقاف</span>
                       </>
                     )}
                   </button>
@@ -1972,13 +2009,13 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
               </div>
             )}
 
-            {/* Search Input + Clean Segmented Toggle (السور | الأجزاء) */}
-            <section aria-label="فهرس المصحف" className="flex flex-col gap-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* Search + Clean Segmented Toggle */}
+            <section aria-label="فهرس المصحف" className="flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="relative flex-1 flex items-center gap-2">
                   <div className="relative flex-1">
                     <Search
-                      className="w-4 h-4 text-[#504537] dark:text-[#A9ABB4] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      className="w-4 h-4 text-[#6B5D4D] dark:text-[#98A0B0] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
                     />
                     <input
@@ -1986,7 +2023,7 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="ابحث باسم السورة أو رقم الصفحة..."
-                      className="w-full rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] pr-10 pl-4 py-3 min-h-[48px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#504537]/65 dark:placeholder:text-[#A9ABB4]/65 focus:outline-none focus:ring-2 focus:ring-[#F4B858]"
+                      className="w-full rounded-xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] pr-10 pl-4 py-2.5 min-h-[46px] text-sm text-[#191C23] dark:text-[#F5F6FA] placeholder:text-[#6B5D4D]/70 dark:placeholder:text-[#98A0B0]/70 focus:outline-none focus:border-[#C99B3B]"
                     />
                   </div>
 
@@ -1997,21 +2034,21 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                         setSearchQuery('');
                         setActivePage(parsedSearchPage);
                       }}
-                      className="rounded-2xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[48px] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 hover:opacity-90"
+                      className="rounded-xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#281800] px-4 py-2.5 min-h-[46px] text-xs font-bold whitespace-nowrap shrink-0"
                     >
                       صفحة {parsedSearchPage}
                     </button>
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-2xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] shrink-0">
+                <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 rounded-xl bg-[#EFE9DC] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] shrink-0">
                   <button
                     type="button"
                     onClick={() => setIndexTab('surahs')}
-                    className={`px-5 py-2 min-h-[42px] rounded-xl text-xs sm:text-sm font-title font-bold transition-colors duration-100 whitespace-nowrap ${
+                    className={`px-5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-title font-bold transition-colors whitespace-nowrap ${
                       indexTab === 'surahs'
-                        ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800]'
-                        : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                        ? 'bg-[#FAF7F0] text-[#191C23] dark:bg-[#F4B858] dark:text-[#281800]'
+                        : 'text-[#6B5D4D] dark:text-[#98A0B0]'
                     }`}
                   >
                     السور
@@ -2019,10 +2056,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   <button
                     type="button"
                     onClick={() => setIndexTab('juzs')}
-                    className={`px-5 py-2 min-h-[42px] rounded-xl text-xs sm:text-sm font-title font-bold transition-colors duration-100 whitespace-nowrap ${
+                    className={`px-5 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-title font-bold transition-colors whitespace-nowrap ${
                       indexTab === 'juzs'
-                        ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F4B858] dark:text-[#281800]'
-                        : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                        ? 'bg-[#FAF7F0] text-[#191C23] dark:bg-[#F4B858] dark:text-[#281800]'
+                        : 'text-[#6B5D4D] dark:text-[#98A0B0]'
                     }`}
                   >
                     الأجزاء
@@ -2030,9 +2067,9 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 </div>
               </div>
 
-              {/* Single-Surface Hairline Directory Matching HomeScreen Timetable */}
+              {/* Directory Content */}
               {indexTab === 'juzs' ? (
-                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] p-3 sm:p-4">
+                <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] p-3">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {JUZ_START_PAGES.map((startPage, idx) => {
                       const juzNum = idx + 1;
@@ -2045,10 +2082,10 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                           key={juzNum}
                           type="button"
                           onClick={() => setActivePage(startPage)}
-                          className={`cv-list-item rounded-2xl border px-3.5 py-3.5 min-h-[64px] flex items-center justify-between text-start transition-colors duration-100 active:scale-[0.98] ${
+                          className={`cv-list-item rounded-xl border px-3.5 py-3 min-h-[60px] flex items-center justify-between text-start transition-colors ${
                             isCurrentJuz
-                              ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619] border-[#F4B858]/70 shadow-sm'
-                              : 'bg-[#ECEDF8]/70 dark:bg-[#10131A]/75 border-[#D4C4B1]/60 dark:border-[#2A2E37] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]/50'
+                              ? 'bg-[#805600] text-[#FAF7F0] dark:bg-[#F4B858] dark:text-[#281800] border-transparent'
+                              : 'bg-[#F3EDE0]/75 dark:bg-[#10131A] border-[#DFD5C3]/80 dark:border-[#242936] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#C99B3B]'
                           }`}
                         >
                           <div className="flex flex-col gap-0.5">
@@ -2058,8 +2095,8 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                             <span
                               className={`text-[11px] tabular-nums ${
                                 isCurrentJuz
-                                  ? 'text-[#FFD9A3] dark:text-[#805600]'
-                                  : 'text-[#504537] dark:text-[#A9ABB4]'
+                                  ? 'opacity-85'
+                                  : 'text-[#6B5D4D] dark:text-[#98A0B0]'
                               }`}
                             >
                               صفحة {startPage}
@@ -2068,8 +2105,8 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                           <ChevronLeft
                             className={`w-4 h-4 shrink-0 ${
                               isCurrentJuz
-                                ? 'text-[#F4B858] dark:text-[#805600]'
-                                : 'text-[#504537]/60 dark:text-[#A9ABB4]/60'
+                                ? 'opacity-90'
+                                : 'text-[#6B5D4D]/60 dark:text-[#98A0B0]/60'
                             }`}
                             aria-hidden="true"
                           />
@@ -2079,31 +2116,31 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   </div>
                 </div>
               ) : loadingList ? (
-                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] py-16 flex flex-col items-center justify-center gap-3 text-sm text-[#504537] dark:text-[#A9ABB4]">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#F4B858]" aria-hidden="true" />
+                <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] py-14 flex flex-col items-center justify-center gap-3 text-sm text-[#6B5D4D] dark:text-[#98A0B0]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
                   <span>جارٍ تحميل السور...</span>
                 </div>
               ) : listError ? (
-                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-8 flex flex-col items-center text-center gap-4">
-                  <BookOpen className="w-8 h-8 text-[#F4B858]" aria-hidden="true" />
+                <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] p-8 flex flex-col items-center text-center gap-4">
+                  <BookOpen className="w-7 h-7 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
                   <p className="text-sm text-[#191C23] dark:text-[#F5F6FA]">{listError}</p>
                   <button
                     type="button"
                     onClick={loadDirectory}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-5 py-3 min-h-[46px] text-sm font-bold"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#805600] dark:bg-[#F4B858] text-[#FAF7F0] dark:text-[#281800] px-5 py-2.5 min-h-[44px] text-sm font-bold"
                   >
                     <RotateCcw className="w-4 h-4" aria-hidden="true" />
                     <span>إعادة المحاولة</span>
                   </button>
                 </div>
               ) : filteredSurahs.length === 0 ? (
-                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] py-14 text-center text-sm text-[#504537] dark:text-[#A9ABB4]">
+                <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] py-12 text-center text-sm text-[#6B5D4D] dark:text-[#98A0B0]">
                   لا توجد سورة بهذا الاسم
                 </div>
               ) : (
-                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1]/85 dark:border-[#2A2E37] overflow-hidden">
-                  <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#D4C4B1]/60 dark:border-[#2A2E37]">
-                    <h2 className="font-title text-sm sm:text-base font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                <div className="rounded-2xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] overflow-hidden">
+                  <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-[#DFD5C3]/80 dark:border-[#242936]">
+                    <h2 className="font-title text-sm font-bold text-[#191C23] dark:text-[#F5F6FA]">
                       فهرس السور
                     </h2>
                     <span className="text-xs font-semibold text-[#805600] dark:text-[#F4B858] tabular-nums">
@@ -2111,70 +2148,40 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                     </span>
                   </div>
 
-                  <ul className="flex flex-col divide-y divide-[#D4C4B1]/55 dark:divide-[#2A2E37]/60">
+                  <ul className="flex flex-col divide-y divide-[#E7DEC9] dark:divide-[#1F2430]">
                     {displayedSurahs.map((surah) => {
                       const isCurrentSurah = progress.surahNumber === surah.number;
                       const isDoneSurah = achievements.completedSurahs.includes(surah.number);
+                      const startPage = getSurahStartPage(surah.number);
                       return (
                         <li key={surah.number} className="cv-list-item">
                           <button
                             type="button"
                             onClick={() => handleOpenSurah(surah)}
-                            className={`w-full flex items-center justify-between px-4 sm:px-6 py-3.5 min-h-[68px] text-start transition-colors duration-100 active:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F4B858] ${
+                            className={`w-full flex items-center justify-between px-4 sm:px-5 py-3 min-h-[62px] text-start transition-colors ${
                               isCurrentSurah
-                                ? 'bg-[#2D3038] text-[#EFF0FA] dark:bg-[#F2ECE4] dark:text-[#141619]'
-                                : 'hover:bg-[#ECEDF8]/70 dark:hover:bg-[#1D2027]'
+                                ? 'bg-[#F3EDE0] dark:bg-[#1B202C]'
+                                : 'hover:bg-[#F3EDE0]/60 dark:hover:bg-[#181C26]'
                             }`}
                           >
                             <div className="flex items-center gap-3.5 min-w-0">
-                              {/* Pure-CSS 8-point Emblem (Zero SVG parsing across 114 rows) */}
-                              <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute inset-1.5 rounded-[3px] border ${
-                                    isCurrentSurah
-                                      ? 'border-[#F4B858]/80 dark:border-[#805600]/80'
-                                      : 'border-[#805600]/40 dark:border-[#F4B858]/35'
-                                  }`}
-                                />
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute inset-1.5 rounded-[3px] border rotate-45 ${
-                                    isCurrentSurah
-                                      ? 'border-[#F4B858]/80 dark:border-[#805600]/80'
-                                      : 'border-[#805600]/40 dark:border-[#F4B858]/35'
-                                  }`}
-                                />
-                                <span
-                                  className={`relative font-display text-[11px] font-bold tabular-nums ${
-                                    isCurrentSurah
-                                      ? 'text-[#FFD9A3] dark:text-[#805600]'
-                                      : 'text-[#805600] dark:text-[#FFD9A3]'
-                                  }`}
-                                >
-                                  {surah.number}
-                                </span>
-                              </div>
+                              <span
+                                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 font-display text-xs font-bold tabular-nums border ${
+                                  isCurrentSurah
+                                    ? 'bg-[#805600] text-[#FAF7F0] dark:bg-[#F4B858] dark:text-[#281800] border-transparent'
+                                    : 'bg-[#F3EDE0] dark:bg-[#10131A] text-[#805600] dark:text-[#F4B858] border-[#DFD5C3] dark:border-[#242936]'
+                                }`}
+                              >
+                                {surah.number}
+                              </span>
 
                               <div className="flex flex-col gap-0.5 min-w-0">
-                                <span
-                                  className={`font-[var(--font-quran)] text-[20px] font-bold leading-snug truncate ${
-                                    isCurrentSurah
-                                      ? 'text-[#EFF0FA] dark:text-[#141619]'
-                                      : 'text-[#191C23] dark:text-[#F5F6FA]'
-                                  }`}
-                                >
+                                <span className="font-[var(--font-quran)] text-[19px] font-bold leading-snug text-[#191C23] dark:text-[#F5F6FA] truncate">
                                   {surah.name}
                                 </span>
-                                <span
-                                  className={`text-xs tabular-nums ${
-                                    isCurrentSurah
-                                      ? 'text-[#EFF0FA]/75 dark:text-[#141619]/75'
-                                      : 'text-[#504537] dark:text-[#A9ABB4]'
-                                  }`}
-                                >
+                                <span className="text-[11px] text-[#6B5D4D] dark:text-[#98A0B0] tabular-nums">
                                   {surah.revelationType === 'Meccan' ? 'مكية' : 'مدنية'} ·{' '}
-                                  {formatQuranPluralAyahs(surah.numberOfAyahs)}
+                                  {formatQuranPluralAyahs(surah.numberOfAyahs)} · ص {startPage}
                                 </span>
                               </div>
                             </div>
@@ -2182,22 +2189,18 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                             <div className="flex items-center gap-2 shrink-0">
                               {isDoneSurah && (
                                 <Check
-                                  className={`w-4 h-4 stroke-[2.5] ${
-                                    isCurrentSurah
-                                      ? 'text-[#F4B858] dark:text-[#805600]'
-                                      : 'text-[#805600] dark:text-[#F4B858]'
-                                  }`}
+                                  className="w-4 h-4 stroke-[2.5] text-[#175B36] dark:text-[#7CE0A6]"
                                   aria-label="سورة مكتملة"
                                 />
                               )}
                               {isCurrentSurah ? (
                                 <Bookmark
-                                  className="w-4 h-4 text-[#F4B858] dark:text-[#805600] fill-current shrink-0"
+                                  className="w-4 h-4 text-[#805600] dark:text-[#F4B858] fill-current shrink-0"
                                   aria-hidden="true"
                                 />
                               ) : (
                                 <ChevronLeft
-                                  className="w-4 h-4 text-[#504537]/55 dark:text-[#A9ABB4]/55 shrink-0"
+                                  className="w-4 h-4 text-[#6B5D4D]/55 dark:text-[#98A0B0]/55 shrink-0"
                                   aria-hidden="true"
                                 />
                               )}
@@ -2207,6 +2210,28 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                       );
                     })}
                   </ul>
+
+                  {/* Lightweight Progressive Pagination (avoids mounting 114 rows at once on weak phones) */}
+                  {!isSearching && remainingSurahsCount > 0 && (
+                    <div className="p-3 border-t border-[#E7DEC9] dark:border-[#1F2430] flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSurahRenderLimit((prev) => Math.min(filteredSurahs.length, prev + 30))
+                        }
+                        className="flex-1 rounded-xl bg-[#F3EDE0] dark:bg-[#1B202C] border border-[#DFD5C3] dark:border-[#2A3040] px-4 py-2.5 min-h-[44px] text-xs font-bold text-[#191C23] dark:text-[#F5F6FA]"
+                      >
+                        عرض المزيد (المتبقي {remainingSurahsCount} سورة)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSurahRenderLimit(filteredSurahs.length)}
+                        className="rounded-xl px-3.5 py-2.5 min-h-[44px] text-xs font-bold text-[#805600] dark:text-[#F4B858]"
+                      >
+                        الكل
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -2227,14 +2252,14 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
               if (e.target === e.currentTarget) setOfflineSheetOpen(false);
             }}
           >
-            <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#F9F9FF] dark:bg-[#191C23] border border-[#D4C4B1]/80 dark:border-[#2A2E37] p-5 flex flex-col gap-4 shadow-2xl animate-sheet-enter text-[#191C23] dark:text-[#F5F6FA]">
+            <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[#FAF7F0] dark:bg-[#141821] border border-[#DFD5C3] dark:border-[#242936] p-5 flex flex-col gap-4 animate-sheet-enter text-[#191C23] dark:text-[#F5F6FA]">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-title text-base font-bold">القراءة والاستماع بدون إنترنت</h2>
                 <button
                   type="button"
                   onClick={() => setOfflineSheetOpen(false)}
                   aria-label="إغلاق"
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[#504537] dark:text-[#A9ABB4] hover:bg-[#ECEDF8] dark:hover:bg-[#272A31]"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[#6B5D4D] dark:text-[#98A0B0]"
                 >
                   <X className="w-5 h-5" aria-hidden="true" />
                 </button>
@@ -2244,12 +2269,12 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                 type="button"
                 onClick={handleToggleOfflineDownload}
                 disabled={isFullQuranCached && !isDownloadingOffline}
-                className={`w-full rounded-2xl border p-4 flex items-center justify-between gap-3 text-start transition-colors min-h-[68px] ${
+                className={`w-full rounded-2xl border p-4 flex items-center justify-between gap-3 text-start transition-colors min-h-[66px] ${
                   isFullQuranCached
-                    ? 'bg-[#F4B858]/14 border-[#F4B858]/45 text-[#805600] dark:text-[#FFD9A3]'
+                    ? 'bg-[#EEF5F0] dark:bg-[#13221A] border-[#96C7A8] dark:border-[#24523A] text-[#175B36] dark:text-[#7CE0A6]'
                     : isDownloadingOffline
                     ? 'bg-[#F4B858] border-transparent text-[#281800]'
-                    : 'bg-[#F2F3FD] dark:bg-[#10131A] border-[#D4C4B1]/75 dark:border-[#2A2E37] hover:border-[#F4B858]'
+                    : 'bg-[#F3EDE0] dark:bg-[#10131A] border-[#DFD5C3] dark:border-[#242936] hover:border-[#C99B3B]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -2285,13 +2310,13 @@ export const QuranScreen: React.FC<QuranScreenProps> = React.memo(
                   setOfflineSheetOpen(false);
                   setAudioDownloadModalOpen(true);
                 }}
-                className="w-full rounded-2xl border border-[#D4C4B1]/75 dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#10131A] hover:border-[#F4B858] p-4 flex items-center justify-between gap-3 text-start min-h-[68px] transition-colors"
+                className="w-full rounded-2xl border border-[#DFD5C3] dark:border-[#242936] bg-[#F3EDE0] dark:bg-[#10131A] hover:border-[#C99B3B] p-4 flex items-center justify-between gap-3 text-start min-h-[66px] transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <Headphones className="w-5 h-5 text-[#805600] dark:text-[#F4B858] shrink-0" aria-hidden="true" />
                   <div className="flex flex-col gap-0.5 min-w-0">
                     <span className="font-title text-sm font-bold">تحميل التلاوة الصوتية</span>
-                    <span className="text-xs text-[#504537] dark:text-[#A9ABB4]">
+                    <span className="text-xs text-[#6B5D4D] dark:text-[#98A0B0]">
                       اختر القارئ وحمّل سوراً محددة أو المصحف كاملاً
                     </span>
                   </div>

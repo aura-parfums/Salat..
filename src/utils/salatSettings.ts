@@ -22,6 +22,8 @@ export interface SalatSettings {
   autoDndEnabled: boolean;
   autoDndMinutes: AutoDndMinutes;
   uiSoundsEnabled: boolean;
+  liteMode: boolean;
+  floatingTasbihWidget: boolean;
 }
 
 export interface AdhanVoiceOption {
@@ -58,6 +60,25 @@ export const ADHAN_VOICES: AdhanVoiceOption[] = [
   },
 ];
 
+export function detectLowEndDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const native = (window as { SalatNative?: { isLowRamDevice?: () => boolean } }).SalatNative;
+    if (native?.isLowRamDevice && native.isLowRamDevice()) {
+      return true;
+    }
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const mem = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : null;
+    const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : null;
+    if (mem !== null && mem <= 3) return true;
+    if (cores !== null && cores <= 4) return true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  } catch {
+    // Ignore capability probe error
+  }
+  return false;
+}
+
 export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   adhanVoiceId: 'default',
   customVoiceName: undefined,
@@ -71,14 +92,19 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   autoDndEnabled: false,
   autoDndMinutes: 15,
   uiSoundsEnabled: true,
+  liteMode: false,
+  floatingTasbihWidget: true,
 };
 
 export const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';
 
 export function loadSalatSettings(): SalatSettings {
+  const autoLite = detectLowEndDevice();
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
-    if (!raw) return DEFAULT_SALAT_SETTINGS;
+    if (!raw) {
+      return { ...DEFAULT_SALAT_SETTINGS, liteMode: autoLite };
+    }
     const parsed = JSON.parse(raw) as Partial<SalatSettings>;
     const validVoice =
       parsed.adhanVoiceId === 'custom' ||
@@ -136,11 +162,16 @@ export function loadSalatSettings(): SalatSettings {
         typeof parsed.uiSoundsEnabled === 'boolean'
           ? parsed.uiSoundsEnabled
           : DEFAULT_SALAT_SETTINGS.uiSoundsEnabled,
+      liteMode: typeof parsed.liteMode === 'boolean' ? parsed.liteMode : autoLite,
+      floatingTasbihWidget:
+        typeof parsed.floatingTasbihWidget === 'boolean'
+          ? parsed.floatingTasbihWidget
+          : DEFAULT_SALAT_SETTINGS.floatingTasbihWidget,
     };
     uiSounds.setEnabled(loaded.uiSoundsEnabled);
     return loaded;
   } catch {
-    return DEFAULT_SALAT_SETTINGS;
+    return { ...DEFAULT_SALAT_SETTINGS, liteMode: autoLite };
   }
 }
 

@@ -94,7 +94,7 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "revision": "a5526d7a2fcb3723c5be709f35763884"
   }, {
     "url": "index.html",
-    "revision": "4eecbc8f563a6ab2b7e9e7c4241c2c52"
+    "revision": "23c672a591915e72370922caaa2f5a9d"
   }, {
     "url": "icon.svg",
     "revision": "a30a270403750b64e1422bac8936c1c5"
@@ -147,19 +147,25 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
+    "url": "assets/website_hero_sanctuary_v2_1797088716140-mOsmd2Ia.jpg",
+    "revision": null
+  }, {
     "url": "assets/salat_app_icon_v2_1797088717521-BUwlr9d9.jpg",
     "revision": null
   }, {
     "url": "assets/rolldown-runtime-Dl_DZoUm.js",
     "revision": null
   }, {
-    "url": "assets/react-vendor-Bn6t5k5P.js",
+    "url": "assets/react-vendor-B5wITr-5.js",
     "revision": null
   }, {
     "url": "assets/mosque_sunset_hero_1796942301475-Bksmsn1I.jpg",
     "revision": null
   }, {
     "url": "assets/mosque_isha_night_1796943976480-GjT_BMro.jpg",
+    "revision": null
+  }, {
+    "url": "assets/mosque_horizon_dusk_v2_1797088718285-CACxEEF5.jpg",
     "revision": null
   }, {
     "url": "assets/mosque_fajr_dawn_1796943976518-Cst-a5Bi.jpg",
@@ -171,16 +177,16 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/mosque_asr_afternoon_1796943976038-2XmpqfHh.jpg",
     "revision": null
   }, {
-    "url": "assets/index-ClzFQQL2.js",
+    "url": "assets/index-DAONUBsm.css",
     "revision": null
   }, {
-    "url": "assets/index-BJJLuRnt.css",
+    "url": "assets/index-BN_x_Imm.js",
     "revision": null
   }, {
-    "url": "assets/icons-vendor-BuldNXTD.js",
+    "url": "assets/icons-vendor-DPGStxQs.js",
     "revision": null
   }, {
-    "url": "assets/bugReports-BUpMRUfi.js",
+    "url": "assets/bugReports-_WtlyXz3.js",
     "revision": null
   }, {
     "url": "assets/adminAuth-Bd9i1LsW.js",
@@ -192,43 +198,52 @@ define(['./workbox-5d155c7a'], (function (workbox) { 'use strict';
     "url": "assets/adhan-vendor-BfJnNSN6.js",
     "revision": null
   }, {
-    "url": "assets/WebsitePortal-DjHQWiZI.js",
+    "url": "assets/WebsitePortal-B1t9bNvQ.js",
     "revision": null
   }, {
-    "url": "assets/SettingsScreen-CUdtGJKs.js",
+    "url": "assets/SettingsScreen-i_8yKlJi.js",
     "revision": null
   }, {
-    "url": "assets/ReportBugModal-Bqpv_ooh.js",
+    "url": "assets/ReportBugModal-CWTLV6mE.js",
     "revision": null
   }, {
-    "url": "assets/QuranScreen-BQQS-Bi-.js",
+    "url": "assets/QuranScreen-CrW2GNOx.js",
     "revision": null
   }, {
-    "url": "assets/QuranRewardModal-D8Gdfi-Y.js",
+    "url": "assets/QuranRewardModal-BwTMC5gv.js",
     "revision": null
   }, {
-    "url": "assets/PrayerRewardModal-DVSWe650.js",
+    "url": "assets/PromoVideoStudio-C7HT8Hyx.js",
     "revision": null
   }, {
-    "url": "assets/OnboardingScreen-DHaEc6U0.js",
+    "url": "assets/PrayerRewardModal-k4p5JSMt.js",
     "revision": null
   }, {
-    "url": "assets/HadithModal-x2G4RhD0.js",
+    "url": "assets/OnboardingScreen-eoA0S6nk.js",
     "revision": null
   }, {
-    "url": "assets/DevPreviewModal-BIHmll9N.js",
+    "url": "assets/HadithModal-Djx5J51e.js",
     "revision": null
   }, {
-    "url": "assets/CitySelectorModal-B0Pv_kNh.js",
+    "url": "assets/DevPreviewModal-YgcFnoaP.js",
     "revision": null
   }, {
-    "url": "assets/AdminPortal-Swk3Ecmi.js",
+    "url": "assets/CitySelectorModal-CJT0emMQ.js",
     "revision": null
   }, {
-    "url": "assets/AdhkarScreen-C456WiX2.js",
+    "url": "assets/AdminPortal-DR5TBnqw.js",
     "revision": null
   }, {
-    "url": "assets/AchievementsModal-DoCbj0QL.js",
+    "url": "assets/AdhkarScreen-C4AHk66B.js",
+    "revision": null
+  }, {
+    "url": "assets/AchievementsModal-CB9D-RfO.js",
+    "revision": null
+  }, {
+    "url": "assets/audio/yasser_zumar_53.mp3",
+    "revision": null
+  }, {
+    "url": "assets/audio/yasser_muminun_1.mp3",
     "revision": null
   }, {
     "url": "assets/aistudio/Azan_71f50da5.mp3",

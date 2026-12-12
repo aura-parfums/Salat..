@@ -70,6 +70,9 @@ const WebsitePortal = lazy(() =>
 const AdminPortal = lazy(() =>
   import('./components/AdminPortal').then((m) => ({ default: m.AdminPortal }))
 );
+const PromoVideoStudio = lazy(() =>
+  import('./components/PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio }))
+);
 const CitySelectorModal = lazy(() =>
   import('./components/CitySelectorModal').then((m) => ({ default: m.CitySelectorModal }))
 );
@@ -332,17 +335,30 @@ export default function App() {
     );
   });
 
+  const [promoOpen, setPromoOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const sp = new URLSearchParams(window.location.search);
+    return (
+      window.location.pathname === '/promo' ||
+      window.location.hash === '#promo' ||
+      sp.get('promo') === '1'
+    );
+  });
+
   const [websiteSplashVisible, setWebsiteSplashVisible] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const sp = new URLSearchParams(window.location.search);
-    const isDirectAdmin =
+    const isDirectSubRoute =
       window.location.pathname === '/admin' ||
       window.location.hash === '#admin' ||
       sp.get('admin') === '1' ||
+      window.location.pathname === '/promo' ||
+      window.location.hash === '#promo' ||
+      sp.get('promo') === '1' ||
       sp.get('test') === '1';
     const isAppMode =
       Boolean((window as { SalatNative?: unknown }).SalatNative) || sp.get('mode') === 'app';
-    return !isDirectAdmin && !isAppMode;
+    return !isDirectSubRoute && !isAppMode;
   });
 
   const [completedByDate, setCompletedByDate] = useState<Record<string, Record<string, boolean>>>(
@@ -374,24 +390,30 @@ export default function App() {
   const [updateProgress, setUpdateProgress] = useState<ApkInstallProgress | null>(null);
 
   useEffect(() => {
-    const syncAdminRoute = () => {
+    const syncRoutes = () => {
       const sp = new URLSearchParams(window.location.search);
       setAdminOpen(
         window.location.pathname === '/admin' ||
           window.location.hash === '#admin' ||
           sp.get('admin') === '1'
       );
+      setPromoOpen(
+        window.location.pathname === '/promo' ||
+          window.location.hash === '#promo' ||
+          sp.get('promo') === '1'
+      );
     };
-    window.addEventListener('hashchange', syncAdminRoute);
-    window.addEventListener('popstate', syncAdminRoute);
+    window.addEventListener('hashchange', syncRoutes);
+    window.addEventListener('popstate', syncRoutes);
     return () => {
-      window.removeEventListener('hashchange', syncAdminRoute);
-      window.removeEventListener('popstate', syncAdminRoute);
+      window.removeEventListener('hashchange', syncRoutes);
+      window.removeEventListener('popstate', syncRoutes);
     };
   }, []);
 
   const handleOpenAdmin = useCallback(() => {
     setWebsiteSplashVisible(false);
+    setPromoOpen(false);
     setAdminOpen(true);
     try {
       window.location.hash = 'admin';
@@ -415,8 +437,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleClosePromoStudio = useCallback(() => {
+    setPromoOpen(false);
+    try {
+      if (window.location.pathname === '/promo') {
+        window.history.replaceState({}, '', '/');
+      } else if (window.location.hash === '#promo') {
+        window.history.replaceState({}, '', window.location.pathname + window.location.search);
+      }
+    } catch {
+      // Ignore history restriction
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleEnterMobileApp = useCallback(() => {
     setAdminOpen(false);
+    setPromoOpen(false);
     setWebsiteSplashVisible(false);
     setPreviewMobileApp(true);
     if (!hasCompletedOnboarding()) {
@@ -2051,6 +2088,14 @@ export default function App() {
             onEnterMobilePreview={handleEnterMobileApp}
           />
           {devPreviewModalNode}
+        </Suspense>
+      );
+    }
+
+    if (promoOpen) {
+      return (
+        <Suspense fallback={<TabFallback />}>
+          <PromoVideoStudio onBackToWebsite={handleClosePromoStudio} />
         </Suspense>
       );
     }

@@ -10,7 +10,7 @@ const OBLIGATORY_IDS: PrayerId[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const WEEKDAY_SHORT_AR = ['أحد', 'اثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
 const WEEKDAY_FULL_AR = [
   'الأحد',
-  'الإثنين',
+  'الاثنين',
   'الثلاثاء',
   'الأربعاء',
   'الخميس',

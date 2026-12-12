@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertCircle,
   ArrowRight,
   CheckCircle2,
   Download,
+  Film,
   GitBranch,
   Lock,
   LogOut,
@@ -16,6 +17,10 @@ import {
   Trash2,
   Wrench,
 } from 'lucide-react';
+
+const PromoVideoStudio = lazy(() =>
+  import('./PromoVideoStudio').then((m) => ({ default: m.PromoVideoStudio }))
+);
 import { normalizeGithubRepo, saveGithubRepoLocal } from '../utils/appUpdater';
 import { authenticateAdminSession } from '../utils/adminAuth';
 import {
@@ -87,7 +92,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     hasGithubTokenEnv: boolean;
   } | null>(null);
 
-  const [adminTab, setAdminTab] = useState<'config' | 'reports'>('config');
+  const [adminTab, setAdminTab] = useState<'config' | 'reports' | 'promo'>('config');
   const [bugReports, setBugReports] = useState<BugReportRecord[]>([]);
   const [bugCounts, setBugCounts] = useState<{
     total: number;
@@ -559,9 +564,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   بلاغات الأخطاء{bugCounts.open > 0 ? ` (${bugCounts.open})` : ''}
                 </span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={adminTab === 'promo'}
+                onClick={() => setAdminTab('promo')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 min-h-[40px] text-xs font-bold transition-colors ${
+                  adminTab === 'promo'
+                    ? 'bg-[#F4B858] text-[#281800]'
+                    : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                }`}
+              >
+                <Film className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>فيديوهات الإعلان</span>
+              </button>
             </div>
 
-            {adminTab === 'reports' ? (
+            {adminTab === 'promo' ? (
+              <Suspense
+                fallback={
+                  <div className="py-16 text-center text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]">
+                    جارٍ تجهيز استوديو الفيديو…
+                  </div>
+                }
+              >
+                <PromoVideoStudio embedded />
+              </Suspense>
+            ) : adminTab === 'reports' ? (
               <section className="flex flex-col gap-5">
                 <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 sm:p-6 flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">

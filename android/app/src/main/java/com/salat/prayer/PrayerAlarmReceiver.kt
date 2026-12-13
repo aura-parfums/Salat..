@@ -1,5 +1,6 @@
 package com.salat.prayer
 
+import android.app.ActivityOptions
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -129,6 +130,64 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 return
             }
 
+            "strict_lock_watchdog" -> {
+                val pendingWatchdog = goAsync()
+                try {
+                    val settings = PrayerScheduler.getSettings(context)
+                    val locks = PrayerScheduler.getPendingLocks(context)
+                    val isStrictOrBlocker =
+                        settings.reminderMode == "strict_lock" || settings.reminderMode == "app_blocker"
+                    if (!isStrictOrBlocker || locks.isEmpty()) {
+                        PrayerScheduler.cancelStrictLockWatchdog(context)
+                        return
+                    }
+                    PrayerScheduler.scheduleStrictLockWatchdog(context)
+
+                    val needsUiOrService = if (settings.reminderMode == "app_blocker") {
+                        !PrayerOverlayService.isServiceRunning
+                    } else {
+                        !PrayerOverlayService.isServiceRunning ||
+                            (!PrayerLockActivity.isActivityVisible && !PrayerOverlayService.hasActiveOverlay)
+                    }
+                    if (needsUiOrService) {
+                        PrayerOverlayService.acquireHandoffWakeLock(context)
+                        var ensured = false
+                        try {
+                            ContextCompat.startForegroundService(
+                                context,
+                                Intent(context, PrayerOverlayService::class.java)
+                                    .setAction(PrayerOverlayService.ACTION_ENSURE_LOCK_ACTIVE)
+                            )
+                            ensured = true
+                        } catch (_: Exception) {
+                            ensured = false
+                        }
+                        if (!ensured) {
+                            PrayerOverlayService.releaseHandoffWakeLock()
+                            if (settings.reminderMode == "strict_lock") {
+                                val activeLock = locks.first()
+                                val city = PrayerScheduler.getCityInfo(context).first
+                                launchFallbackAlarmUi(
+                                    context = context,
+                                    prayerId = activeLock.prayerId,
+                                    prayerNameAr = activeLock.prayerNameAr,
+                                    cityNameAr = city,
+                                    time24h = activeLock.time24h,
+                                    dateKey = activeLock.dateKey,
+                                    voiceId = settings.adhanVoiceId,
+                                    fadeIn = false,
+                                    playAudioLocally = false,
+                                    isReminderMode = true
+                                )
+                            }
+                        }
+                    }
+                } finally {
+                    pendingWatchdog.finish()
+                }
+                return
+            }
+
             "repeat_reminder" -> {
                 val settings = PrayerScheduler.getSettings(context)
                 if (settings.reminderMode != "repeat_reminder") {
@@ -191,15 +250,23 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val cityNameAr = intent.getStringExtra("cityNameAr") ?: "الدار البيضاء"
         val time24h = intent.getStringExtra("time24h") ?: ""
         val dateKey = intent.getStringExtra("dateKey") ?: ""
+        val isTest = intent.getBooleanExtra("isTest", false) || dateKey == "test-preview"
 
-        if (PrayerScheduler.isPrayerConfirmed(context, dateKey, prayerId)) {
+        if (!isTest && PrayerScheduler.isPrayerConfirmed(context, dateKey, prayerId)) {
             PrayerScheduler.scheduleNextPrayers(context)
             pendingResult.finish()
             return
         }
 
         // Mark this prayer Adhan as triggered so imminent reschedules never drop next prayer or double-fire
-        PrayerScheduler.markAdhanFired(context, dateKey, prayerId)
+        if (!isTest) {
+            PrayerScheduler.markAdhanFired(context, dateKey, prayerId)
+        }
+        PrayerScheduler.recordDiagnosticEvent(
+            context = context,
+            event = if (isTest) "test_alarm_received" else "adhan_alarm_received",
+            prayerLabel = "$prayerNameAr ($time24h)"
+        )
 
         val settings = PrayerScheduler.getSettings(context)
         val voiceId = intent.getStringExtra("voiceId") ?: settings.adhanVoiceId
@@ -260,19 +327,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             triggeredAt = System.currentTimeMillis()
         )
 
-        // Keep CPU awake across BroadcastReceiver -> ForegroundService startup without waking screen prematurely before FullScreenIntent
-        var wakeLock: PowerManager.WakeLock? = null
-        try {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            wakeLock = pm?.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK,
-                "SalatApp:AdhanCpuWakeLock"
-            )?.apply {
-                setReferenceCounted(false)
-                acquire(25_000L)
-            }
-        } catch (_: Exception) {
-        }
+        // Hold CPU awake across the async BroadcastReceiver -> ForegroundService handoff;
+        // PrayerOverlayService.onStartCommand releases this lock once its own wake lock is active.
+        PrayerOverlayService.acquireHandoffWakeLock(context)
 
         try {
             val serviceIntent = Intent(context, PrayerOverlayService::class.java).apply {
@@ -283,17 +340,25 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 putExtra("dateKey", dateKey)
                 putExtra("voiceId", voiceId)
                 putExtra("fadeIn", fadeIn)
+                putExtra("isTest", isTest)
             }
             var startedService = false
+            var fgsError: String? = null
             try {
                 ContextCompat.startForegroundService(context, serviceIntent)
                 startedService = true
-            } catch (_: Exception) {
+            } catch (ex: Exception) {
                 startedService = false
+                fgsError = ex.javaClass.simpleName
             }
 
             // Fallback when OEM/Android 12+ blocks FGS start from background receiver
             if (!startedService) {
+                PrayerScheduler.recordDiagnosticEvent(
+                    context = context,
+                    event = "fgs_blocked_fallback",
+                    errorDetail = fgsError ?: "FGS_DENIED"
+                )
                 launchFallbackAlarmUi(
                     context = context,
                     prayerId = prayerId,
@@ -302,19 +367,17 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                     time24h = time24h,
                     dateKey = dateKey,
                     voiceId = voiceId,
-                    fadeIn = fadeIn
+                    fadeIn = fadeIn,
+                    playAudioLocally = true,
+                    isReminderMode = false,
+                    isTest = isTest
                 )
+                PrayerOverlayService.releaseHandoffWakeLock()
             }
 
             // Reschedule remaining upcoming prayers & refresh home widget
             PrayerScheduler.scheduleNextPrayers(context)
         } finally {
-            try {
-                if (wakeLock?.isHeld == true) {
-                    wakeLock.release()
-                }
-            } catch (_: Exception) {
-            }
             pendingResult.finish()
         }
     }
@@ -327,7 +390,10 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         time24h: String,
         dateKey: String,
         voiceId: String,
-        fadeIn: Boolean
+        fadeIn: Boolean,
+        playAudioLocally: Boolean = true,
+        isReminderMode: Boolean = false,
+        isTest: Boolean = false
     ) {
         val lockIntent = Intent(context, PrayerLockActivity::class.java).apply {
             addFlags(
@@ -342,8 +408,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             putExtra("dateKey", dateKey)
             putExtra("voiceId", voiceId)
             putExtra("fadeIn", fadeIn)
-            putExtra("playAudioLocally", true)
-            putExtra("reminderMode", false)
+            putExtra("playAudioLocally", playAudioLocally)
+            putExtra("reminderMode", isReminderMode)
+            putExtra("isTest", isTest)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
@@ -354,8 +421,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val largeIcon = SalatApplication.decodeRoundedLargeIcon(context)
-        val title = "حان الآن موعد صلاة $prayerNameAr"
-        val body = "حيّ على الصلاة، حيّ على الفلاح · $cityNameAr ($time24h)\nاضغط لفتح شاشة الأذان وتأكيد الصلاة."
+        val title = if (isReminderMode) {
+            "تذكير: صلاة $prayerNameAr"
+        } else {
+            "حان الآن موعد صلاة $prayerNameAr"
+        }
+        val body = if (isReminderMode) {
+            "تذكير بأداء صلاة $prayerNameAr ($cityNameAr · $time24h)\nاضغط لفتح شاشة التذكير وتأكيد الصلاة."
+        } else {
+            "حيّ على الصلاة، حيّ على الفلاح · $cityNameAr ($time24h)\nاضغط لفتح شاشة الأذان والتأكيد."
+        }
         val notification = NotificationCompat.Builder(context, SalatApplication.CHANNEL_ADHAN)
             .setSmallIcon(R.drawable.ic_stat_salat)
             .setLargeIcon(largeIcon)
@@ -366,7 +441,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             .setStyle(
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(title)
-                    .setSummaryText("صلاتك · نداء الأذان")
+                    .setSummaryText(if (isReminderMode) "صلاتك · تذكير الصلاة" else "صلاتك · نداء الأذان")
                     .bigText(body)
             )
             .setWhen(System.currentTimeMillis())
@@ -381,8 +456,20 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         nm?.notify(PrayerOverlayService.NOTIFICATION_ID, notification)
 
         try {
-            context.startActivity(lockIntent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val opts = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                fullScreenPendingIntent.send(context, 0, null, null, null, null, opts.toBundle())
+            } else {
+                context.startActivity(lockIntent)
+            }
         } catch (_: Exception) {
+            try {
+                context.startActivity(lockIntent)
+            } catch (_: Exception) {
+            }
         }
     }
 

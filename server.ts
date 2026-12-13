@@ -5,9 +5,22 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const ttsAi = process.env.GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 
 const UPSTREAM_BASE = 'https://api-salah.vercel.app';
 const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000;
@@ -1203,6 +1216,129 @@ async function startServer(): Promise<void> {
     persistBugReports(nextList);
     res.json({ ok: true });
   });
+
+  // Gemini TTS Arabic Voiceover Endpoint for Promo Studio
+  const VALID_TTS_VOICES = new Set(['Charon', 'Fenrir', 'Kore', 'Puck', 'Zephyr', 'Aoede']);
+  const ttsRateLimiter = new Map<string, { count: number; resetAt: number }>();
+
+  app.options('/api/v1/tts-voiceover', (_req: Request, res: Response) => {
+    setPublicBugCorsHeaders(res);
+    res.status(204).end();
+  });
+
+  app.post(
+    '/api/v1/tts-voiceover',
+    express.json({ limit: '16kb' }),
+    async (req: Request, res: Response) => {
+      setPublicBugCorsHeaders(res);
+
+      if (!ttsAi) {
+        res.status(503).json({
+          error: 'خدمة التعليق الصوتي بالذكاء الاصطناعي غير مفعّلة على الخادم حالياً.',
+        });
+        return;
+      }
+
+      const ip = getClientIp(req);
+      const nowMs = Date.now();
+      const limiter = ttsRateLimiter.get(ip);
+      if (limiter && limiter.resetAt > nowMs && limiter.count >= 80) {
+        res.status(429).json({
+          error: 'تم بلوغ الحد المؤقت لطلبات التعليق الصوتي، يرجى الانتظار قليلاً ثم المحاولة.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as {
+        text?: unknown;
+        voiceName?: unknown;
+        style?: unknown;
+        hq?: unknown;
+      };
+
+      const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+      if (text.length < 2 || text.length > 2200) {
+        res.status(400).json({
+          error: 'نص التعليق الصوتي يجب أن يكون بين حرفين و2200 حرف.',
+        });
+        return;
+      }
+
+      const voiceName =
+        typeof body.voiceName === 'string' && VALID_TTS_VOICES.has(body.voiceName)
+          ? body.voiceName
+          : 'Charon';
+
+      const style =
+        typeof body.style === 'string' && body.style.trim().length > 0
+          ? body.style.replace(/[\r\n]+/g, ' ').trim().slice(0, 350)
+          : 'Professional Arabic commercial voiceover narrator, warm, clear, engaging, confident Modern Standard Arabic articulation with natural pacing.';
+
+      const preferHq = body.hq === true;
+      const modelsToTry = preferHq
+        ? (['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'] as const)
+        : (['gemini-3.8-flash-lite-tts'] as const);
+
+      const nextCount = limiter && limiter.resetAt > nowMs ? limiter.count + 1 : 1;
+      ttsRateLimiter.set(ip, {
+        count: nextCount,
+        resetAt: limiter && limiter.resetAt > nowMs ? limiter.resetAt : nowMs + 15 * 60 * 1000,
+      });
+
+      let lastErr: unknown = null;
+      for (const model of modelsToTry) {
+        try {
+          const response = await ttsAi.models.generateContent({
+            model,
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text,
+                    speechMetadata: {
+                      style,
+                    },
+                  },
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName },
+                },
+              },
+            },
+          });
+
+          const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          const mimeType =
+            response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.mimeType || 'audio/wav';
+
+          if (base64Audio && typeof base64Audio === 'string' && base64Audio.length > 64) {
+            res.json({
+              ok: true,
+              audioBase64: base64Audio,
+              mimeType,
+              voiceName,
+              model,
+            });
+            return;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      const errMsg = lastErr instanceof Error ? lastErr.message : 'TTS generation failed';
+      console.error('[TTS Voiceover error]:', errMsg);
+      res.status(502).json({
+        error: 'تعذر توليد مقطع التعليق الصوتي حالياً، يرجى المحاولة مرة أخرى.',
+      });
+    }
+  );
 
   // Ensure unknown /api routes always return JSON rather than SPA index.html
   app.use('/api', (_req: Request, res: Response) => {

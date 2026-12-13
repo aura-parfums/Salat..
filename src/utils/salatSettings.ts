@@ -6,7 +6,7 @@ export type AdhanVoiceId = 'default' | 'makkah' | 'madinah' | 'afasy' | 'custom'
 export type FadeInMode = 'off' | 'fajr' | 'all';
 export type PreAdhanMinutes = 0 | 10 | 15;
 export type AutoDndMinutes = 15 | 20;
-export type PrayerReminderMode = 'strict_lock' | 'repeat_reminder';
+export type PrayerReminderMode = 'app_blocker' | 'strict_lock' | 'repeat_reminder';
 export type RepeatReminderMinutes = 5 | 10 | 15 | 20 | 30;
 
 export interface SalatSettings {
@@ -87,7 +87,7 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
   lastThirdNightEnabled: false,
   fridayRemindersEnabled: true,
   sunnahFastingEnabled: true,
-  reminderMode: 'strict_lock',
+  reminderMode: 'app_blocker',
   repeatReminderMinutes: 10,
   autoDndEnabled: false,
   autoDndMinutes: 15,
@@ -139,7 +139,9 @@ export function loadSalatSettings(): SalatSettings {
           ? parsed.sunnahFastingEnabled
           : DEFAULT_SALAT_SETTINGS.sunnahFastingEnabled,
       reminderMode:
-        parsed.reminderMode === 'strict_lock' || parsed.reminderMode === 'repeat_reminder'
+        parsed.reminderMode === 'app_blocker' ||
+        parsed.reminderMode === 'strict_lock' ||
+        parsed.reminderMode === 'repeat_reminder'
           ? parsed.reminderMode
           : DEFAULT_SALAT_SETTINGS.reminderMode,
       repeatReminderMinutes:

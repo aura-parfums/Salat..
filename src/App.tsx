@@ -437,6 +437,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleOpenPromoStudio = useCallback(() => {
+    setAdminOpen(false);
+    setPromoOpen(true);
+    try {
+      window.history.replaceState({}, '', '/#promo');
+    } catch {
+      // Ignore history restriction
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
   const handleClosePromoStudio = useCallback(() => {
     setPromoOpen(false);
     try {
@@ -1339,7 +1350,7 @@ export default function App() {
       if (completedByDate[schedule.localDateKey]?.[prayer.id]) continue;
 
       triggeredKeysRef.current.add(key);
-      if (settings.reminderMode === 'strict_lock') {
+      if (settings.reminderMode === 'strict_lock' || settings.reminderMode === 'app_blocker') {
         enqueueLock({
           key,
           dateKey: schedule.localDateKey,
@@ -1464,8 +1475,11 @@ export default function App() {
 
     const handleBackAction = (): boolean => {
       const s = backNavStateRef.current;
-      if (s.settingsReminderMode === 'strict_lock' && (s.activeAdhanPrayer || s.pendingLocksLength > 0)) {
-        return true; // Never allow backing out of strict prayer lock
+      if (
+        (s.settingsReminderMode === 'strict_lock' && (s.activeAdhanPrayer || s.pendingLocksLength > 0)) ||
+        (s.settingsReminderMode === 'app_blocker' && Boolean(s.activeAdhanPrayer))
+      ) {
+        return true; // Never allow backing out of strict prayer lock or active Adhan call
       }
       if (s.devPreviewOpen) {
         setDevPreviewOpen(false);
@@ -1823,6 +1837,7 @@ export default function App() {
         ? currRepeat.prayerNameAr
         : sched.prayers.find((p) => p.id === prayerId)?.nameAr;
     setActiveRepeatPrayer(null);
+    setPendingLocks((prev) => prev.filter((item) => item.key !== `${dateKey}-${prayerId}`));
     mark(dateKey, prayerId, true, prayerNameAr, true);
   }, []);
 
@@ -1830,8 +1845,14 @@ export default function App() {
     setActiveAdhanPrayer(null);
   }, []);
 
-  // Focus Interrupt 1 (Strict Lock or Dev Preview): Adhan Screen (eagerly bundled for 0ms launch)
-  if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && activeAdhanPrayer) {
+  // Focus Interrupt 1 (Adhan Screen): displayed during Adhan in app_blocker, strict_lock, or Dev Preview
+  if (
+    useNativeAppShell &&
+    (settings.reminderMode === 'strict_lock' ||
+      settings.reminderMode === 'app_blocker' ||
+      devForceLockPreview) &&
+    activeAdhanPrayer
+  ) {
     const shouldFadeIn =
       settings.fadeInMode === 'all' ||
       (settings.fadeInMode === 'fajr' && activeAdhanPrayer.prayerId === 'fajr');
@@ -1848,7 +1869,8 @@ export default function App() {
     );
   }
 
-  // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen (eagerly bundled)
+  // Focus Interrupt 2 (Strict Lock or Dev Preview): Inescapable Reminder Lock Screen inside Salat
+  // In app_blocker mode, Salat stays accessible (Quran/Adhkar/Home confirmation) while other apps are blocked outside.
   if (useNativeAppShell && (settings.reminderMode === 'strict_lock' || devForceLockPreview) && pendingLocks.length > 0) {
     return (
       <ReminderScreen
@@ -2119,6 +2141,7 @@ export default function App() {
           onOpenCityPicker={handleOpenCityPicker}
           onOpenHadith={handleOpenHadith}
           onEnterMobileAppPreview={handleEnterMobileApp}
+          onOpenPromoStudio={handleOpenPromoStudio}
           onOpenBugReport={() => setBugReportModalOpen(true)}
           onSecretLabTrigger={handleOpenDevPreview}
         />
@@ -2291,7 +2314,21 @@ export default function App() {
               currentHadith={HADITHS[hadithIndex]}
               theme={theme}
               sunnahFastingEnabled={settings.sunnahFastingEnabled}
-              activeRepeatPrayer={activeRepeatPrayer}
+              activeRepeatPrayer={
+                activeRepeatPrayer ??
+                (settings.reminderMode === 'app_blocker' && pendingLocks.length > 0
+                  ? {
+                      key: pendingLocks[0].key,
+                      dateKey: pendingLocks[0].dateKey,
+                      prayerId: pendingLocks[0].prayerId,
+                      prayerNameAr: pendingLocks[0].prayerNameAr,
+                      time24h: pendingLocks[0].time24h,
+                      triggeredAt: pendingLocks[0].triggeredAt,
+                      lastNotifiedAt: pendingLocks[0].triggeredAt,
+                      repeatCount: 1,
+                    }
+                  : null)
+              }
               onConfirmRepeatPrayer={handleConfirmRepeatPrayer}
               onToggleTheme={handleToggleTheme}
               onOpenCityPicker={handleOpenCityPicker}

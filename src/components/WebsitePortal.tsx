@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Film,
   Megaphone,
   Smartphone,
   X,
@@ -59,6 +60,7 @@ interface WebsitePortalProps {
   onOpenCityPicker: () => void;
   onOpenHadith: () => void;
   onEnterMobileAppPreview: () => void;
+  onOpenPromoStudio?: () => void;
   onOpenBugReport?: () => void;
   onSecretLabTrigger?: () => void;
 }
@@ -106,6 +108,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
   onOpenCityPicker,
   onOpenHadith,
   onEnterMobileAppPreview,
+  onOpenPromoStudio,
   onOpenBugReport,
   onSecretLabTrigger,
 }) => {
@@ -546,6 +549,29 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
           hadithPreview={currentHadith.preview}
         />
 
+        {onOpenPromoStudio && (
+          <div className="max-w-6xl mx-auto px-5 sm:px-6 -mt-6 mb-10">
+            <div className="rounded-3xl border border-[#F4B858]/40 bg-[#F2F3FD] dark:bg-[#191C23] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-bold text-[#805600] dark:text-[#F4B858]">
+                  لصنّاع المحتوى والنشر الخيري
+                </span>
+                <p className="font-display text-base sm:text-lg font-bold text-[#191C23] dark:text-[#F5F6FA]">
+                  أنشئ وحمّل فيديوهات إعلانية لتطبيق صلاتك بتعليق صوتي احترافي وشاشات حقيقية (9:16)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenPromoStudio}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F4B858] text-[#281800] px-5 py-3 min-h-[46px] text-xs sm:text-sm font-bold shrink-0 hover:opacity-90 active:scale-[0.98] transition-[transform,opacity]"
+              >
+                <Film className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>فتح استوديو الفيديو الإعلاني</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* FOCUSED APK DOWNLOAD CALLOUT */}
         <section
           id="download"
@@ -667,6 +693,17 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               <Smartphone className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
               <span>معاينة التطبيق</span>
             </button>
+
+            {onOpenPromoStudio && (
+              <button
+                type="button"
+                onClick={onOpenPromoStudio}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] bg-[#F2F3FD] dark:bg-[#191C23] px-3 py-2 min-h-[40px] text-[#191C23] dark:text-[#F5F6FA] hover:border-[#F4B858]"
+              >
+                <Film className="w-3.5 h-3.5 text-[#805600] dark:text-[#F4B858]" aria-hidden={true} />
+                <span>استوديو الإعلانات</span>
+              </button>
+            )}
 
             {onOpenBugReport && (
               <button

@@ -90,6 +90,17 @@ interface AndroidBridgeWindow extends Window {
     openExactAlarmSettings?: () => void;
     hasBatteryOptimizationExemption?: () => boolean;
     openBatteryOptimizationSettings?: () => void;
+    hasAdhanChannelEnabled?: () => boolean;
+    openAdhanChannelSettings?: () => void;
+    openAppDetailsSettings?: () => void;
+    scheduleTestPrayerAlarm?: (delaySeconds: number) => boolean;
+    hasUsageStatsAccess?: () => boolean;
+    openUsageStatsSettings?: () => void;
+    isAccessibilityBlockerEnabled?: () => boolean;
+    openAccessibilityBlockerSettings?: () => void;
+    hasAppBlockerAccess?: () => boolean;
+    getAlarmVolumePercent?: () => number;
+    isAlarmVolumeZero?: () => boolean;
     saveCustomVoiceBase64?: (base64Data: string, fileName: string) => boolean;
     clearCustomVoice?: () => void;
   };
@@ -149,6 +160,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
     const [hasNativeFullScreenAccess, setHasNativeFullScreenAccess] = useState<boolean>(true);
     const [hasExactAlarmAccess, setHasExactAlarmAccess] = useState<boolean>(true);
     const [hasBatteryExemption, setHasBatteryExemption] = useState<boolean>(true);
+    const [hasAdhanChannel, setHasAdhanChannel] = useState<boolean>(true);
+    const [hasUsageAccess, setHasUsageAccess] = useState<boolean>(true);
+    const [hasAccessibilityBlocker, setHasAccessibilityBlocker] = useState<boolean>(false);
+    const [alarmVolumePercent, setAlarmVolumePercent] = useState<number>(100);
+    const [testCountdown, setTestCountdown] = useState<number | null>(null);
+    const [testStatusMsg, setTestStatusMsg] = useState<string | null>(null);
     const [hasCustomFile, setHasCustomFile] = useState<boolean>(Boolean(settings.customVoiceName));
     const [customStatusMsg, setCustomStatusMsg] = useState<string | null>(null);
     const [widgetHint, setWidgetHint] = useState<string | null>(null);
@@ -159,15 +176,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
     const [updateStatusMessage, setUpdateStatusMessage] = useState<string | null>(null);
     const [apkInstallProgress, setApkInstallProgress] = useState<ApkInstallProgress | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const testTimerRef = useRef<number | null>(null);
 
     const nativeVerInfo = getCurrentNativeVersionInfo();
 
     const allNativePermissionsGranted =
       hasNotifAccess &&
+      hasAdhanChannel &&
       hasNativeOverlayAccess &&
       hasExactAlarmAccess &&
       hasBatteryExemption &&
-      hasNativeFullScreenAccess;
+      hasNativeFullScreenAccess &&
+      alarmVolumePercent > 0 &&
+      (settings.reminderMode !== 'app_blocker' || hasUsageAccess || hasAccessibilityBlocker);
     const isPermissionsOpen = permissionsManualOpen ?? !allNativePermissionsGranted;
 
     const isAndroidNative =
@@ -187,6 +208,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
           } else {
             setHasNotifAccess(getNotificationPermission() === 'granted');
           }
+          if (native.hasAdhanChannelEnabled) {
+            setHasAdhanChannel(Boolean(native.hasAdhanChannelEnabled()));
+          }
           if (native.hasOverlayAccess) setHasNativeOverlayAccess(Boolean(native.hasOverlayAccess()));
           if (native.hasFullScreenIntentAccess) {
             setHasNativeFullScreenAccess(Boolean(native.hasFullScreenIntentAccess()));
@@ -196,6 +220,17 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
           }
           if (native.hasBatteryOptimizationExemption) {
             setHasBatteryExemption(Boolean(native.hasBatteryOptimizationExemption()));
+          }
+          if (native.hasUsageStatsAccess) {
+            setHasUsageAccess(Boolean(native.hasUsageStatsAccess()));
+          }
+          if (native.isAccessibilityBlockerEnabled) {
+            setHasAccessibilityBlocker(Boolean(native.isAccessibilityBlockerEnabled()));
+          }
+          if (native.getAlarmVolumePercent) {
+            setAlarmVolumePercent(Number(native.getAlarmVolumePercent()));
+          } else if (native.isAlarmVolumeZero) {
+            setAlarmVolumePercent(native.isAlarmVolumeZero() ? 0 : 100);
           }
         } catch {
           // Ignore bridge error
@@ -213,9 +248,49 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
       return () => {
         window.removeEventListener('focus', refreshNativePermissions);
         document.removeEventListener('visibilitychange', refreshNativePermissions);
+        if (testTimerRef.current !== null) {
+          window.clearInterval(testTimerRef.current);
+        }
         adhanAudio.stop();
       };
     }, []);
+
+    const handleTriggerTestAlarm = () => {
+      triggerHaptic('tap');
+      uiSounds.playSoftTap();
+      const native = (window as AndroidBridgeWindow).SalatNative;
+      if (!native?.scheduleTestPrayerAlarm) {
+        setTestStatusMsg(
+          'قم بتحديث التطبيق إلى أحدث نسخة APK أولاً لتفعيل اختبار الأذان في الخلفية وإصلاحات شاشة التذكير.'
+        );
+        return;
+      }
+      const scheduled = native.scheduleTestPrayerAlarm(5);
+      if (!scheduled) {
+        setTestStatusMsg('تعذرت جدولة التجربة، تأكد من تفعيل إذن المنبهات الدقيقة أعلاه.');
+        return;
+      }
+      if (testTimerRef.current !== null) {
+        window.clearInterval(testTimerRef.current);
+      }
+      setTestCountdown(5);
+      setTestStatusMsg(
+        'تمت الجدولة! أغلق الشاشة الآن وتأكّد من ظهور الأذان وشاشة التذكير خلال 5 ثوانٍ.'
+      );
+      let left = 5;
+      testTimerRef.current = window.setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          if (testTimerRef.current !== null) {
+            window.clearInterval(testTimerRef.current);
+            testTimerRef.current = null;
+          }
+          setTestCountdown(null);
+        } else {
+          setTestCountdown(left);
+        }
+      }, 1000);
+    };
 
     const handlePreviewVoice = async (voiceId: AdhanVoiceId) => {
       if (previewingId === voiceId) {
@@ -342,7 +417,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
               <span>أسلوب التذكير عند دخول الوقت</span>
             </h2>
             <span className="text-[11px] text-salat-muted">
-              {settings.reminderMode === 'strict_lock' ? 'قفل الشاشة' : 'إشعار متكرر'}
+              {settings.reminderMode === 'app_blocker'
+                ? 'حجب التطبيقات'
+                : settings.reminderMode === 'strict_lock'
+                ? 'قفل الهاتف'
+                : 'إشعار متكرر'}
             </span>
           </header>
 
@@ -350,15 +429,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
             {(
               [
                 {
+                  id: 'app_blocker' as PrayerReminderMode,
+                  title: 'حجب جميع التطبيقات عند الفتح (موصى به)',
+                  desc: 'تبقى شاشة الهاتف والمكالمات وصلاتك متاحة، وأي تطبيق آخر تفتحه قبل تأكيد الصلاة ينغلق وتظهر شاشة التذكير فوقه.',
+                  icon: ShieldSanctuaryIcon,
+                },
+                {
                   id: 'strict_lock' as PrayerReminderMode,
-                  title: 'التركيز المطلق (قفل الشاشة)',
-                  desc: 'تظهر شاشة التذكير ولا تختفي إلا بعد التأكيد بأداء الصلاة. إذا دخل وقت صلاة تالية يصدح الأذان مع بقاء الشاشة.',
+                  title: 'التركيز المطلق (قفل الهاتف بالكامل)',
+                  desc: 'تظهر شاشة التذكير فوق الهاتف بأكمله ولا تختفي إلا بعد التأكيد بأداء الصلاة.',
                   icon: PrayerLockIcon,
                 },
                 {
                   id: 'repeat_reminder' as PrayerReminderMode,
-                  title: 'التذكير المتكرر (بدون قفل الهاتف)',
-                  desc: 'يترك الهاتف مفتوحاً ويرسل تنبيهاً صوتياً متكرراً كل فترة تحددها حتى تؤكد الصلاة.',
+                  title: 'التذكير المتكرر (بدون حجب أو قفل)',
+                  desc: 'يترك الهاتف والتطبيقات مفتوحة ويرسل تنبيهاً صوتياً متكرراً كل فترة تحددها حتى تؤكد الصلاة.',
                   icon: MinaretBellIcon,
                 },
               ] as const
@@ -1030,6 +1115,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
 
             {isPermissionsOpen && (
               <div className="divide-y divide-salat-divider border-t border-salat-divider">
+                {alarmVolumePercent === 0 && (
+                  <div className="px-4 sm:px-5 py-3 bg-amber-500/12 text-xs font-medium text-amber-900 dark:text-amber-200 leading-relaxed">
+                    صوت «المنبّهات» في هاتفك مضبوط على 0% (مكتوم) — ارفع مستوى صوت المنبّه من أزرار الصوت حتى تسمع الأذان وقت الفجر.
+                  </div>
+                )}
+
                 {[
                   {
                     label: 'إذن الإشعارات والأذان',
@@ -1046,9 +1137,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                     },
                   },
                   {
-                    label: 'إذن الظهور فوق التطبيقات',
-                    granted: hasNativeOverlayAccess,
-                    onOpen: () => (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.(),
+                    label: 'قناة الأذان الفوري (أهمية عالية)',
+                    granted: hasAdhanChannel,
+                    onOpen: () =>
+                      (window as AndroidBridgeWindow).SalatNative?.openAdhanChannelSettings?.(),
+                  },
+                  {
+                    label: 'إذن الظهور على شاشة القفل (إيقاظ الفجر)',
+                    granted: hasNativeFullScreenAccess,
+                    onOpen: () =>
+                      (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.(),
                   },
                   {
                     label: 'المنبهات الدقيقة للأذان',
@@ -1057,21 +1155,28 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                       (window as AndroidBridgeWindow).SalatNative?.openExactAlarmSettings?.(),
                   },
                   {
+                    label: 'إذن الظهور فوق التطبيقات',
+                    granted: hasNativeOverlayAccess,
+                    onOpen: () => (window as AndroidBridgeWindow).SalatNative?.openOverlaySettings?.(),
+                  },
+                  {
                     label: 'استثناء تحسين البطارية',
                     granted: hasBatteryExemption,
                     onOpen: () =>
                       (window as AndroidBridgeWindow).SalatNative?.openBatteryOptimizationSettings?.(),
                   },
-                  ...(!hasNativeFullScreenAccess
-                    ? [
-                        {
-                          label: 'إذن الظهور على شاشة القفل',
-                          granted: false,
-                          onOpen: () =>
-                            (window as AndroidBridgeWindow).SalatNative?.openFullScreenIntentSettings?.(),
-                        },
-                      ]
-                    : []),
+                  {
+                    label: 'مراقبة التطبيقات المفتوحة (للحجب التلقائي)',
+                    granted: hasUsageAccess,
+                    onOpen: () =>
+                      (window as AndroidBridgeWindow).SalatNative?.openUsageStatsSettings?.(),
+                  },
+                  {
+                    label: 'الإغلاق الفوري للتطبيقات (إمكانية الوصول — اختياري أسرع)',
+                    granted: hasAccessibilityBlocker,
+                    onOpen: () =>
+                      (window as AndroidBridgeWindow).SalatNative?.openAccessibilityBlockerSettings?.(),
+                  },
                 ].map((perm) => (
                   <div
                     key={perm.label}
@@ -1093,6 +1198,43 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                     )}
                   </div>
                 ))}
+
+                {/* OEM Background Popup & Autostart Shortcut */}
+                <div className="px-4 sm:px-5 py-3.5 bg-salat-surface-soft/60 flex flex-col gap-2.5">
+                  <p className="text-[11px] text-salat-muted leading-relaxed">
+                    في هواتف شاومي وإنفينكس وتكنو وسامسونج وأوبو: افتح تفاصيل التطبيق ثم فعّل{' '}
+                    <strong className="text-salat-text">«أذونات أخرى ← النوافذ المنبثقة في الخلفية + العرض على شاشة القفل + التشغيل التلقائي»</strong>{' '}
+                    واجعل البطارية «غير مقيّدة». وإذا طلب منك نظام أندرويد عند تفعيل «إمكانية الوصول» فك القيود، اختر{' '}
+                    <strong className="text-salat-text">«السماح بالإعدادات المقيدة»</strong> من قائمة النقاط الثلاث في الأعلى.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        (window as AndroidBridgeWindow).SalatNative?.openAppDetailsSettings?.();
+                      }}
+                      className="flex-1 min-w-[170px] px-3.5 py-2.5 min-h-[42px] rounded-xl bg-salat-surface border border-salat-border text-xs font-bold text-salat-text hover:border-salat-accent transition-colors"
+                    >
+                      فتح إعدادات التطبيق الخفية
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleTriggerTestAlarm}
+                      className="flex-1 min-w-[170px] px-3.5 py-2.5 min-h-[42px] rounded-xl bg-salat-accent text-salat-on-accent text-xs font-bold active:scale-95 transition-transform"
+                    >
+                      {testCountdown !== null
+                        ? `سيعمل الاختبار بعد ${testCountdown} ث...`
+                        : 'تجربة الأذان وشاشة التذكير (5 ث)'}
+                    </button>
+                  </div>
+                  {testStatusMsg && (
+                    <p className="text-[11px] font-semibold text-salat-accent-glow leading-relaxed">
+                      {testStatusMsg}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
           </section>

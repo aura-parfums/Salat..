@@ -12,4 +12,6 @@
     <string name="widget_circular_desc">يعرض الصلاة القادمة والوقت المتبقي على الشاشة الرئيسية</string>
     <string name="widget_tasbih_label">صلاتك — ويدجت المسبحة</string>
     <string name="widget_tasbih_desc">مسبحة تفاعلية على الشاشة الرئيسية للتسبيح السريع بلمسة واحدة</string>
+    <string name="app_blocker_accessibility_label">صلاتك — حجب التطبيقات وقت الصلاة</string>
+    <string name="app_blocker_accessibility_desc">يكتشف فتح التطبيقات الأخرى أثناء وجود صلاة غير مؤكدة ليغلقها مؤقتاً ويعرض تذكير الصلاة، دون قراءة أي محتوى أو كتابة من شاشتك.</string>
 </resources>

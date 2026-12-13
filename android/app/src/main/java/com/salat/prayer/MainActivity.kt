@@ -19,6 +19,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -84,7 +85,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var compassDeclination = 0f
     private var lastCompassDispatchMs = 0L
     private var currentSensorAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
-    private var promptedOverlayThisSession = false
+    private val promptedPermissionSteps = HashSet<String>()
+    private var waitingPermissionStepResume = false
     private var permissionsRequested = false
 
     private val nativeConfirmReceiver = object : BroadcastReceiver() {
@@ -131,7 +133,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             pendingGeolocationOrigin = null
         }
         if (isOnboardingDoneNative()) {
-            promptOverlayPermissionIfNeeded()
+            promptNextCriticalPermission()
         }
     }
 
@@ -394,7 +396,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         PrayerScheduler.scheduleNextPrayers(this)
-        if (PrayerScheduler.getSettings(this).reminderMode == "strict_lock" &&
+        val resumeMode = PrayerScheduler.getSettings(this).reminderMode
+        if ((resumeMode == "strict_lock" || resumeMode == "app_blocker") &&
             PrayerScheduler.getPendingLocks(this).isNotEmpty()
         ) {
             try {
@@ -409,6 +412,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             injectNativeSyncBridge(webView)
         }
         SalatCircularWidgetProvider.updateAllWidgets(this)
+        if (waitingPermissionStepResume && !isFinishing && !isDestroyed) {
+            waitingPermissionStepResume = false
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    promptNextCriticalPermission()
+                }
+            }, 250L)
+        }
         if (compassActive) {
             registerCompassSensor()
         }
@@ -886,90 +897,177 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun requestInitialPermissions() {
-        val needed = mutableListOf<String>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                needed.add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
-        if (needed.isNotEmpty()) {
-            permissionLauncher.launch(needed.toTypedArray())
-        } else {
-            promptOverlayPermissionIfNeeded()
-        }
+        promptNextCriticalPermission()
     }
 
-    private fun promptOverlayPermissionIfNeeded() {
-        if (PrayerScheduler.getSettings(this).reminderMode != "strict_lock") {
-            promptBatteryAndAlarmPermissions()
+    private fun promptNextCriticalPermission() {
+        if (isFinishing || isDestroyed || !isOnboardingDoneNative()) return
+
+        // 1. Notifications (Android 13+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !promptedPermissionSteps.contains("notif") &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            promptedPermissionSteps.add("notif")
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-            if (promptedOverlayThisSession) return
-            promptedOverlayThisSession = true
 
-            AlertDialog.Builder(this)
-                .setTitle("تفعيل شاشة الأذان والتذكير فوق التطبيقات")
-                .setMessage("لتظهر شاشة الأذان وقفل التذكير تلقائياً عندما تكون خارج التطبيق أو أثناء سكون الهاتف، يُرجى تفعيل إذن «الظهور فوق التطبيقات الأخرى».")
-                .setPositiveButton("تفعيل الآن") { _, _ ->
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
-                    promptBatteryAndAlarmPermissions()
-                }
-                .setNegativeButton("لاحقاً") { _, _ ->
-                    promptBatteryAndAlarmPermissions()
-                }
-                .show()
-        } else {
-            promptBatteryAndAlarmPermissions()
-        }
-    }
-
-    private fun promptBatteryAndAlarmPermissions() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val am = getSystemService(AlarmManager::class.java)
-            if (am != null && !am.canScheduleExactAlarms()) {
-                try {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:$packageName")
-                        )
-                    )
-                } catch (_: Exception) {
-                }
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        // 2. Full-Screen Intent (Android 14+ sideloaded APKs default to OFF!)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            !promptedPermissionSteps.contains("fsi")
+        ) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             if (nm != null && !nm.canUseFullScreenIntent()) {
-                try {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                            Uri.parse("package:$packageName")
-                        )
-                    )
-                } catch (_: Exception) {
-                }
+                promptedPermissionSteps.add("fsi")
+                AlertDialog.Builder(this)
+                    .setTitle("تفعيل ظهور الأذان على شاشة القفل")
+                    .setMessage("لإيقاظ الشاشة تلقائياً وإطلاق أذان الفجر والصلوات أثناء قفل الهاتف، فعّل إذن «إشعارات ملء الشاشة» لصلاتك.")
+                    .setPositiveButton("تفعيل الآن") { _, _ ->
+                        try {
+                            waitingPermissionStepResume = true
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        } catch (_: Exception) {
+                            waitingPermissionStepResume = false
+                            promptNextCriticalPermission()
+                        }
+                    }
+                    .setNegativeButton("لاحقاً") { _, _ ->
+                        promptNextCriticalPermission()
+                    }
+                    .setOnCancelListener {
+                        promptNextCriticalPermission()
+                    }
+                    .show()
+                return
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+
+        // 3. Exact Alarms (Android 12+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !promptedPermissionSteps.contains("alarm")
+        ) {
+            val am = getSystemService(AlarmManager::class.java)
+            if (am != null && !am.canScheduleExactAlarms()) {
+                promptedPermissionSteps.add("alarm")
+                AlertDialog.Builder(this)
+                    .setTitle("تفعيل المنبّهات الدقيقة للأذان")
+                    .setMessage("لضمان أذان الفجر وباقي الصلوات في ثانيته الدقيقة أثناء نوم الهاتف، اسمح بإذن «المنبّهات والتذكيرات الدقيقة».")
+                    .setPositiveButton("تفعيل الآن") { _, _ ->
+                        try {
+                            waitingPermissionStepResume = true
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:$packageName")
+                                )
+                            )
+                        } catch (_: Exception) {
+                            waitingPermissionStepResume = false
+                            promptNextCriticalPermission()
+                        }
+                    }
+                    .setNegativeButton("لاحقاً") { _, _ ->
+                        promptNextCriticalPermission()
+                    }
+                    .setOnCancelListener {
+                        promptNextCriticalPermission()
+                    }
+                    .show()
+                return
+            }
+        }
+
+        // 4. Battery Optimization Exemption (prevents OS Doze / OEM background kill overnight)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !promptedPermissionSteps.contains("battery")
+        ) {
             val pm = getSystemService(PowerManager::class.java)
             if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
-                try {
-                    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:$packageName")
+                promptedPermissionSteps.add("battery")
+                AlertDialog.Builder(this)
+                    .setTitle("استثناء التطبيق من قيود البطارية")
+                    .setMessage("يمنع استثناء البطارية نظام الهاتف من إيقاف الأذان ليلاً أو إخفاء شاشة التذكير بعد مدة.")
+                    .setPositiveButton("السماح الآن") { _, _ ->
+                        try {
+                            waitingPermissionStepResume = true
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            waitingPermissionStepResume = false
+                            promptNextCriticalPermission()
+                        }
                     }
-                    startActivity(intent)
-                } catch (_: Exception) {
-                }
+                    .setNegativeButton("لاحقاً") { _, _ ->
+                        promptNextCriticalPermission()
+                    }
+                    .setOnCancelListener {
+                        promptNextCriticalPermission()
+                    }
+                    .show()
+                return
             }
+        }
+
+        val activeReminderMode = PrayerScheduler.getSettings(this).reminderMode
+
+        // 5. Display Over Other Apps (for Strict Lock & App Blocker overlays when phone is unlocked)
+        if ((activeReminderMode == "strict_lock" || activeReminderMode == "app_blocker") &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this) &&
+            !promptedPermissionSteps.contains("overlay")
+        ) {
+            promptedPermissionSteps.add("overlay")
+            AlertDialog.Builder(this)
+                .setTitle("تفعيل شاشة الأذان والتذكير فوق التطبيقات")
+                .setMessage("لتظهر شاشة الأذان وقفل التذكير تلقائياً عند فتح أي تطبيق قبل الصلاة، يُرجى تفعيل إذن «الظهور فوق التطبيقات الأخرى».")
+                .setPositiveButton("تفعيل الآن") { _, _ ->
+                    try {
+                        waitingPermissionStepResume = true
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName")
+                            )
+                        )
+                    } catch (_: Exception) {
+                        waitingPermissionStepResume = false
+                        promptNextCriticalPermission()
+                    }
+                }
+                .setNegativeButton("لاحقاً") { _, _ ->
+                    promptNextCriticalPermission()
+                }
+                .setOnCancelListener {
+                    promptNextCriticalPermission()
+                }
+                .show()
+            return
+        }
+
+        // 6. Usage Access for App Blocker mode (detects opened apps during unconfirmed prayer)
+        if (activeReminderMode == "app_blocker" &&
+            !AppBlockerGuard.hasAnyBlockerPermission(this) &&
+            !promptedPermissionSteps.contains("usage_blocker")
+        ) {
+            promptedPermissionSteps.add("usage_blocker")
+            AlertDialog.Builder(this)
+                .setTitle("تفعيل حجب التطبيقات وقت الصلاة")
+                .setMessage("لحجب التطبيقات الأخرى تلقائياً عند فتحها قبل تأكيد الصلاة مع بقاء الهاتف متاحاً للمكالمات وصلاتك، فعّل صلاحية «الوصول لبيانات الاستخدام» لتطبيق صلاتك.")
+                .setPositiveButton("تفعيل الآن") { _, _ ->
+                    waitingPermissionStepResume = true
+                    AppBlockerGuard.openUsageStatsSettings(this)
+                }
+                .setNegativeButton("لاحقاً", null)
+                .show()
         }
     }
 
@@ -1042,6 +1140,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             } else {
                 PrayerScheduler.cancelRepeatReminder(context)
+                if (PrayerScheduler.getPendingLocks(context).isNotEmpty()) {
+                    try {
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, PrayerOverlayService::class.java)
+                                .setAction(PrayerOverlayService.ACTION_ENSURE_LOCK_ACTIVE)
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
             }
         }
 
@@ -1185,6 +1293,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 } catch (_: Exception) {
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun getAlarmVolumePercent(): Int {
+            return try {
+                val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return 100
+                val curr = am.getStreamVolume(AudioManager.STREAM_ALARM)
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM).coerceAtLeast(1)
+                ((curr * 100f) / max).toInt().coerceIn(0, 100)
+            } catch (_: Exception) {
+                100
+            }
+        }
+
+        @JavascriptInterface
+        fun isAlarmVolumeZero(): Boolean {
+            return getAlarmVolumePercent() <= 0
         }
 
         @JavascriptInterface
@@ -1453,6 +1578,83 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         @JavascriptInterface
+        fun hasAdhanChannelEnabled(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val channel = nm?.getNotificationChannel(SalatApplication.CHANNEL_ADHAN) ?: return true
+            return channel.importance != NotificationManager.IMPORTANCE_NONE
+        }
+
+        @JavascriptInterface
+        fun openAdhanChannelSettings() {
+            try {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        putExtra(Settings.EXTRA_CHANNEL_ID, SalatApplication.CHANNEL_ADHAN)
+                    }
+                } else {
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                }
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun openAppDetailsSettings() {
+            try {
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun scheduleTestPrayerAlarm(delaySeconds: Int): Boolean {
+            return PrayerScheduler.scheduleTestPrayerAlarm(context, delaySeconds)
+        }
+
+        @JavascriptInterface
+        fun getAlarmDiagnosticsJson(): String {
+            return PrayerScheduler.getDiagnosticsJson(context)
+        }
+
+        @JavascriptInterface
+        fun hasUsageStatsAccess(): Boolean {
+            return AppBlockerGuard.hasUsageStatsAccess(context)
+        }
+
+        @JavascriptInterface
+        fun openUsageStatsSettings() {
+            AppBlockerGuard.openUsageStatsSettings(context)
+        }
+
+        @JavascriptInterface
+        fun isAccessibilityBlockerEnabled(): Boolean {
+            return AppBlockerGuard.isAccessibilityBlockerEnabled(context)
+        }
+
+        @JavascriptInterface
+        fun openAccessibilityBlockerSettings() {
+            AppBlockerGuard.openAccessibilitySettings(context)
+        }
+
+        @JavascriptInterface
+        fun hasAppBlockerAccess(): Boolean {
+            return AppBlockerGuard.hasAnyBlockerPermission(context)
+        }
+
+        @JavascriptInterface
         fun isOnboardingCompleted(): Boolean {
             return context.getSharedPreferences("salat_native_prefs", Context.MODE_PRIVATE)
                 .getBoolean("onboarding_completed_v1", false)
@@ -1464,6 +1666,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .edit()
                 .putBoolean("onboarding_completed_v1", done)
                 .apply()
+            if (done) {
+                runOnUiThread {
+                    permissionsRequested = false
+                    maybeRequestInitialPermissions()
+                }
+            }
         }
 
         @JavascriptInterface

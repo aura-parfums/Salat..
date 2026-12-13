@@ -1,10 +1,14 @@
 import {
+  AI_VOICEOVER_TONES,
+  AiVoiceoverToneId,
+  AiVoiceoverVoiceId,
   PROMO_SHORT_DOMAIN,
   PROMO_TARGET_URL,
   PromoAudioPreset,
   PromoScene,
   PromoVideoSpec,
 } from './promoVideos';
+import type { ShowcaseScreenId } from '../components/AppScreenshotsGallery';
 import { BadgeEmblem } from './achievementsEngine';
 import appEmblemUrl from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
 import mosqueFajrUrl from '../assets/images/mosque_fajr_dawn_1796943976518.jpg';
@@ -14,6 +18,26 @@ import heroSanctuaryUrl from '../assets/images/website_hero_sanctuary_v2_1797088
 import mosqueAsrUrl from '../assets/images/mosque_asr_afternoon_1796943976038.jpg';
 
 export type PromoAudioMode = PromoAudioPreset;
+
+export type CapturedScreensMap = Partial<Record<ShowcaseScreenId, HTMLImageElement>>;
+
+export interface PromoVoiceoverSubtitleCue {
+  sceneIndex: number;
+  startSec: number;
+  endSec: number;
+  textAr: string;
+}
+
+export interface PromoVoiceoverTrack {
+  videoId: string;
+  voiceName: AiVoiceoverVoiceId;
+  toneId: AiVoiceoverToneId;
+  fullAudioBuffer: AudioBuffer;
+  fullWavBlob: Blob;
+  syncedScenes: PromoScene[];
+  subtitleCues: PromoVoiceoverSubtitleCue[];
+  totalDurationSec: number;
+}
 
 export interface ExportPromoResult {
   blob: Blob;
@@ -3125,13 +3149,85 @@ function drawLeftGutterBadge(
   ctx.restore();
 }
 
+function drawCapturedStepOverlay(
+  ctx: CanvasRenderingContext2D,
+  step: { screenId: ShowcaseScreenId; tapX?: number; tapY?: number; tapLabelAr?: string },
+  localTime: number
+) {
+  if (typeof step.tapX === 'number' && typeof step.tapY === 'number') {
+    const pulse = (localTime * 0.85) % 1;
+    drawLogicalTapRipple(ctx, step.tapX, step.tapY, pulse);
+
+    if (step.tapLabelAr) {
+      ctx.save();
+      ctx.font = '700 11.5px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+      const tw = Math.min(220, Math.max(92, ctx.measureText(step.tapLabelAr).width + 24));
+      const lx = Math.max(14, Math.min(PHONE_LOGICAL_W - tw - 14, step.tapX - tw / 2));
+      const placeAbove = step.tapY > 120;
+      const ly = placeAbove ? step.tapY - 46 : step.tapY + 22;
+      fillRoundedRect(ctx, lx, ly, tw, 26, 13, 'rgba(16, 19, 26, 0.92)');
+      strokeRoundedRect(ctx, lx, ly, tw, 26, 13, '#F4B858', 1.4);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFE3AE';
+      ctx.fillText(step.tapLabelAr, lx + tw / 2, ly + 13);
+      ctx.restore();
+    }
+  }
+}
+
+function drawCapturedPhoneSequence(
+  ctx: CanvasRenderingContext2D,
+  scene: PromoScene,
+  localTime: number,
+  sceneProgress: number,
+  capturedScreens?: CapturedScreensMap
+): boolean {
+  const seq = scene.screenSequence;
+  if (!seq || seq.length === 0 || !capturedScreens) return false;
+
+  const usable = seq.filter((s) => Boolean(capturedScreens[s.screenId]));
+  if (usable.length === 0) return false;
+
+  const totalSteps = usable.length;
+  const exactPos = clamp01(sceneProgress) * totalSteps;
+  const idx = Math.min(totalSteps - 1, Math.floor(exactPos));
+  const stepFrac = exactPos - idx;
+  const currentStep = usable[idx];
+  const nextStep = usable[Math.min(totalSteps - 1, idx + 1)];
+  const currentImg = capturedScreens[currentStep.screenId];
+  if (!currentImg) return false;
+
+  const zoom = 1 + Math.sin(clamp01(stepFrac) * Math.PI * 0.5) * 0.018;
+  ctx.save();
+  const dw = PHONE_LOGICAL_W * zoom;
+  const dh = PHONE_LOGICAL_H * zoom;
+  const dx = (PHONE_LOGICAL_W - dw) / 2;
+  const dy = (PHONE_LOGICAL_H - dh) / 2;
+  ctx.drawImage(currentImg, dx, dy, dw, dh);
+
+  if (idx < totalSteps - 1 && stepFrac > 0.78 && nextStep !== currentStep) {
+    const nextImg = capturedScreens[nextStep.screenId];
+    if (nextImg) {
+      const blend = clamp01((stepFrac - 0.78) / 0.22);
+      ctx.globalAlpha = easeInOutSine(blend);
+      ctx.drawImage(nextImg, 0, 0, PHONE_LOGICAL_W, PHONE_LOGICAL_H);
+    }
+  }
+  ctx.restore();
+
+  drawCapturedStepOverlay(ctx, currentStep, localTime);
+  return true;
+}
+
 function drawScenePhoneContent(
   ctx: CanvasRenderingContext2D,
   scene: PromoScene,
   localTime: number,
   sceneProgress: number,
   assets: PromoAssets,
-  W: number
+  W: number,
+  capturedScreens?: CapturedScreensMap
 ) {
   const pw = 482;
   const ph = 964;
@@ -3149,7 +3245,9 @@ function drawScenePhoneContent(
       400,
       560,
       () => {
-        drawExactHomeScreen(ctx, assets, localTime, sceneProgress);
+        if (!drawCapturedPhoneSequence(ctx, scene, localTime, sceneProgress, capturedScreens)) {
+          drawExactHomeScreen(ctx, assets, localTime, sceneProgress);
+        }
       },
       { sheenProgress, scale: 0.96 + enterT * 0.04 }
     );
@@ -3215,7 +3313,7 @@ function drawScenePhoneContent(
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#F4B858';
     ctx.font = '700 25px "Cairo", sans-serif';
-    ctx.fillText('الرابط في البايو ☝️ · حمّله الآن مجاناً', W / 2, cardY + 394);
+    ctx.fillText('الرابط في البايو وأول تعليق · حمّله مجاناً', W / 2, cardY + 394);
     return;
   }
 
@@ -3229,6 +3327,9 @@ function drawScenePhoneContent(
     pw,
     ph,
     () => {
+      if (drawCapturedPhoneSequence(ctx, scene, localTime, sceneProgress, capturedScreens)) {
+        return;
+      }
       switch (scene.visualType) {
         case 'hook':
           drawExactHomeScreen(ctx, assets, localTime, sceneProgress);
@@ -3268,20 +3369,20 @@ function drawScenePhoneContent(
     { sheenProgress, rotationRad: hookRot, scale: subtleZoom }
   );
 
-  // Studio callout tags strictly in the left gutter OUTSIDE the phone frame!
+  // Studio callout tags strictly in the left gutter OUTSIDE the phone frame
   const tagAlpha = clamp01((sceneProgress - 0.1) * 4) * clamp01((1 - sceneProgress) * 5);
   if (scene.visualType === 'hook') {
     drawLeftGutterBadge(ctx, '✦ بلا إعلانات', 620, tagAlpha);
     drawLeftGutterBadge(ctx, '✦ يعمل بلا نت', 700, tagAlpha);
     drawLeftGutterBadge(ctx, '✦ مجاني 100%', 780, tagAlpha);
   } else if (scene.visualType === 'prayers') {
-    drawLeftGutterBadge(ctx, '🔔 تنبيه 10–15 د', 540, tagAlpha);
+    drawLeftGutterBadge(ctx, '🔔 تنبيه للوضوء', 540, tagAlpha);
     drawLeftGutterBadge(ctx, '📖 حديث متجدد', 1120, tagAlpha);
   } else if (scene.visualType === 'adhan_lock') {
-    drawLeftGutterBadge(ctx, '🔕 عدم الإزعاج', 580, tagAlpha);
-    drawLeftGutterBadge(ctx, '🔒 قفل التركيز', 1180, tagAlpha);
+    drawLeftGutterBadge(ctx, '🛡 حجب التطبيقات', 580, tagAlpha);
+    drawLeftGutterBadge(ctx, '🔒 قفل وتداخل', 1180, tagAlpha);
   } else if (scene.visualType === 'mushaf') {
-    drawLeftGutterBadge(ctx, '📜 ورق المصحف', 540, tagAlpha);
+    drawLeftGutterBadge(ctx, '📜 604 صفحات', 540, tagAlpha);
     drawLeftGutterBadge(ctx, '🎙 6 قرّاء', 1180, tagAlpha);
   } else if (scene.visualType === 'tasbih_widget') {
     drawLeftGutterBadge(ctx, '📿 4 ألوان مسبحة', 620, tagAlpha);
@@ -3297,17 +3398,26 @@ export function drawPromoFrame(
   video: PromoVideoSpec,
   timeSec: number,
   assets: PromoAssets,
-  options?: { showSafeZones?: boolean; audioMode?: PromoAudioMode }
+  options?: {
+    showSafeZones?: boolean;
+    audioMode?: PromoAudioMode;
+    capturedScreens?: CapturedScreensMap;
+    scenesOverride?: PromoScene[];
+    durationOverrideSec?: number;
+    activeSubtitleAr?: string;
+  }
 ) {
   const W = PROMO_EXPORT_WIDTH;
   const H = PROMO_EXPORT_HEIGHT;
-  const clampedTime = Math.max(0, Math.min(video.durationSec, timeSec));
+  const scenes = options?.scenesOverride?.length ? options.scenesOverride : video.scenes;
+  const effectiveDuration = Math.max(1, options?.durationOverrideSec ?? video.durationSec);
+  const clampedTime = Math.max(0, Math.min(effectiveDuration, timeSec));
 
-  const activeIdx = video.scenes.findIndex(
+  const activeIdx = scenes.findIndex(
     (s) => clampedTime >= s.startSec && clampedTime < s.endSec
   );
-  const resolvedIdx = activeIdx === -1 ? video.scenes.length - 1 : activeIdx;
-  const activeScene = video.scenes[resolvedIdx];
+  const resolvedIdx = activeIdx === -1 ? scenes.length - 1 : activeIdx;
+  const activeScene = scenes[resolvedIdx];
 
   const sceneDur = Math.max(0.1, activeScene.endSec - activeScene.startSec);
   const localTime = clampedTime - activeScene.startSec;
@@ -3388,11 +3498,55 @@ export function drawPromoFrame(
   // 4. 1:1 App Screen inside Smartphone Mockup (y = 408..1372)
   ctx.save();
   ctx.globalAlpha = clamp01(fadeAlpha + 0.25);
-  drawScenePhoneContent(ctx, activeScene, localTime, sceneProgress, assets, W);
+  drawScenePhoneContent(
+    ctx,
+    activeScene,
+    localTime,
+    sceneProgress,
+    assets,
+    W,
+    options?.capturedScreens
+  );
   ctx.restore();
 
-  // 5. Compact Bottom Features Bar
-  if (activeScene.bulletPoints && activeScene.bulletPoints.length > 0) {
+  // 5. Synced Voiceover Subtitle Bar OR Features Bullets Bar (y = 1404..1492)
+  const fallbackVoiceCue = video.voiceoverScript[resolvedIdx]?.textAr;
+  const resolvedSubtitle =
+    options?.activeSubtitleAr ||
+    (options?.audioMode === 'ai_voiceover' || options?.audioMode === 'ai_voiceover_yasser'
+      ? fallbackVoiceCue
+      : undefined);
+
+  if (resolvedSubtitle && activeScene.visualType !== 'cta') {
+    ctx.save();
+    ctx.globalAlpha = clamp01(fadeAlpha + 0.15);
+    const barBoxX = 68;
+    const barBoxW = W - 174;
+    const barY = 1400;
+    const barH = 92;
+    fillRoundedRect(ctx, barBoxX, barY, barBoxW, barH, 24, 'rgba(13, 17, 27, 0.94)');
+    strokeRoundedRect(ctx, barBoxX, barY, barBoxW, barH, 24, 'rgba(244, 184, 88, 0.58)', 1.8);
+
+    const centerTextX = barBoxX + barBoxW / 2;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFECC7';
+    ctx.font = '700 23px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    const subLines = wrapArabicLines(ctx, resolvedSubtitle, barBoxW - 44);
+    if (subLines.length === 1) {
+      ctx.fillText(subLines[0], centerTextX, barY + barH / 2);
+    } else if (subLines.length === 2) {
+      ctx.fillText(subLines[0], centerTextX, barY + 29);
+      ctx.fillText(subLines[1], centerTextX, barY + 63);
+    } else {
+      ctx.font = '700 20px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+      const compactLines = wrapArabicLines(ctx, resolvedSubtitle, barBoxW - 36).slice(0, 3);
+      for (let li = 0; li < compactLines.length; li++) {
+        ctx.fillText(compactLines[li], centerTextX, barY + 20 + li * 25);
+      }
+    }
+    ctx.restore();
+  } else if (activeScene.bulletPoints && activeScene.bulletPoints.length > 0) {
     ctx.save();
     ctx.globalAlpha = fadeAlpha;
     const bulletsY = 1404;
@@ -3441,27 +3595,25 @@ export function drawPromoFrame(
   ctx.textBaseline = 'top';
   ctx.fillStyle = 'rgba(244, 184, 88, 0.94)';
   ctx.font = '700 25px "Cairo", sans-serif';
-  const showReciterFooter =
-    options?.audioMode === 'yasser_zumar' || options?.audioMode === 'yasser_muminun';
-  ctx.fillText(
-    showReciterFooter
-      ? `للتحميل: ${PROMO_SHORT_DOMAIN}   ·   تلاوة الشيخ ياسر الدوسري`
-      : `للتحميل المباشر: ${PROMO_SHORT_DOMAIN}`,
-    W / 2 - 18,
-    1508
-  );
+  const footerText =
+    options?.audioMode === 'ai_voiceover_yasser'
+      ? `للتحميل: ${PROMO_SHORT_DOMAIN}   ·   بالتعليق وتلاوة الدوسري`
+      : options?.audioMode === 'yasser_zumar' || options?.audioMode === 'yasser_muminun'
+        ? `للتحميل: ${PROMO_SHORT_DOMAIN}   ·   تلاوة الشيخ ياسر الدوسري`
+        : `للتحميل المباشر مجاناً: ${PROMO_SHORT_DOMAIN}`;
+  ctx.fillText(footerText, W / 2 - 18, 1508);
 
   const segTotalW = W - 280;
   const segStartX = 122;
   const segY = 1558;
   const segGap = 6;
-  const segCount = video.scenes.length;
+  const segCount = scenes.length;
   const segW = (segTotalW - segGap * (segCount - 1)) / segCount;
 
   for (let sIdx = 0; sIdx < segCount; sIdx++) {
     const sx = segStartX + sIdx * (segW + segGap);
     fillRoundedRect(ctx, sx, segY, segW, 6, 3, 'rgba(255,255,255,0.16)');
-    const sc = video.scenes[sIdx];
+    const sc = scenes[sIdx];
     const ratio =
       clampedTime >= sc.endSec
         ? 1
@@ -3495,10 +3647,196 @@ export function drawPromoFrame(
   }
 }
 
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binStr = atob(base64);
+  const bytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+export function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
+  const sampleRate = buffer.sampleRate;
+  const channel = buffer.getChannelData(0);
+  const length = channel.length;
+  const bytesPerSample = 2;
+  const dataSize = length * bytesPerSample;
+  const arrayBuf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(arrayBuf);
+
+  const writeAscii = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for (let i = 0; i < length; i++) {
+    const clamped = Math.max(-1, Math.min(1, channel[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
+  }
+
+  return new Blob([arrayBuf], { type: 'audio/wav' });
+}
+
+export async function synthesizePromoVoiceoverTrack(
+  video: PromoVideoSpec,
+  voiceName: AiVoiceoverVoiceId,
+  toneId: AiVoiceoverToneId,
+  options?: {
+    preferHq?: boolean;
+    onCueProgress?: (done: number, total: number) => void;
+    abortSignal?: AbortSignal;
+  }
+): Promise<PromoVoiceoverTrack> {
+  const tone =
+    AI_VOICEOVER_TONES.find((t) => t.id === toneId) ?? AI_VOICEOVER_TONES[0];
+  const cues = video.voiceoverScript;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error('المتصفح الحالي لا يدعم معالجة الصوت.');
+  }
+
+  const decodeCtx = new AudioCtx({ sampleRate: 24000 });
+  const decodedClips: AudioBuffer[] = [];
+
+  try {
+    for (let i = 0; i < cues.length; i++) {
+      if (options?.abortSignal?.aborted) {
+        throw new DOMException('TTS cancelled', 'AbortError');
+      }
+      options?.onCueProgress?.(i, cues.length);
+
+      const cue = cues[i];
+      const spokenText = (cue.ttsTextAr || cue.textAr).trim();
+      const res = await fetch('/api/v1/tts-voiceover', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        signal: options?.abortSignal,
+        body: JSON.stringify({
+          text: spokenText,
+          voiceName,
+          style: tone.stylePrompt,
+          hq: Boolean(options?.preferHq),
+        }),
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const rawText = await res.text();
+      if (!contentType.includes('application/json') || rawText.trim().startsWith('<')) {
+        throw new Error(
+          'خدمة التعليق الصوتي بالذكاء الاصطناعي تتطلب تشغيل التطبيق عبر الخادم (مفتاح Gemini على الخادم غير متاح هنا).'
+        );
+      }
+
+      const payload = JSON.parse(rawText) as {
+        ok?: boolean;
+        audioBase64?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload.audioBase64) {
+        throw new Error(
+          payload.error || 'تعذر توليد مقطع التعليق الصوتي، يرجى المحاولة مرة أخرى.'
+        );
+      }
+
+      const wavArrayBuf = base64ToArrayBuffer(payload.audioBase64);
+      const audioBuf = await decodeCtx.decodeAudioData(wavArrayBuf.slice(0));
+      decodedClips.push(audioBuf);
+      options?.onCueProgress?.(i + 1, cues.length);
+    }
+
+    const targetRate = decodeCtx.sampleRate || 24000;
+    const leadInSec = 0.25;
+    const gapSec = 0.24;
+    const tailSec = 0.7;
+
+    let cursorSec = leadInSec;
+    const subtitleCues: PromoVoiceoverSubtitleCue[] = [];
+    for (let i = 0; i < decodedClips.length; i++) {
+      const clipDur = Math.max(0.4, decodedClips[i].duration);
+      const startSec = i === 0 ? 0 : Math.max(0, cursorSec - gapSec * 0.4);
+      const endSec = cursorSec + clipDur + (i === decodedClips.length - 1 ? tailSec : gapSec * 0.6);
+      subtitleCues.push({
+        sceneIndex: i,
+        startSec,
+        endSec,
+        textAr: cues[i].textAr,
+      });
+      cursorSec += clipDur + gapSec;
+    }
+
+    const totalDurationSec = Math.max(
+      video.durationSec * 0.6,
+      cursorSec - gapSec + tailSec
+    );
+    const totalSamples = Math.ceil(totalDurationSec * targetRate);
+    const fullAudioBuffer = decodeCtx.createBuffer(1, totalSamples, targetRate);
+    const outData = fullAudioBuffer.getChannelData(0);
+
+    let writeSampleCursor = Math.floor(leadInSec * targetRate);
+    for (let i = 0; i < decodedClips.length; i++) {
+      const clip = decodedClips[i];
+      const clipChan = clip.getChannelData(0);
+      const maxWrite = Math.min(clipChan.length, totalSamples - writeSampleCursor);
+      for (let s = 0; s < maxWrite; s++) {
+        outData[writeSampleCursor + s] = clipChan[s];
+      }
+      writeSampleCursor += clipChan.length + Math.floor(gapSec * targetRate);
+    }
+
+    const syncedScenes: PromoScene[] = video.scenes.map((sc, idx) => {
+      const sub = subtitleCues[Math.min(idx, subtitleCues.length - 1)];
+      if (!sub) return sc;
+      return {
+        ...sc,
+        startSec: idx === 0 ? 0 : sub.startSec,
+        endSec: idx === video.scenes.length - 1 ? totalDurationSec : sub.endSec,
+      };
+    });
+
+    const fullWavBlob = encodeAudioBufferToWavBlob(fullAudioBuffer);
+    return {
+      videoId: video.id,
+      voiceName,
+      toneId,
+      fullAudioBuffer,
+      fullWavBlob,
+      syncedScenes,
+      subtitleCues,
+      totalDurationSec,
+    };
+  } finally {
+    void decodeCtx.close().catch(() => undefined);
+  }
+}
+
 /**
  * Pure Halal Audio Engine:
- * - Primary defaults: Sheikh Yasser Al-Dosari's famous Quranic recitations (0% music, 0% Adhan)
- * - Optional calm breeze/water textures or tactile wood tasbih clicks or silent for user voiceover
+ * - Supports Professional Arabic AI Voiceover (+ optional soft Yasser recitation ducked underneath)
+ * - Sheikh Yasser Al-Dosari's famous Quranic recitations (0% music)
+ * - Optional calm breeze/water textures or tactile wood tasbih clicks or silent
  */
 function createNoiseBuffer(audioCtx: AudioContext, durationSec = 4): AudioBuffer {
   const sampleRate = audioCtx.sampleRate;
@@ -3551,13 +3889,15 @@ async function buildHalalAudioGraphAsync(
   mode: PromoAudioMode,
   video: PromoVideoSpec,
   offsetSec = 0,
-  isCancelled?: () => boolean
+  isCancelled?: () => boolean,
+  voiceoverTrack?: PromoVoiceoverTrack | null
 ): Promise<() => void> {
   const stopCallbacks: Array<() => void> = [];
   const master = audioCtx.createGain();
   master.connect(dest);
 
-  const remaining = Math.max(0.5, video.durationSec - offsetSec);
+  const effectiveDuration = voiceoverTrack?.totalDurationSec ?? video.durationSec;
+  const remaining = Math.max(0.5, effectiveDuration - offsetSec);
 
   if (mode === 'silent') {
     master.gain.value = 0;
@@ -3574,6 +3914,78 @@ async function buildHalalAudioGraphAsync(
         // Ignore
       }
     });
+    return () => {
+      for (const fn of stopCallbacks) fn();
+    };
+  }
+
+  // AI Voiceover (pure or paired with soft ducked Yasser recitation)
+  if ((mode === 'ai_voiceover' || mode === 'ai_voiceover_yasser') && voiceoverTrack) {
+    const now = audioCtx.currentTime;
+    const voiceBuf = voiceoverTrack.fullAudioBuffer;
+    const voCopy = audioCtx.createBuffer(
+      1,
+      voiceBuf.length,
+      voiceBuf.sampleRate
+    );
+    voCopy.getChannelData(0).set(voiceBuf.getChannelData(0));
+
+    const voSrc = audioCtx.createBufferSource();
+    voSrc.buffer = voCopy;
+    const voGain = audioCtx.createGain();
+    voGain.gain.setValueAtTime(1.0, now);
+    voSrc.connect(voGain);
+    voGain.connect(master);
+
+    if (offsetSec < voiceBuf.duration) {
+      voSrc.start(now, Math.max(0, offsetSec));
+      stopCallbacks.push(() => {
+        try {
+          voSrc.stop();
+        } catch {
+          // Ignore
+        }
+      });
+    }
+
+    if (mode === 'ai_voiceover_yasser') {
+      const yasserKey =
+        video.id === 'adhan-focus-lock' || video.id === 'tasbih-widgets-badges'
+          ? 'yasser_muminun'
+          : 'yasser_zumar';
+      const rawBuf = await fetchAudioBufferCached(YASSER_AUDIO_URLS[yasserKey]);
+      if (!isCancelled?.() && rawBuf) {
+        try {
+          const decoded = await audioCtx.decodeAudioData(rawBuf.slice(0));
+          if (!isCancelled?.()) {
+            const duckGain = audioCtx.createGain();
+            duckGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+            duckGain.gain.linearRampToValueAtTime(0.11, audioCtx.currentTime + 0.5);
+            if (remaining > 1.5) {
+              duckGain.gain.setValueAtTime(0.11, audioCtx.currentTime + remaining - 1.1);
+              duckGain.gain.linearRampToValueAtTime(0.001, audioCtx.currentTime + remaining);
+            }
+            const recSrc = audioCtx.createBufferSource();
+            recSrc.buffer = decoded;
+            recSrc.loop = true;
+            recSrc.connect(duckGain);
+            duckGain.connect(master);
+            const startOffset = decoded.duration > 0 ? offsetSec % decoded.duration : 0;
+            recSrc.start(audioCtx.currentTime, startOffset);
+            stopCallbacks.push(() => {
+              try {
+                recSrc.stop();
+              } catch {
+                // Ignore
+              }
+            });
+          }
+        } catch {
+          // Proceed cleanly with AI voiceover alone
+        }
+      }
+    }
+
     return () => {
       for (const fn of stopCallbacks) fn();
     };
@@ -3697,7 +4109,8 @@ async function buildHalalAudioGraphAsync(
 export function startHalalPreviewAudio(
   mode: PromoAudioMode,
   video: PromoVideoSpec,
-  offsetSec: number
+  offsetSec: number,
+  voiceoverTrack?: PromoVoiceoverTrack | null
 ): () => void {
   if (mode === 'silent' || typeof window === 'undefined') {
     return () => undefined;
@@ -3721,7 +4134,8 @@ export function startHalalPreviewAudio(
     mode,
     video,
     offsetSec,
-    () => disposed
+    () => disposed,
+    voiceoverTrack
   ).then((cleanup) => {
     if (disposed) {
       cleanup();
@@ -3763,7 +4177,11 @@ export async function exportPromoVideoToFile(
   video: PromoVideoSpec,
   audioMode: PromoAudioMode,
   onProgress: (percent: number) => void,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  options?: {
+    voiceoverTrack?: PromoVoiceoverTrack | null;
+    capturedScreens?: CapturedScreensMap;
+  }
 ): Promise<ExportPromoResult> {
   if (typeof MediaRecorder === 'undefined') {
     throw new Error(
@@ -3780,9 +4198,14 @@ export async function exportPromoVideoToFile(
     throw new Error('تعذر تهيئة لوحة الرسم لتصدير الفيديو.');
   }
 
+  const voiceoverTrack = options?.voiceoverTrack ?? null;
+  const capturedScreens = options?.capturedScreens;
+  const effectiveDuration = voiceoverTrack?.totalDurationSec ?? video.durationSec;
+  const scenesOverride = voiceoverTrack?.syncedScenes;
+
   const AudioCtx =
     window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   const audioCtx = new AudioCtx();
   if (audioCtx.state === 'suspended') {
     await audioCtx.resume().catch(() => undefined);
@@ -3796,7 +4219,8 @@ export async function exportPromoVideoToFile(
     audioMode,
     video,
     0,
-    () => aborted || Boolean(abortSignal?.aborted)
+    () => aborted || Boolean(abortSignal?.aborted),
+    voiceoverTrack
   );
   const cleanupAudio = () => {
     stopAudioGraph();
@@ -3826,6 +4250,12 @@ export async function exportPromoVideoToFile(
     if (ev.data && ev.data.size > 0) {
       chunks.push(ev.data);
     }
+  };
+
+  const resolveActiveSubtitle = (t: number): string | undefined => {
+    if (!voiceoverTrack) return undefined;
+    const sub = voiceoverTrack.subtitleCues.find((c) => t >= c.startSec && t < c.endSec);
+    return sub?.textAr;
   };
 
   return new Promise<ExportPromoResult>((resolve, reject) => {
@@ -3878,18 +4308,30 @@ export async function exportPromoVideoToFile(
       });
     };
 
-    drawPromoFrame(ctx, video, 0, assets, { audioMode });
+    drawPromoFrame(ctx, video, 0, assets, {
+      audioMode,
+      capturedScreens,
+      scenesOverride,
+      durationOverrideSec: effectiveDuration,
+      activeSubtitleAr: resolveActiveSubtitle(0),
+    });
     recorder.start(250);
     const startMs = performance.now();
 
     const tick = () => {
       if (cancelled) return;
       const elapsedSec = (performance.now() - startMs) / 1000;
-      const clamped = Math.min(video.durationSec, elapsedSec);
-      drawPromoFrame(ctx, video, clamped, assets, { audioMode });
-      onProgress(Math.min(99, Math.round((clamped / video.durationSec) * 100)));
+      const clamped = Math.min(effectiveDuration, elapsedSec);
+      drawPromoFrame(ctx, video, clamped, assets, {
+        audioMode,
+        capturedScreens,
+        scenesOverride,
+        durationOverrideSec: effectiveDuration,
+        activeSubtitleAr: resolveActiveSubtitle(clamped),
+      });
+      onProgress(Math.min(99, Math.round((clamped / effectiveDuration) * 100)));
 
-      if (elapsedSec >= video.durationSec) {
+      if (elapsedSec >= effectiveDuration) {
         if (recorder.state !== 'inactive') {
           recorder.stop();
         }

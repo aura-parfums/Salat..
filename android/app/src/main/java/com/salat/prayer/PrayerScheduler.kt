@@ -6,7 +6,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.icu.util.ULocale
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import com.batoulapps.adhan.CalculationMethod
 import com.batoulapps.adhan.CalculationParameters
 import com.batoulapps.adhan.Coordinates
@@ -36,7 +38,7 @@ data class SalatNativeSettings(
     val fridayRemindersEnabled: Boolean = true,
     val autoDndEnabled: Boolean = false,
     val autoDndMinutes: Int = 15,
-    val reminderMode: String = "strict_lock",
+    val reminderMode: String = "app_blocker",
     val repeatReminderMinutes: Int = 10,
     val sunnahFastingEnabled: Boolean = true
 )
@@ -71,7 +73,81 @@ object PrayerScheduler {
     private const val KEY_PENDING_LOCKS_JSON = "pending_locks_json"
     private const val KEY_FIRED_ADHAN_KEYS = "fired_adhan_keys"
     private const val KEY_PREV_DND_FILTER = "prev_dnd_filter"
+    private const val KEY_DIAG_LAST_EVENT = "diag_last_event"
+    private const val KEY_DIAG_LAST_EVENT_MS = "diag_last_event_ms"
+    private const val KEY_DIAG_LAST_ERROR = "diag_last_error"
+    private const val KEY_DIAG_LAST_ALARM_PRAYER = "diag_last_alarm_prayer"
+    private const val KEY_DIAG_LAST_ALARM_MS = "diag_last_alarm_ms"
     private const val REPEAT_REQUEST_CODE = 5100
+    private const val STRICT_WATCHDOG_REQUEST_CODE = 5300
+    private const val TEST_ADHAN_REQUEST_CODE = 1099
+    private const val STRICT_WATCHDOG_INTERVAL_MS = 4 * 60_000L
+
+    fun recordDiagnosticEvent(
+        context: Context,
+        event: String,
+        prayerLabel: String? = null,
+        errorDetail: String? = null
+    ) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+            .putString(KEY_DIAG_LAST_EVENT, event)
+            .putLong(KEY_DIAG_LAST_EVENT_MS, System.currentTimeMillis())
+        if (!prayerLabel.isNullOrBlank()) {
+            editor.putString(KEY_DIAG_LAST_ALARM_PRAYER, prayerLabel)
+                .putLong(KEY_DIAG_LAST_ALARM_MS, System.currentTimeMillis())
+        }
+        if (errorDetail != null) {
+            editor.putString(KEY_DIAG_LAST_ERROR, errorDetail)
+        }
+        editor.apply()
+    }
+
+    fun getDiagnosticsJson(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val channelImportance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm?.getNotificationChannel(SalatApplication.CHANNEL_ADHAN)?.importance ?: -1
+        } else {
+            4
+        }
+        return JSONObject().apply {
+            put("manufacturer", Build.MANUFACTURER ?: "")
+            put("model", Build.MODEL ?: "")
+            put("sdkInt", Build.VERSION.SDK_INT)
+            put(
+                "exactAlarmAllowed",
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am?.canScheduleExactAlarms() == true
+            )
+            put(
+                "fullScreenIntentAllowed",
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                    nm?.canUseFullScreenIntent() == true
+            )
+            put(
+                "overlayAllowed",
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    android.provider.Settings.canDrawOverlays(context)
+            )
+            put(
+                "batteryExempt",
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                    pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+            )
+            put("adhanChannelImportance", channelImportance)
+            put("reminderMode", getSettings(context).reminderMode)
+            put("usageStatsAllowed", AppBlockerGuard.hasUsageStatsAccess(context))
+            put("accessibilityBlockerAllowed", AppBlockerGuard.isAccessibilityBlockerEnabled(context))
+            put("pendingLocksCount", getPendingLocks(context).size)
+            put("lastEvent", prefs.getString(KEY_DIAG_LAST_EVENT, "") ?: "")
+            put("lastEventMs", prefs.getLong(KEY_DIAG_LAST_EVENT_MS, 0L))
+            put("lastAlarmPrayer", prefs.getString(KEY_DIAG_LAST_ALARM_PRAYER, "") ?: "")
+            put("lastAlarmMs", prefs.getLong(KEY_DIAG_LAST_ALARM_MS, 0L))
+            put("lastError", prefs.getString(KEY_DIAG_LAST_ERROR, "") ?: "")
+        }.toString()
+    }
 
     fun saveCityJson(context: Context, cityJson: String) {
         if (cityJson.isBlank() || cityJson == "null") return
@@ -113,8 +189,12 @@ object PrayerScheduler {
                 fridayRemindersEnabled = obj.optBoolean("fridayRemindersEnabled", true),
                 autoDndEnabled = obj.optBoolean("autoDndEnabled", false),
                 autoDndMinutes = obj.optInt("autoDndMinutes", 15).let { if (it == 20) 20 else 15 },
-                reminderMode = obj.optString("reminderMode", "strict_lock").let {
-                    if (it == "repeat_reminder") "repeat_reminder" else "strict_lock"
+                reminderMode = obj.optString("reminderMode", "app_blocker").let {
+                    when (it) {
+                        "strict_lock" -> "strict_lock"
+                        "repeat_reminder" -> "repeat_reminder"
+                        else -> "app_blocker"
+                    }
                 },
                 repeatReminderMinutes = obj.optInt("repeatReminderMinutes", 10).let {
                     if (it == 5 || it == 10 || it == 15 || it == 20 || it == 30) it else 10
@@ -174,10 +254,12 @@ object PrayerScheduler {
         context: Context,
         items: List<PendingLockItem>
     ): List<PendingLockItem> {
+        val nowMs = System.currentTimeMillis()
         val deduped = LinkedHashMap<String, PendingLockItem>()
         for (item in items) {
             if (item.dateKey.isBlank() || item.prayerId.isBlank()) continue
-            if (isPrayerConfirmed(context, item.dateKey, item.prayerId)) continue
+            if (item.dateKey == "test-preview" && nowMs - item.triggeredAt > 10 * 60_000L) continue
+            if (item.dateKey != "test-preview" && isPrayerConfirmed(context, item.dateKey, item.prayerId)) continue
             val k = "${item.dateKey}-${item.prayerId}"
             if (!deduped.containsKey(k)) {
                 deduped[k] = item.copy(key = k)
@@ -206,6 +288,7 @@ object PrayerScheduler {
             .edit()
             .putString(KEY_PENDING_LOCKS_JSON, arr.toString())
             .apply()
+        reconcileStrictLockWatchdog(context, items)
     }
 
     fun getPendingLocks(context: Context): List<PendingLockItem> {
@@ -448,6 +531,35 @@ object PrayerScheduler {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             nm?.cancel(PrayerAlarmReceiver.REPEAT_NOTIFICATION_ID)
         } catch (_: Exception) {
+        }
+    }
+
+    fun scheduleStrictLockWatchdog(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val triggerAtMs = System.currentTimeMillis() + STRICT_WATCHDOG_INTERVAL_MS
+        val watchdogIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra("alarmType", "strict_lock_watchdog")
+        }
+        scheduleExact(alarmManager, context, STRICT_WATCHDOG_REQUEST_CODE, triggerAtMs, watchdogIntent, false)
+    }
+
+    fun cancelStrictLockWatchdog(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        cancelAlarm(alarmManager, context, STRICT_WATCHDOG_REQUEST_CODE)
+    }
+
+    fun reconcileStrictLockWatchdog(
+        context: Context,
+        locksOverride: List<PendingLockItem>? = null
+    ) {
+        val settings = getSettings(context)
+        val locks = locksOverride ?: getPendingLocks(context)
+        val needsLockOrBlocker =
+            settings.reminderMode == "strict_lock" || settings.reminderMode == "app_blocker"
+        if (needsLockOrBlocker && locks.isNotEmpty()) {
+            scheduleStrictLockWatchdog(context)
+        } else {
+            cancelStrictLockWatchdog(context)
         }
     }
 
@@ -861,6 +973,7 @@ object PrayerScheduler {
         }
         scheduleExact(alarmManager, context, 4900, nextRescheduleCal.timeInMillis, rescheduleIntent, false)
 
+        reconcileStrictLockWatchdog(context)
         SalatCircularWidgetProvider.updateAllWidgets(context)
     }
 
@@ -908,6 +1021,38 @@ object PrayerScheduler {
         scheduleExact(alarmManager, context, 4500, restoreAtMs, intent, false)
     }
 
+    fun scheduleTestPrayerAlarm(context: Context, delaySeconds: Int = 5): Boolean {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        val safeDelaySec = delaySeconds.coerceIn(3, 60)
+        val triggerAtMs = System.currentTimeMillis() + safeDelaySec * 1000L
+        val (cityNameAr, _, _) = getCityInfo(context)
+        val settings = getSettings(context)
+        val tz = TimeZone.getTimeZone(getTimeZoneId(context))
+        val timeFmt = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = tz }
+
+        val testIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            putExtra("alarmType", "adhan")
+            putExtra("prayerId", "maghrib")
+            putExtra("prayerNameAr", "المغرب (تجربة)")
+            putExtra("cityNameAr", cityNameAr)
+            putExtra("time24h", timeFmt.format(java.util.Date(triggerAtMs)))
+            putExtra("dateKey", "test-preview")
+            putExtra("voiceId", settings.adhanVoiceId)
+            putExtra("fadeIn", false)
+            putExtra("isTest", true)
+        }
+        scheduleExact(
+            alarmManager = alarmManager,
+            context = context,
+            requestCode = TEST_ADHAN_REQUEST_CODE,
+            triggerAtMs = triggerAtMs,
+            intent = testIntent,
+            useAlarmClock = true
+        )
+        recordDiagnosticEvent(context, "test_scheduled_${safeDelaySec}s", "المغرب (تجربة)", "")
+        return true
+    }
+
     private fun scheduleExact(
         alarmManager: AlarmManager,
         context: Context,
@@ -916,6 +1061,7 @@ object PrayerScheduler {
         intent: Intent,
         useAlarmClock: Boolean
     ) {
+        intent.data = Uri.parse("salat://alarm/$requestCode")
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             requestCode,
@@ -953,7 +1099,9 @@ object PrayerScheduler {
     }
 
     private fun cancelAlarm(alarmManager: AlarmManager, context: Context, requestCode: Int) {
-        val intent = Intent(context, PrayerAlarmReceiver::class.java)
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+            data = Uri.parse("salat://alarm/$requestCode")
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             requestCode,

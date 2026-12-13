@@ -38,6 +38,10 @@ interface AndroidOnboardingBridge extends Window {
     openExactAlarmSettings?: () => void;
     hasBatteryOptimizationExemption?: () => boolean;
     openBatteryOptimizationSettings?: () => void;
+    hasUsageStatsAccess?: () => boolean;
+    openUsageStatsSettings?: () => void;
+    isAccessibilityBlockerEnabled?: () => boolean;
+    hasAppBlockerAccess?: () => boolean;
     setOnboardingCompleted?: (done: boolean) => void;
   };
 }
@@ -65,6 +69,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   const [overlayGranted, setOverlayGranted] = useState<boolean>(true);
   const [fullScreenGranted, setFullScreenGranted] = useState<boolean>(true);
   const [batteryGranted, setBatteryGranted] = useState<boolean>(true);
+  const [appBlockerGranted, setAppBlockerGranted] = useState<boolean>(true);
   const [widgetMessage, setWidgetMessage] = useState<string | null>(null);
 
   const isAndroidNative = isNativeAndroidShell();
@@ -85,6 +90,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         }
         if (native.hasBatteryOptimizationExemption) {
           setBatteryGranted(Boolean(native.hasBatteryOptimizationExemption()));
+        }
+        if (native.hasAppBlockerAccess) {
+          setAppBlockerGranted(Boolean(native.hasAppBlockerAccess()));
+        } else if (native.hasUsageStatsAccess) {
+          setAppBlockerGranted(Boolean(native.hasUsageStatsAccess()));
         }
       } catch {
         // Ignore bridge errors
@@ -203,6 +213,18 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           onActivate: () =>
             (window as AndroidOnboardingBridge).SalatNative?.openBatteryOptimizationSettings?.(),
         },
+        ...(reminderMode === 'app_blocker'
+          ? [
+              {
+                id: 'app-blocker',
+                title: 'حجب التطبيقات وقت الصلاة',
+                desc: 'يسمح بإغلاق التطبيقات الأخرى عند فتحها قبل تأكيد الصلاة',
+                granted: appBlockerGranted,
+                onActivate: () =>
+                  (window as AndroidOnboardingBridge).SalatNative?.openUsageStatsSettings?.(),
+              },
+            ]
+          : []),
       ]
     : [
         {
@@ -317,15 +339,21 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               {(
                 [
                   {
+                    id: 'app_blocker' as PrayerReminderMode,
+                    title: 'حجب التطبيقات عند الفتح (موصى به)',
+                    desc: 'تبقى شاشة الهاتف والمكالمات وصلاتك متاحة، وأي تطبيق آخر تفتحه ينحجب بشاشة التذكير حتى تؤكد الصلاة.',
+                    icon: ShieldSanctuaryIcon,
+                  },
+                  {
                     id: 'strict_lock' as PrayerReminderMode,
-                    title: 'قفل التركيز أثناء الصلاة',
-                    desc: 'تظهر شاشة التذكير فوق الهاتف حتى تصلي وتؤكد أداءها، ولا تختفي حتى مع تداخل الصلوات.',
+                    title: 'قفل الهاتف بالكامل أثناء الصلاة',
+                    desc: 'تظهر شاشة التذكير فوق الهاتف بأكمله ولا تختفي حتى تصلي وتؤكد أداءها.',
                     icon: PrayerLockIcon,
                   },
                   {
                     id: 'repeat_reminder' as PrayerReminderMode,
                     title: 'التذكير المتكرر بالإشعارات',
-                    desc: 'يبقى الهاتف مفتوحاً ويذكّرك تلقائياً كل بضع دقائق حتى تؤكد أنك صليت.',
+                    desc: 'يبقى الهاتف والتطبيقات مفتوحة ويذكّرك تلقائياً كل بضع دقائق حتى تؤكد أنك صليت.',
                     icon: MinaretBellIcon,
                   },
                 ] as const

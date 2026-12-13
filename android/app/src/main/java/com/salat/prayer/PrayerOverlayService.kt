@@ -1107,7 +1107,16 @@ class PrayerOverlayService : Service() {
     private fun startAppMonitorLoop() {
         stopAppMonitorLoop()
         if (!isAppBlockerMode || isAdhanAudioPlaying) return
-        if (!AppBlockerGuard.hasUsageStatsAccess(this)) return
+        if (!AppBlockerGuard.hasUsageStatsAccess(this)) {
+            // Usage Stats is an optional fallback only. The AccessibilityService remains the
+            // primary app-open detector and must keep working without Usage Stats permission.
+            PrayerScheduler.recordDiagnosticEvent(
+                this,
+                "app_blocker_accessibility_primary",
+                PrayerScheduler.getPendingLocks(this).firstOrNull()?.prayerNameAr
+            )
+            return
+        }
 
         val runnable = object : Runnable {
             override fun run() {
@@ -1150,15 +1159,10 @@ class PrayerOverlayService : Service() {
                             currentPrayerNameAr = first.prayerNameAr
                             currentTime24h = first.time24h
                             currentDateKey = first.dateKey
-                            val canOverlay =
-                                Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@PrayerOverlayService)
-                            if (canOverlay) {
-                                if (!showSystemOverlay()) {
-                                    launchLockActivity(playAudioLocally = false)
-                                }
-                            } else {
-                                launchLockActivity(playAudioLocally = false)
-                            }
+                            // Use the exact same full-screen reminder UI as the Accessibility blocker.
+                            // Do not create a second, visually different system-overlay lock screen.
+                            removeOverlayOnly()
+                            launchLockActivity(playAudioLocally = false)
                         }
                     }
                 }

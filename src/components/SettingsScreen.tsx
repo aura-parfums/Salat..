@@ -275,7 +275,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
       }
       setTestCountdown(5);
       setTestStatusMsg(
-        'تمت الجدولة! أغلق الشاشة الآن وتأكّد من ظهور الأذان وشاشة التذكير خلال 5 ثوانٍ.'
+        settings.reminderMode === 'app_blocker'
+          ? 'اختبار شامل بدأ: أغلق الشاشة وانتظر الأذان. بعد انتهائه افتح أي تطبيق عادي؛ يجب أن تُغلقه صلاتك وتظهر شاشة التذكير نفسها. أكّد الصلاة لإنهاء الاختبار.'
+          : settings.reminderMode === 'strict_lock'
+          ? 'اختبار شامل بدأ: أغلق الشاشة. سيعمل الأذان ثم تظهر شاشة التذكير تلقائياً، وتبقى حتى تأكيد الصلاة.'
+          : 'اختبار الأذان بدأ. وضع التذكير المتكرر لا يحجب التطبيقات؛ اختبر وصول التنبيه ثم تأكيد الصلاة.'
       );
       let left = 5;
       testTimerRef.current = window.setInterval(() => {
@@ -1226,7 +1230,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                     >
                       {testCountdown !== null
                         ? `سيعمل الاختبار بعد ${testCountdown} ث...`
-                        : 'تجربة الأذان وشاشة التذكير (5 ث)'}
+                        : 'اختبار شامل: الأذان + التذكير + القفل (5 ث)'}
                     </button>
                   </div>
                   {testStatusMsg && (

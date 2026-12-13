@@ -1090,10 +1090,22 @@ object PrayerScheduler {
                     pendingIntent
                 )
             }
-        } catch (_: SecurityException) {
+        } catch (ex: SecurityException) {
+            recordDiagnosticEvent(
+                context = context,
+                event = "exact_alarm_permission_fallback_$requestCode",
+                errorDetail = ex.javaClass.simpleName
+            )
             try {
+                // Best-effort fallback only. Exact prayer-time delivery requires the
+                // user-granted Alarms & reminders access on Android 12+.
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
-            } catch (_: Exception) {
+            } catch (fallbackError: Exception) {
+                recordDiagnosticEvent(
+                    context = context,
+                    event = "alarm_schedule_failed_$requestCode",
+                    errorDetail = fallbackError.javaClass.simpleName
+                )
             }
         }
     }

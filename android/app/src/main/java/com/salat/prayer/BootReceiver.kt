@@ -8,7 +8,8 @@ import androidx.core.content.ContextCompat
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         PrayerScheduler.scheduleNextPrayers(context)
-        if (PrayerScheduler.getSettings(context).reminderMode == "strict_lock" &&
+        val reminderMode = PrayerScheduler.getSettings(context).reminderMode
+        if ((reminderMode == "strict_lock" || reminderMode == "app_blocker") &&
             PrayerScheduler.getPendingLocks(context).isNotEmpty()
         ) {
             try {

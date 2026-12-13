@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 
 class SalatAppBlockerService : AccessibilityService() {
 
@@ -16,6 +17,27 @@ class SalatAppBlockerService : AccessibilityService() {
 
     @Volatile
     private var lastTriggeredPkg: String? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val settings = PrayerScheduler.getSettings(this)
+        val locks = PrayerScheduler.getPendingLocks(this)
+        if (settings.reminderMode == "app_blocker" && locks.isNotEmpty()) {
+            try {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, PrayerOverlayService::class.java)
+                        .setAction(PrayerOverlayService.ACTION_ENSURE_LOCK_ACTIVE)
+                )
+            } catch (_: Exception) {
+                PrayerScheduler.recordDiagnosticEvent(
+                    this,
+                    "accessibility_connected_service_restore_failed",
+                    locks.firstOrNull()?.prayerNameAr
+                )
+            }
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return

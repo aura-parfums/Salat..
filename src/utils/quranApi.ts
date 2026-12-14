@@ -161,6 +161,14 @@ export function getFallbackAyahAudioUrl(
 
 import { BUNDLED_SURAHS_META } from '../data/surahsMeta';
 
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+function resolveQuranApiUrl(url: string): string {
+  return url.startsWith('/api/')
+    ? `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent(url)}`
+    : url;
+}
+
 const DIRECT_QURAN_API_BASE = 'https://api.alquran.cloud/v1';
 
 let cachedSurahList: QuranSurahMeta[] | null = null;
@@ -169,8 +177,12 @@ const inflightPages = new Map<number, Promise<QuranPageData>>();
 
 async function fetchSafeJson<T>(url: string, signal?: AbortSignal): Promise<T | null> {
   try {
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
+    const resolvedUrl = resolveQuranApiUrl(url);
+    const res = await fetch(resolvedUrl, {
+      headers: {
+        Accept: 'application/json',
+        ...(resolvedUrl.startsWith(SUPABASE_API_ENDPOINT) ? { apikey: SUPABASE_PUBLISHABLE_KEY } : {}),
+      },
       signal,
     });
     if (!res.ok) return null;
@@ -392,8 +404,10 @@ export async function downloadQuranAudioForReciter(
 
   async function fetchAudioBuffer(url: string, useCors: boolean): Promise<ArrayBuffer | null> {
     try {
+      const isSupabaseProxy = url.startsWith(SUPABASE_API_ENDPOINT);
       const res = await fetch(url, {
-        mode: useCors ? 'cors' : 'same-origin',
+        mode: useCors || isSupabaseProxy ? 'cors' : 'same-origin',
+        headers: isSupabaseProxy ? { apikey: SUPABASE_PUBLISHABLE_KEY } : undefined,
         signal: options?.signal,
       });
       if (!res.ok) return null;
@@ -411,12 +425,13 @@ export async function downloadQuranAudioForReciter(
       numberInSurah: task.numberInSurah,
     };
     const primaryUrl = getAyahAudioUrl(reciterId, target);
-    const proxyUrl = `/api/v1/recitation-audio/${encodeURIComponent(reciterId)}/${task.surahNumber}/${task.numberInSurah}`;
+    const proxyPath = `/api/v1/recitation-audio/${encodeURIComponent(reciterId)}/${task.surahNumber}/${task.numberInSurah}`;
+    const proxyUrl = `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent(proxyPath)}`;
 
     try {
       let buffer = await fetchAudioBuffer(primaryUrl, true);
       if (!buffer && !options?.signal?.aborted) {
-        buffer = await fetchAudioBuffer(proxyUrl, false);
+        buffer = await fetchAudioBuffer(proxyUrl, true);
       }
       if (!buffer) {
         if (!options?.signal?.aborted) {

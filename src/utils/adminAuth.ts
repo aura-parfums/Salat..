@@ -1,5 +1,4 @@
-const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+const ADMIN_LOGIN_ENDPOINT = '/api/v1/admin/login';
 
 export async function authenticateAdminSession(rawPassword: string): Promise<{
   ok: boolean;
@@ -10,24 +9,21 @@ export async function authenticateAdminSession(rawPassword: string): Promise<{
   if (!candidate) return { ok: false, error: 'يرجى إدخال كلمة المرور' };
 
   try {
-    const res = await fetch(
-      `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent('/api/v1/admin/login')}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: SUPABASE_PUBLISHABLE_KEY,
-        },
-        body: JSON.stringify({ password: candidate }),
-      }
-    );
+    const res = await fetch(ADMIN_LOGIN_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ password: candidate }),
+    });
     const body = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       token?: string;
       error?: string;
     };
     if (!res.ok || !body.token) {
-      return { ok: false, error: body.error || 'كلمة المرور غير صحيحة' };
+      return { ok: false, error: body.error || 'تعذر تسجيل الدخول' };
     }
     return { ok: true, token: body.token };
   } catch {

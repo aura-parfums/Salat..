@@ -1,4 +1,5 @@
-const ADMIN_LOGIN_ENDPOINT = '/api/v1/admin/login';
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
 
 export async function authenticateAdminSession(rawPassword: string): Promise<{
   ok: boolean;
@@ -9,11 +10,13 @@ export async function authenticateAdminSession(rawPassword: string): Promise<{
   if (!candidate) return { ok: false, error: 'يرجى إدخال كلمة المرور' };
 
   try {
-    const res = await fetch(ADMIN_LOGIN_ENDPOINT, {
+    const endpoint = `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent('/api/v1/admin/login')}`;
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        apikey: SUPABASE_PUBLISHABLE_KEY,
       },
       body: JSON.stringify({ password: candidate }),
     });

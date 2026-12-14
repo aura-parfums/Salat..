@@ -246,6 +246,8 @@ Deno.serve(async (req: Request) => {
       const body = await req.json().catch(() => ({}));
       const installationId = typeof body.installationId === "string" ? body.installationId.trim() : "";
       if (!/^[A-Za-z0-9_-]{20,80}$/.test(installationId)) return json({ error: "Invalid installation identifier" }, 400);
+      const usageRequests = await rateCount(`usage:${clientIp(req)}`, 24 * 60 * 60 * 1000);
+      if (usageRequests > 120) return json({ error: "Usage tracking rate limit reached" }, 429);
       const installationHash = await sha256(installationId);
       await db.from("salat_active_installations").delete()
         .lt("last_seen_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());

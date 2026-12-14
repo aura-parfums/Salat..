@@ -36,6 +36,13 @@ import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
 
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+const fetchSupabaseApi = (path: string): Promise<Response> =>
+  fetch(`${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent(path)}`, {
+    headers: { Accept: 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
+  });
+
 const CLIENT_ENV_APK_URL =
   ((import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined) ?? '').trim();
 
@@ -154,8 +161,8 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
     const loadPublicConfig = async () => {
       try {
         const [metaRes, siteRes] = await Promise.all([
-          fetch('/api/v1/apk-meta', { headers: { Accept: 'application/json' } }).catch(() => null),
-          fetch('/api/v1/site-config', { headers: { Accept: 'application/json' } }).catch(() => null),
+          fetchSupabaseApi('/api/v1/apk-meta').catch(() => null),
+          fetchSupabaseApi('/api/v1/site-config').catch(() => null),
         ]);
 
         if (active && siteRes?.ok) {

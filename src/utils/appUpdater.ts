@@ -30,6 +30,9 @@ interface AndroidUpdaterWindow extends Window {
   __onSalatUpdateProgress?: (payload: ApkInstallProgress) => void;
 }
 
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+
 const STORAGE_GITHUB_REPO_KEY = 'prayer_app_github_repo_v1';
 const STORAGE_LAST_UPDATE_CHECK_KEY = 'prayer_app_last_update_check_v1';
 const STORAGE_DISMISSED_VERSION_KEY = 'prayer_app_dismissed_update_v1';
@@ -230,9 +233,15 @@ export async function checkLatestGithubRelease(
 
   // 1. Try server /api/v1/apk-meta first when online against Express host
   try {
-    const res = await fetch('/api/v1/apk-meta', {
-      headers: { Accept: 'application/json' },
-    });
+    const res = await fetch(
+      `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent('/api/v1/apk-meta')}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+        },
+      }
+    );
     if (res.ok) {
       const text = (await res.text()).replace(/^\uFEFF/, '').trim();
       if (text.startsWith('{')) {

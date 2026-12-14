@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.95.0";
-import { scrypt } from "npm:scrypt-js@3.0.1";
+import { scrypt as nodeScrypt } from "node:crypto";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -49,11 +49,15 @@ async function sha256(value: string): Promise<string> {
 }
 async function verifyPassword(candidate: string): Promise<boolean> {
   try {
-    const derived = await scrypt(
-      new TextEncoder().encode(candidate),
-      new TextEncoder().encode(ADMIN_SALT),
-      16384, 8, 1, 64,
-    );
+    const derived = await new Promise<Uint8Array>((resolve, reject) => {
+      nodeScrypt(
+        new TextEncoder().encode(candidate),
+        new TextEncoder().encode(ADMIN_SALT),
+        64,
+        { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 },
+        (error, key) => error ? reject(error) : resolve(new Uint8Array(key)),
+      );
+    });
     const actual = Array.from(derived).map((b) => b.toString(16).padStart(2, "0")).join("");
     if (actual.length !== ADMIN_SCRYPT_HEX.length) return false;
     let diff = 0;

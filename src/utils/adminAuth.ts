@@ -62,7 +62,10 @@ export async function authenticateAdminSession(rawPassword: string): Promise<{
   } catch {
     const isNative =
       typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
-    if (offlineOrigin || isNative) {
+    if (offlineOrigin) {
+      return { ok: false, error: 'يتطلب فتح لوحة الإدارة اتصالاً آمناً بالخادم.' };
+    }
+    if (isNative) {
       const valid = await verifyOfflineNativeAdminPassword(candidate);
       return valid
         ? { ok: true, token: `native-offline-${Date.now()}` }

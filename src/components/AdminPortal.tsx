@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Users,
+  Instagram,
   Trash2,
   Wrench,
 } from 'lucide-react';
@@ -31,6 +33,13 @@ import {
 import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
+
+const ADMIN_API_BASE =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:')
+    ? 'https://salaatk.vercel.app'
+    : '';
+const adminApiUrl = (path: string): string => `${ADMIN_API_BASE}${path}`;
 
 interface AdminPortalProps {
   authToken: string | null;
@@ -92,7 +101,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     hasGithubTokenEnv: boolean;
   } | null>(null);
 
-  const [adminTab, setAdminTab] = useState<'config' | 'reports' | 'promo'>('config');
+  const [adminTab, setAdminTab] = useState<'analytics' | 'config' | 'reports' | 'promo'>('analytics');
+  const [activeUsers24h, setActiveUsers24h] = useState<number | null>(null);
+  const [activeUsersLoading, setActiveUsersLoading] = useState(false);
+  const [activeUsersError, setActiveUsersError] = useState<string | null>(null);
   const [bugReports, setBugReports] = useState<BugReportRecord[]>([]);
   const [bugCounts, setBugCounts] = useState<{
     total: number;
@@ -110,7 +122,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     async (token: string) => {
       setBugReportsLoading(true);
       try {
-        const res = await fetch('/api/v1/admin/bug-reports', {
+        const res = await fetch(adminApiUrl('/api/v1/admin/bug-reports'), {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -160,10 +172,43 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     [onAuthTokenChange]
   );
 
+  const fetchActiveUsers = useCallback(
+    async (token: string) => {
+      setActiveUsersLoading(true);
+      setActiveUsersError(null);
+      try {
+        const res = await fetch(adminApiUrl('/api/v1/admin/analytics/active-users'), {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          activeUsers24h?: number;
+          error?: string;
+        };
+        if (res.status === 401) {
+          onAuthTokenChange(null);
+          setActiveUsers24h(null);
+          return;
+        }
+        if (!res.ok) {
+          setActiveUsers24h(null);
+          setActiveUsersError(data.error || 'تعذر تحميل إحصائية المستخدمين');
+          return;
+        }
+        setActiveUsers24h(typeof data.activeUsers24h === 'number' ? data.activeUsers24h : null);
+      } catch {
+        setActiveUsers24h(null);
+        setActiveUsersError('تعذر الاتصال بخدمة الإحصائيات');
+      } finally {
+        setActiveUsersLoading(false);
+      }
+    },
+    [onAuthTokenChange]
+  );
+
   const fetchOverview = useCallback(
     async (token: string) => {
       try {
-        const res = await fetch('/api/v1/admin/overview', {
+        const res = await fetch(adminApiUrl('/api/v1/admin/overview'), {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -200,8 +245,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (authToken) {
       void fetchOverview(authToken);
       void fetchBugReports(authToken);
+      void fetchActiveUsers(authToken);
     }
-  }, [authToken, fetchOverview, fetchBugReports]);
+  }, [authToken, fetchOverview, fetchBugReports, fetchActiveUsers]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,7 +267,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       setPasscode('');
       triggerHaptic('success');
       uiSounds.playSoftTap();
-      await Promise.all([fetchOverview(result.token), fetchBugReports(result.token)]);
+      await Promise.all([fetchOverview(result.token), fetchBugReports(result.token), fetchActiveUsers(result.token)]);
     } finally {
       setAuthBusy(false);
     }
@@ -230,7 +276,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const handleLogout = async () => {
     if (authToken) {
       try {
-        await fetch('/api/v1/admin/logout', {
+        await fetch(adminApiUrl('/api/v1/admin/logout'), {
           method: 'POST',
           headers: { Authorization: `Bearer ${authToken}` },
         });
@@ -241,6 +287,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     onAuthTokenChange(null);
     setHealthChecks(null);
     setBugReports([]);
+    setActiveUsers24h(null);
+    setActiveUsersError(null);
   };
 
   const handleSaveGithubRepo = async (e: React.FormEvent) => {
@@ -256,7 +304,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setRepoSaving(true);
     setRepoMsg(null);
     try {
-      const res = await fetch('/api/v1/apk-source', {
+      const res = await fetch(adminApiUrl('/api/v1/apk-source'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -299,7 +347,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setConfigSaving(true);
     setConfigMsg(null);
     try {
-      const res = await fetch('/api/v1/admin/config', {
+      const res = await fetch(adminApiUrl('/api/v1/admin/config'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -336,7 +384,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setHealthLoading(true);
     try {
-      const res = await fetch('/api/v1/admin/health-check', {
+      const res = await fetch(adminApiUrl('/api/v1/admin/health-check'), {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (res.ok) {
@@ -355,7 +403,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -392,7 +440,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${authToken}`,
@@ -476,7 +524,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4B858] text-[#281800] px-3.5 py-2 min-h-[40px] text-xs font-bold shrink-0"
             >
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              <span>العودة للموقع</span>
+              <span>العودة</span>
             </button>
           </div>
         </div>
@@ -535,6 +583,23 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <button
                 type="button"
                 role="tab"
+                aria-selected={adminTab === 'analytics'}
+                onClick={() => {
+                  setAdminTab('analytics');
+                  if (authToken) void fetchActiveUsers(authToken);
+                }}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 min-h-[40px] text-xs font-bold transition-colors ${
+                  adminTab === 'analytics'
+                    ? 'bg-[#F4B858] text-[#281800]'
+                    : 'text-[#504537] dark:text-[#A9ABB4] hover:text-[#191C23] dark:hover:text-[#F5F6FA]'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>إحصائيات الاستخدام</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={adminTab === 'config'}
                 onClick={() => setAdminTab('config')}
                 className={`rounded-xl px-4 py-2 min-h-[40px] text-xs font-bold transition-colors ${
@@ -580,7 +645,59 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               </button>
             </div>
 
-            {adminTab === 'promo' ? (
+            {adminTab === 'analytics' ? (
+              <section className="flex flex-col gap-5">
+                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-6 sm:p-7 flex flex-col gap-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-bold flex items-center gap-2">
+                        <Activity className="w-5 h-5 text-[#805600] dark:text-[#F4B858]" aria-hidden="true" />
+                        <span>المستخدمون النشطون يومياً</span>
+                      </h2>
+                      <p className="mt-1 text-xs text-[#504537] dark:text-[#A9ABB4]">عدد تثبيتات التطبيق الفريدة التي استخدمت صلاتك خلال آخر 24 ساعة.</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={activeUsersLoading || !authToken}
+                      onClick={() => authToken && void fetchActiveUsers(authToken)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4C4B1] dark:border-[#2A2E37] px-3 py-2 min-h-[40px] text-xs font-semibold disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${activeUsersLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                      <span>تحديث</span>
+                    </button>
+                  </div>
+                  <div className="rounded-2xl bg-[#ECEDF8] dark:bg-[#10131A] border border-[#D4C4B1] dark:border-[#2A2E37] p-6 sm:p-8 text-center">
+                    {activeUsersLoading && activeUsers24h === null ? (
+                      <p className="text-sm text-[#504537] dark:text-[#A9ABB4]">جارٍ تحميل الإحصائية…</p>
+                    ) : activeUsers24h !== null ? (
+                      <>
+                        <p className="font-display text-5xl sm:text-6xl font-bold tabular-nums text-[#805600] dark:text-[#F4B858]">{activeUsers24h.toLocaleString('en-US')}</p>
+                        <p className="mt-2 text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]">مستخدم نشط خلال آخر 24 ساعة</p>
+                      </>
+                    ) : (
+                      <p className="text-sm font-semibold text-rose-500">{activeUsersError || 'لا تتوفر بيانات الإحصائيات حالياً'}</p>
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#504537] dark:text-[#A9ABB4]">يُحتسب كل تثبيت مرة واحدة باستخدام معرّف عشوائي مجهول، دون جمع الاسم أو رقم الهاتف أو الموقع.</p>
+                </div>
+                <div className="rounded-3xl bg-[#F2F3FD] dark:bg-[#191C23] border border-[#D4C4B1] dark:border-[#2A2E37] p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-base font-bold">تواصل صلاتك</h2>
+                    <p className="mt-1 text-xs text-[#504537] dark:text-[#A9ABB4]">راسل حسابنا الرسمي على Instagram.</p>
+                    <p className="mt-1 text-xs font-bold text-[#805600] dark:text-[#F4B858]" dir="ltr">@saalaatk</p>
+                  </div>
+                  <a
+                    href="https://ig.me/m/saalaatk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F4B858] text-[#281800] px-4 py-3 min-h-[44px] text-xs font-bold"
+                  >
+                    <Instagram className="w-4 h-4" aria-hidden="true" />
+                    <span>فتح محادثة Instagram</span>
+                  </a>
+                </div>
+              </section>
+            ) : adminTab === 'promo' ? (
               <Suspense
                 fallback={
                   <div className="py-16 text-center text-xs font-semibold text-[#504537] dark:text-[#A9ABB4]">

@@ -41,15 +41,11 @@ export async function authenticateAdminSession(rawPassword: string): Promise<{
     return { ok: false, error: 'يرجى إدخال كلمة المرور' };
   }
 
-  if (isOfflineAndroidAppOrigin()) {
-    const valid = await verifyOfflineNativeAdminPassword(candidate);
-    return valid
-      ? { ok: true, token: `native-offline-${Date.now()}` }
-      : { ok: false, error: 'كلمة المرور غير صحيحة' };
-  }
+  const offlineOrigin = isOfflineAndroidAppOrigin();
+  const loginUrl = offlineOrigin ? 'https://salaatk.vercel.app/api/v1/admin/login' : '/api/v1/admin/login';
 
   try {
-    const res = await fetch('/api/v1/admin/login', {
+    const res = await fetch(loginUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: candidate }),
@@ -66,6 +62,9 @@ export async function authenticateAdminSession(rawPassword: string): Promise<{
   } catch {
     const isNative =
       typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
+    if (offlineOrigin) {
+      return { ok: false, error: 'يتطلب فتح لوحة الإدارة اتصالاً آمناً بالخادم.' };
+    }
     if (isNative) {
       const valid = await verifyOfflineNativeAdminPassword(candidate);
       return valid

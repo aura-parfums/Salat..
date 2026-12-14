@@ -36,6 +36,7 @@ import {
   saveSalatSettings,
 } from './utils/salatSettings';
 import { triggerHaptic } from './utils/haptics';
+import { trackDailyActiveUser } from './utils/activeUsage';
 import { uiSounds } from './utils/uiSounds';
 import { tasbihStore } from './utils/tasbihStore';
 import {
@@ -324,6 +325,21 @@ export default function App() {
   const isAndroidNativeShell =
     typeof window !== 'undefined' && Boolean((window as { SalatNative?: unknown }).SalatNative);
   const useNativeAppShell = isAndroidNativeShell || previewMobileApp;
+
+  // Count anonymous, unique app installations as active when the app is opened or resumed.
+  useEffect(() => {
+    if (!useNativeAppShell) return;
+    const recordActivity = () => {
+      if (document.visibilityState === 'visible') void trackDailyActiveUser();
+    };
+    recordActivity();
+    document.addEventListener('visibilitychange', recordActivity);
+    window.addEventListener('focus', recordActivity);
+    return () => {
+      document.removeEventListener('visibilitychange', recordActivity);
+      window.removeEventListener('focus', recordActivity);
+    };
+  }, [useNativeAppShell]);
 
   const [adminOpen, setAdminOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -2085,7 +2101,7 @@ export default function App() {
   ) : null;
 
   // Website Visitor Experience & Protected Admin Portal
-  if (!useNativeAppShell) {
+  if (adminOpen || !useNativeAppShell) {
     if (adminOpen) {
       return (
         <Suspense fallback={<TabFallback />}>
@@ -2336,7 +2352,7 @@ export default function App() {
               onOpenFullDayReward={handleOpenFullDayReward}
               onOpenAchievements={handleOpenAchievements}
               onTogglePrayerCompleted={handleTogglePrayerFromHome}
-              onSecretTrigger={handleOpenDevPreview}
+              onSecretTrigger={handleOpenAdmin}
             />
           </div>
         )}

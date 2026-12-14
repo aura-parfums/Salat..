@@ -177,6 +177,27 @@ async function startServer(): Promise<void> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
+  // Allow the native Android WebView to use the same authenticated admin API.
+  app.use('/api/v1/admin', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+  app.use('/api/v1/apk-source', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
   const httpServer = http.createServer(app);
 
   // 1. Service Health
@@ -1057,6 +1078,91 @@ async function startServer(): Promise<void> {
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
   };
+
+  // 11. Anonymous Daily Active App Installations (rolling 24-hour window)
+  const getUsageRedisConfig = () => {
+    const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\\/+$/, '');
+    const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+    return url && token ? { url, token } : null;
+  };
+
+  const runUsageRedisPipeline = async (commands: string[][]): Promise<unknown[]> => {
+    const config = getUsageRedisConfig();
+    if (!config) throw new Error('DAU_STORAGE_NOT_CONFIGURED');
+    const response = await fetch(`${config.url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+    });
+    if (!response.ok) throw new Error('DAU_STORAGE_REQUEST_FAILED');
+    const payload = (await response.json()) as Array<{ result?: unknown; error?: string }>;
+    if (!Array.isArray(payload) || payload.some((item) => item.error)) {
+      throw new Error('DAU_STORAGE_RESPONSE_INVALID');
+    }
+    return payload.map((item) => item.result);
+  };
+
+  const ACTIVE_USERS_KEY = 'salatk:analytics:active-installations:24h';
+  const ACTIVE_USERS_WINDOW_MS = 24 * 60 * 60 * 1000;
+  const usageCors = (res: Response): void => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  };
+
+  app.options('/api/v1/usage/active', (_req: Request, res: Response) => {
+    usageCors(res);
+    res.status(204).end();
+  });
+
+  app.post('/api/v1/usage/active', async (req: Request, res: Response) => {
+    usageCors(res);
+    const installationId = typeof req.body?.installationId === 'string' ? req.body.installationId.trim() : '';
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(installationId)) {
+      res.status(400).json({ error: 'Invalid installation identifier' });
+      return;
+    }
+    if (!getUsageRedisConfig()) {
+      res.status(503).json({ error: 'Daily active user analytics storage is not configured.' });
+      return;
+    }
+
+    const now = Date.now();
+    const cutoff = now - ACTIVE_USERS_WINDOW_MS;
+    const privacySecret = process.env.DAU_HASH_SECRET?.trim() || process.env.ADMIN_PASSCODE?.trim() || process.env.ADMIN_PASSWORD?.trim() || 'salatk-anonymous-usage-v1';
+    const anonymousMember = crypto.createHash('sha256').update(`${privacySecret}:${installationId}`).digest('hex');
+    try {
+      await runUsageRedisPipeline([
+        ['ZADD', ACTIVE_USERS_KEY, String(now), anonymousMember],
+        ['ZREMRANGEBYSCORE', ACTIVE_USERS_KEY, '-inf', String(cutoff)],
+      ]);
+      res.status(202).json({ ok: true });
+    } catch {
+      res.status(503).json({ error: 'Daily active user analytics storage is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/v1/admin/analytics/active-users', requireAdminBearer, async (_req: Request, res: Response) => {
+    if (!getUsageRedisConfig()) {
+      res.status(503).json({ error: 'إحصائية المستخدمين تحتاج إلى إعداد KV_REST_API_URL و KV_REST_API_TOKEN في Vercel.' });
+      return;
+    }
+    const now = Date.now();
+    try {
+      const results = await runUsageRedisPipeline([
+        ['ZREMRANGEBYSCORE', ACTIVE_USERS_KEY, '-inf', String(now - ACTIVE_USERS_WINDOW_MS)],
+        ['ZCARD', ACTIVE_USERS_KEY],
+      ]);
+      const count = Number(results[1]);
+      if (!Number.isFinite(count) || count < 0) throw new Error('Invalid active user count');
+      res.json({ activeUsers24h: count, windowHours: 24, updatedAt: new Date(now).toISOString() });
+    } catch {
+      res.status(503).json({ error: 'تعذر قراءة إحصائية المستخدمين من مخزن البيانات.' });
+    }
+  });
 
   app.options('/api/v1/bug-reports', (_req: Request, res: Response) => {
     setPublicBugCorsHeaders(res);

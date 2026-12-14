@@ -1,5 +1,6 @@
 const INSTALLATION_ID_KEY = 'salatk_anonymous_installation_id_v1';
-const PRODUCTION_API_ORIGIN = 'https://salaatk.vercel.app';
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
 
 function getInstallationId(): string {
   const existing = localStorage.getItem(INSTALLATION_ID_KEY);
@@ -18,13 +19,15 @@ function getInstallationId(): string {
 
 export async function trackDailyActiveUser(): Promise<void> {
   try {
-    const isNativeAssetOrigin =
-      window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:';
-    const apiOrigin = isNativeAssetOrigin ? PRODUCTION_API_ORIGIN : '';
+    const endpoint = `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent('/api/v1/usage/active')}`;
     const installationId = getInstallationId();
-    await fetch(`${apiOrigin}/api/v1/usage/active`, {
+    await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       body: JSON.stringify({ installationId }),
       keepalive: true,
     });

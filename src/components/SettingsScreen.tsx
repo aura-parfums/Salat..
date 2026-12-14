@@ -440,12 +440,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
                   desc: 'تظهر شاشة التذكير فوق الهاتف بأكمله ولا تختفي إلا بعد التأكيد بأداء الصلاة.',
                   icon: PrayerLockIcon,
                 },
-                {
-                  id: 'repeat_reminder' as PrayerReminderMode,
-                  title: 'التذكير المتكرر (بدون حجب أو قفل)',
-                  desc: 'يترك الهاتف والتطبيقات مفتوحة ويرسل تنبيهاً صوتياً متكرراً كل فترة تحددها حتى تؤكد الصلاة.',
-                  icon: MinaretBellIcon,
-                },
               ] as const
             ).map((option) => {
               const Icon = option.icon;
@@ -484,36 +478,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
               );
             })}
 
-            {settings.reminderMode === 'repeat_reminder' && (
-              <div className="px-4 sm:px-5 py-3.5 flex flex-col gap-2.5 bg-salat-surface-soft/50">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-salat-text">تكرار التذكير كل:</span>
-                  <span className="font-bold text-salat-accent tabular-nums">
-                    {settings.repeatReminderMinutes}{' '}
-                    {settings.repeatReminderMinutes <= 10 ? 'دقائق' : 'دقيقة'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-salat-surface-alt">
-                  {([5, 10, 15, 20, 30] as RepeatReminderMinutes[]).map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        onUpdateSettings({ ...settings, repeatReminderMinutes: mins });
-                      }}
-                      className={`py-2 min-h-[40px] rounded-lg text-xs font-bold tabular-nums transition-colors ${
-                        settings.repeatReminderMinutes === mins
-                          ? 'bg-salat-accent text-salat-on-accent'
-                          : 'text-salat-muted hover:text-salat-text'
-                      }`}
-                    >
-                      {mins} د
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+}
           </div>
         </section>
 

@@ -1081,7 +1081,7 @@ async function startServer(): Promise<void> {
 
   // 11. Anonymous Daily Active App Installations (rolling 24-hour window)
   const getUsageRedisConfig = () => {
-    const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\\/+$/, '');
+    const url = (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
     const token = (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
     return url && token ? { url, token } : null;
   };

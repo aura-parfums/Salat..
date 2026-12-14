@@ -65,6 +65,8 @@ async function verifyPassword(candidate: string): Promise<boolean> {
   }
 }
 async function rateCount(bucket: string, windowMs: number): Promise<number> {
+  await db.from("salat_rate_limit_events").delete()
+    .lt("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
   const bucketHash = await sha256(bucket);
   const { error: insertError } = await db.from("salat_rate_limit_events").insert({ bucket_hash: bucketHash });
   if (insertError) throw insertError;
@@ -245,6 +247,8 @@ Deno.serve(async (req: Request) => {
       const installationId = typeof body.installationId === "string" ? body.installationId.trim() : "";
       if (!/^[A-Za-z0-9_-]{20,80}$/.test(installationId)) return json({ error: "Invalid installation identifier" }, 400);
       const installationHash = await sha256(installationId);
+      await db.from("salat_active_installations").delete()
+        .lt("last_seen_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
       const { error } = await db.from("salat_active_installations").upsert(
         { installation_hash: installationHash, last_seen_at: new Date().toISOString() },
         { onConflict: "installation_hash" },
@@ -281,6 +285,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (method === "POST" && route === "/api/v1/admin/login") {
+      await db.from("salat_admin_sessions").delete().lt("expires_at", new Date().toISOString());
       const count = await rateCount(`login:${clientIp(req)}`, 5 * 60 * 1000);
       if (count > 8) return json({ error: "محاولات كثيرة جداً، انتظر قليلاً ثم أعد المحاولة." }, 429);
       const body = await req.json().catch(() => ({}));

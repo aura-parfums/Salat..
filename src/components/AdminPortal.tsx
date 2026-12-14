@@ -122,7 +122,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     async (token: string) => {
       setBugReportsLoading(true);
       try {
-        const res = await fetch(adminApiUrl('/api/v1/admin/bug-reports', {
+        const res = await fetch(adminApiUrl('/api/v1/admin/bug-reports'), {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -208,7 +208,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const fetchOverview = useCallback(
     async (token: string) => {
       try {
-        const res = await fetch(adminApiUrl('/api/v1/admin/overview', {
+        const res = await fetch(adminApiUrl('/api/v1/admin/overview'), {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -304,7 +304,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setRepoSaving(true);
     setRepoMsg(null);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/apk-source', {
+      const res = await fetch(adminApiUrl('/api/v1/apk-source'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -347,7 +347,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setConfigSaving(true);
     setConfigMsg(null);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/admin/config', {
+      const res = await fetch(adminApiUrl('/api/v1/admin/config'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -384,7 +384,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setHealthLoading(true);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/admin/health-check', {
+      const res = await fetch(adminApiUrl('/api/v1/admin/health-check'), {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (res.ok) {

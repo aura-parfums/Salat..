@@ -6,7 +6,7 @@ export type AdhanVoiceId = 'default' | 'makkah' | 'madinah' | 'afasy' | 'custom'
 export type FadeInMode = 'off' | 'fajr' | 'all';
 export type PreAdhanMinutes = 0 | 10 | 15;
 export type AutoDndMinutes = 15 | 20;
-export type PrayerReminderMode = 'app_blocker' | 'strict_lock' | 'repeat_reminder';
+export type PrayerReminderMode = 'app_blocker' | 'strict_lock';
 export type RepeatReminderMinutes = 5 | 10 | 15 | 20 | 30;
 
 export interface SalatSettings {
@@ -99,11 +99,11 @@ export const DEFAULT_SALAT_SETTINGS: SalatSettings = {
 export const STORAGE_SETTINGS_KEY = 'prayer_app_settings_v1';
 
 export function loadSalatSettings(): SalatSettings {
-  const autoLite = detectLowEndDevice();
+  // Keep the full visual experience enabled by default; never force Lite Mode from device heuristics.
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
     if (!raw) {
-      return { ...DEFAULT_SALAT_SETTINGS, liteMode: autoLite };
+      return { ...DEFAULT_SALAT_SETTINGS };
     }
     const parsed = JSON.parse(raw) as Partial<SalatSettings>;
     const validVoice =
@@ -138,12 +138,11 @@ export function loadSalatSettings(): SalatSettings {
         typeof parsed.sunnahFastingEnabled === 'boolean'
           ? parsed.sunnahFastingEnabled
           : DEFAULT_SALAT_SETTINGS.sunnahFastingEnabled,
+      // Migrate the removed no-lock repeat reminder mode to the app-blocker reminder.
       reminderMode:
-        parsed.reminderMode === 'app_blocker' ||
-        parsed.reminderMode === 'strict_lock' ||
-        parsed.reminderMode === 'repeat_reminder'
-          ? parsed.reminderMode
-          : DEFAULT_SALAT_SETTINGS.reminderMode,
+        parsed.reminderMode === 'strict_lock'
+          ? 'strict_lock'
+          : 'app_blocker',
       repeatReminderMinutes:
         parsed.repeatReminderMinutes === 5 ||
         parsed.repeatReminderMinutes === 10 ||
@@ -164,7 +163,7 @@ export function loadSalatSettings(): SalatSettings {
         typeof parsed.uiSoundsEnabled === 'boolean'
           ? parsed.uiSoundsEnabled
           : DEFAULT_SALAT_SETTINGS.uiSoundsEnabled,
-      liteMode: typeof parsed.liteMode === 'boolean' ? parsed.liteMode : autoLite,
+      liteMode: typeof parsed.liteMode === 'boolean' ? parsed.liteMode : false,
       floatingTasbihWidget:
         typeof parsed.floatingTasbihWidget === 'boolean'
           ? parsed.floatingTasbihWidget
@@ -173,7 +172,7 @@ export function loadSalatSettings(): SalatSettings {
     uiSounds.setEnabled(loaded.uiSoundsEnabled);
     return loaded;
   } catch {
-    return { ...DEFAULT_SALAT_SETTINGS, liteMode: autoLite };
+    return { ...DEFAULT_SALAT_SETTINGS };
   }
 }
 

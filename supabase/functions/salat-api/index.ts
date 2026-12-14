@@ -239,7 +239,23 @@ Deno.serve(async (req: Request) => {
 
     if (method === "GET" && route === "/api/v1/apk-meta") {
       const cfg = await getConfig();
-      return json(await releaseMeta(cfg.github_repo || DEFAULT_REPO) || { available: false });
+      const repo = normalizeRepo(cfg.github_repo) || DEFAULT_REPO;
+      const githubMeta = await releaseMeta(repo);
+      if (githubMeta) return json(githubMeta);
+      const customUrl = safeUrl(cfg.custom_apk_url || "");
+      if (customUrl) {
+        return json({
+          available: true, source: "custom", downloadUrl: customUrl,
+          version: "1.0.0", versionCode: 1, minAndroid: "Android 7.0+",
+          sizeLabel: "APK", githubRepo: repo,
+        });
+      }
+      const directGithubUrl = `https://github.com/${repo}/releases/latest/download/Salat-latest.apk`;
+      return json({
+        available: true, source: "github", downloadUrl: directGithubUrl,
+        directGithubUrl, version: "", versionCode: 0,
+        minAndroid: "Android 7.0+", sizeLabel: "APK", githubRepo: repo,
+      });
     }
 
     if (method === "POST" && route === "/api/v1/usage/active") {

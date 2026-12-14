@@ -144,6 +144,11 @@ Deno.serve(async (req: Request) => {
       return json({ announcementText: cfg.announcement_text || "" });
     }
 
+    if (method === "GET" && route === "/api/v1/apk-meta") {
+      const cfg = await getConfig();
+      return json(await releaseMeta(cfg.github_repo || DEFAULT_REPO) || { available: false });
+    }
+
     if (method === "POST" && route === "/api/v1/usage/active") {
       const body = await req.json().catch(() => ({}));
       const installationId = typeof body.installationId === "string" ? body.installationId.trim() : "";

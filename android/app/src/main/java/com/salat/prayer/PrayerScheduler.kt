@@ -164,6 +164,8 @@ object PrayerScheduler {
             .edit()
             .putString(KEY_SETTINGS_JSON, settingsJson)
             .apply()
+        // The no-lock repeat reminder mode was removed; cancel any legacy pending repeat alarm.
+        cancelRepeatReminder(context)
         scheduleNextPrayers(context)
     }
 
@@ -189,12 +191,11 @@ object PrayerScheduler {
                 fridayRemindersEnabled = obj.optBoolean("fridayRemindersEnabled", true),
                 autoDndEnabled = obj.optBoolean("autoDndEnabled", false),
                 autoDndMinutes = obj.optInt("autoDndMinutes", 15).let { if (it == 20) 20 else 15 },
-                reminderMode = obj.optString("reminderMode", "app_blocker").let {
-                    when (it) {
-                        "strict_lock" -> "strict_lock"
-                        "repeat_reminder" -> "repeat_reminder"
-                        else -> "app_blocker"
-                    }
+                // Migrate legacy no-lock repeat mode to the supported app-blocker reminder.
+                reminderMode = if (obj.optString("reminderMode", "app_blocker") == "strict_lock") {
+                    "strict_lock"
+                } else {
+                    "app_blocker"
                 },
                 repeatReminderMinutes = obj.optInt("repeatReminderMinutes", 10).let {
                     if (it == 5 || it == 10 || it == 15 || it == 20 || it == 30) it else 10

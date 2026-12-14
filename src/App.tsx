@@ -288,6 +288,16 @@ export default function App() {
     loadSavedRepeatPrayer
   );
 
+  // Remove any persisted state from the retired no-lock repeat reminder feature.
+  useEffect(() => {
+    setActiveRepeatPrayer(null);
+    try {
+      localStorage.removeItem(STORAGE_REPEAT_KEY);
+    } catch {
+      // Ignore storage cleanup errors
+    }
+  }, []);
+
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [adhkarInitialTab, setAdhkarInitialTab] = useState<AdhkarScreenTab | undefined>(undefined);
   const [isQuranAudioActive, setIsQuranAudioActive] = useState<boolean>(

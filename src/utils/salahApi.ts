@@ -78,6 +78,13 @@ const STORAGE_CITIES_CACHE_KEY = 'prayer_app_api_cities_v1';
 const STORAGE_TIMINGS_PREFIX = 'prayer_app_api_timings_v1_';
 const STORAGE_ALADHAN_PREFIX = 'prayer_app_aladhan_timings_v1_';
 
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+function resolveBackendUrl(url: string): string {
+  return url.startsWith('/api/') || url.startsWith('/api-docs.json')
+    ? `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent(url)}`
+    : url;
+}
 const UPSTREAM_SALAH_BASE = 'https://api-salah.vercel.app';
 const UPSTREAM_ALADHAN_BASE = 'https://api.aladhan.com/v1';
 
@@ -106,8 +113,12 @@ async function safeFetchJson<T>(url: string, timeoutMs = 4800): Promise<T | null
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
+    const backendUrl = resolveBackendUrl(url);
+    const res = await fetch(backendUrl, {
+      headers: {
+        Accept: 'application/json',
+        ...(backendUrl.startsWith(SUPABASE_API_ENDPOINT) ? { apikey: SUPABASE_PUBLISHABLE_KEY } : {}),
+      },
       signal: controller?.signal,
     });
     if (!res.ok) return null;

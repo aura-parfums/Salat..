@@ -116,6 +116,7 @@ class PrayerOverlayService : Service() {
     private var currentDateKey = ""
     private var currentVoiceId = "default"
     private var currentFadeIn = false
+    private var adhanRetryCount = 0
     private var isAppBlockerMode = false
     private var currentBlockedAppLabel = ""
     private var lastAppPollTriggerMs = 0L
@@ -340,6 +341,7 @@ class PrayerOverlayService : Service() {
         currentDateKey = intent.getStringExtra("dateKey") ?: currentDateKey
         currentVoiceId = intent.getStringExtra("voiceId") ?: currentVoiceId
         currentFadeIn = intent.getBooleanExtra("fadeIn", false)
+        adhanRetryCount = 0
 
         if (activeMode == "strict_lock" || activeMode == "app_blocker") {
             PrayerScheduler.enqueuePendingLock(
@@ -689,13 +691,14 @@ class PrayerOverlayService : Service() {
                 }
                 abandonAdhanAudioFocus()
                 releaseAdhanWakeLock()
-                switchToReminderMode()
+                scheduleAdhanRetry()
                 true
             }
 
             activeMp.start()
             mediaPlayer = activeMp
             isAdhanAudioPlaying = true
+            adhanRetryCount = 0
 
             if (currentFadeIn) {
                 startFadeInRamp(activeMp)
@@ -715,6 +718,30 @@ class PrayerOverlayService : Service() {
             }
             abandonAdhanAudioFocus()
             releaseAdhanWakeLock()
+            scheduleAdhanRetry()
+        }
+    }
+
+    private fun scheduleAdhanRetry() {
+        if (adhanRetryCount < 2) {
+            adhanRetryCount += 1
+            PrayerScheduler.recordDiagnosticEvent(
+                this,
+                event = "adhan_audio_retry_$adhanRetryCount",
+                prayerLabel = "$currentPrayerNameAr ($currentTime24h)"
+            )
+            mainHandler.postDelayed({
+                if (!isDestroyed && !isInReminderMode) {
+                    startAzanAudio()
+                }
+            }, 1_800L)
+        } else {
+            PrayerScheduler.recordDiagnosticEvent(
+                this,
+                event = "adhan_audio_failed",
+                prayerLabel = "$currentPrayerNameAr ($currentTime24h)",
+                errorDetail = "Playback failed after two retries"
+            )
             switchToReminderMode()
         }
     }
@@ -781,6 +808,7 @@ class PrayerOverlayService : Service() {
         val activeMp = mp ?: run {
             abandonAdhanAudioFocus()
             releaseAdhanWakeLock()
+            scheduleAdhanRetry()
             return
         }
         startPreparedAdhanPlayer(activeMp, alarmAttrs, allowRawRetry = usedExternalSource)

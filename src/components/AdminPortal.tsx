@@ -34,12 +34,18 @@ import { triggerHaptic } from '../utils/haptics';
 import { uiSounds } from '../utils/uiSounds';
 import appEmblemImg from '../assets/images/salat_app_icon_v2_1797088717521.jpg';
 
-const ADMIN_API_BASE =
-  typeof window !== 'undefined' &&
-  (window.location.hostname === 'appassets.androidplatform.net' || window.location.protocol === 'file:')
-    ? 'https://salaatk.vercel.app'
-    : '';
-const adminApiUrl = (path: string): string => `${ADMIN_API_BASE}${path}`;
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
+const adminApiUrl = (path: string): string =>
+  `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent(path)}`;
+const adminApiFetch = (path: string, init: RequestInit = {}): Promise<Response> =>
+  fetch(adminApiUrl(path), {
+    ...init,
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      ...((init.headers || {}) as Record<string, string>),
+    },
+  });
 
 interface AdminPortalProps {
   authToken: string | null;
@@ -122,7 +128,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     async (token: string) => {
       setBugReportsLoading(true);
       try {
-        const res = await fetch(adminApiUrl('/api/v1/admin/bug-reports'), {
+        const res = await adminApiFetch('/api/v1/admin/bug-reports', {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -177,7 +183,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       setActiveUsersLoading(true);
       setActiveUsersError(null);
       try {
-        const res = await fetch(adminApiUrl('/api/v1/admin/analytics/active-users'), {
+        const res = await adminApiFetch('/api/v1/admin/analytics/active-users', {
           headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -208,7 +214,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const fetchOverview = useCallback(
     async (token: string) => {
       try {
-        const res = await fetch(adminApiUrl('/api/v1/admin/overview'), {
+        const res = await adminApiFetch('/api/v1/admin/overview', {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
@@ -276,7 +282,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const handleLogout = async () => {
     if (authToken) {
       try {
-        await fetch(adminApiUrl('/api/v1/admin/logout'), {
+        await adminApiFetch('/api/v1/admin/logout', {
           method: 'POST',
           headers: { Authorization: `Bearer ${authToken}` },
         });
@@ -304,7 +310,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setRepoSaving(true);
     setRepoMsg(null);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/apk-source'), {
+      const res = await adminApiFetch('/api/v1/apk-source', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -347,7 +353,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setConfigSaving(true);
     setConfigMsg(null);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/admin/config'), {
+      const res = await adminApiFetch('/api/v1/admin/config', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -384,7 +390,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setHealthLoading(true);
     try {
-      const res = await fetch(adminApiUrl('/api/v1/admin/health-check'), {
+      const res = await adminApiFetch('/api/v1/admin/health-check', {
         headers: { Authorization: `Bearer ${authToken}` },
       });
       if (res.ok) {
@@ -403,7 +409,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
+      const res = await adminApiFetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -440,7 +446,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
+      const res = await adminApiFetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${authToken}`,

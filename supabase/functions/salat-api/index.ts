@@ -232,12 +232,12 @@ Deno.serve(async (req: Request) => {
       return new Response(upstream.body, { status: 200, headers: { ...corsHeaders, "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=2592000" } });
     }
 
-    if (method === "GET" && route === "/api/v1/site-config") {
+    if (method === "GET" && routePath === "/api/v1/site-config") {
       const cfg = await getConfig();
       return json({ announcementText: cfg.announcement_text || "" });
     }
 
-    if (method === "GET" && route === "/api/v1/apk-meta") {
+    if (method === "GET" && routePath === "/api/v1/apk-meta") {
       const cfg = await getConfig();
       const repo = normalizeRepo(cfg.github_repo) || DEFAULT_REPO;
       const githubMeta = await releaseMeta(repo);
@@ -258,7 +258,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (method === "POST" && route === "/api/v1/usage/active") {
+    if (method === "POST" && routePath === "/api/v1/usage/active") {
       const body = await req.json().catch(() => ({}));
       const installationId = typeof body.installationId === "string" ? body.installationId.trim() : "";
       if (!/^[A-Za-z0-9_-]{20,80}$/.test(installationId)) return json({ error: "Invalid installation identifier" }, 400);
@@ -275,7 +275,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true }, 202);
     }
 
-    if (method === "POST" && route === "/api/v1/bug-reports") {
+    if (method === "POST" && routePath === "/api/v1/bug-reports") {
       const count = await rateCount(`report:${clientIp(req)}`, 15 * 60 * 1000);
       if (count > 6) return json({ error: "تم إرسال عدة بلاغات متتالية، يرجى الانتظار قليلاً قبل المحاولة مجدداً." }, 429);
       const body = await req.json().catch(() => ({}));
@@ -302,7 +302,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, reportId: report.id, createdAt: now }, 201);
     }
 
-    if (method === "POST" && route === "/api/v1/admin/login") {
+    if (method === "POST" && routePath === "/api/v1/admin/login") {
       await db.from("salat_admin_sessions").delete().lt("expires_at", new Date().toISOString());
       const count = await rateCount(`login:${clientIp(req)}`, 5 * 60 * 1000);
       if (count > 8) return json({ error: "محاولات كثيرة جداً، انتظر قليلاً ثم أعد المحاولة." }, 429);
@@ -317,11 +317,11 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, token, expiresAt });
     }
 
-    if (method === "GET" && route === "/api/v1/admin/status") {
+    if (method === "GET" && routePath === "/api/v1/admin/status") {
       return json({ configured: true, envLocked: true, authenticated: await adminSession(req) });
     }
 
-    if (method === "POST" && route === "/api/v1/admin/logout") {
+    if (method === "POST" && routePath === "/api/v1/admin/logout") {
       const header = req.headers.get("authorization") || "";
       const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
       if (token) {
@@ -331,11 +331,11 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true });
     }
 
-    if (route.startsWith("/api/v1/admin/") || route === "/api/v1/apk-source") {
+    if (routePath.startsWith("/api/v1/admin/") || routePath === "/api/v1/apk-source") {
       if (!(await adminSession(req))) return json({ error: "يرجى تسجيل الدخول كمشرف للمتابعة" }, 401);
     }
 
-    if (method === "GET" && route === "/api/v1/admin/overview") {
+    if (method === "GET" && routePath === "/api/v1/admin/overview") {
       const cfg = await getConfig();
       const repo = normalizeRepo(cfg.github_repo) || DEFAULT_REPO;
       return json({
@@ -346,7 +346,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (method === "POST" && route === "/api/v1/admin/config") {
+    if (method === "POST" && routePath === "/api/v1/admin/config") {
       const body = await req.json().catch(() => ({}));
       const announcementText = typeof body.announcementText === "string" ? body.announcementText.trim().slice(0, 240) : "";
       const rawUrl = typeof body.customApkUrl === "string" ? body.customApkUrl.trim() : "";
@@ -359,7 +359,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, siteConfig: { announcementText, customApkUrl: rawUrl ? safeUrl(rawUrl) : "" } });
     }
 
-    if (method === "POST" && route === "/api/v1/apk-source") {
+    if (method === "POST" && routePath === "/api/v1/apk-source") {
       const body = await req.json().catch(() => ({}));
       const raw = typeof body.githubRepo === "string" ? body.githubRepo.trim() : "";
       const repo = raw ? normalizeRepo(raw) : "";
@@ -373,7 +373,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, githubRepo: repo, releaseMeta: repo ? await releaseMeta(repo) : null });
     }
 
-    if (method === "GET" && route === "/api/v1/admin/analytics/active-users") {
+    if (method === "GET" && routePath === "/api/v1/admin/analytics/active-users") {
       const since = new Date(Date.now() - ACTIVE_WINDOW_MS).toISOString();
       const { count, error } = await db.from("salat_active_installations")
         .select("installation_hash", { count: "exact", head: true }).gte("last_seen_at", since);
@@ -381,7 +381,7 @@ Deno.serve(async (req: Request) => {
       return json({ activeUsers24h: count ?? 0, windowHours: 24, updatedAt: new Date().toISOString() });
     }
 
-    if (method === "GET" && route === "/api/v1/admin/bug-reports") {
+    if (method === "GET" && routePath === "/api/v1/admin/bug-reports") {
       const { data, error } = await db.from("salat_bug_reports").select("*").order("created_at", { ascending: false }).limit(300);
       if (error) throw error;
       const reports = (data || []).map(toReport);
@@ -396,8 +396,8 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (method === "PATCH" && route.startsWith("/api/v1/admin/bug-reports/")) {
-      const id = decodeURIComponent(route.slice("/api/v1/admin/bug-reports/".length));
+    if (method === "PATCH" && routePath.startsWith("/api/v1/admin/bug-reports/")) {
+      const id = decodeURIComponent(routePath.slice("/api/v1/admin/bug-reports/".length));
       if (!/^RPT-[A-Z0-9]{4,12}$/.test(id)) return json({ error: "معرّف البلاغ غير صالح" }, 400);
       const body = await req.json().catch(() => ({}));
       const { data: existing, error: readError } = await db.from("salat_bug_reports").select("*").eq("id", id).maybeSingle();
@@ -412,8 +412,8 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, report: toReport(data) });
     }
 
-    if (method === "DELETE" && route.startsWith("/api/v1/admin/bug-reports/")) {
-      const id = decodeURIComponent(route.slice("/api/v1/admin/bug-reports/".length));
+    if (method === "DELETE" && routePath.startsWith("/api/v1/admin/bug-reports/")) {
+      const id = decodeURIComponent(routePath.slice("/api/v1/admin/bug-reports/".length));
       if (!/^RPT-[A-Z0-9]{4,12}$/.test(id)) return json({ error: "معرّف البلاغ غير صالح" }, 400);
       const { data, error } = await db.from("salat_bug_reports").delete().eq("id", id).select("id");
       if (error) throw error;
@@ -421,7 +421,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true });
     }
 
-    if (method === "GET" && route === "/api/v1/admin/health-check") {
+    if (method === "GET" && routePath === "/api/v1/admin/health-check") {
       const ping = async (label: string, target: string) => {
         const start = Date.now();
         try {

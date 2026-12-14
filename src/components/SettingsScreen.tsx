@@ -477,7 +477,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = React.memo(
               );
             })}
 
-}
           </div>
         </section>
 

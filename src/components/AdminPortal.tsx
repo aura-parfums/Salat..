@@ -403,7 +403,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -440,7 +440,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     if (!authToken) return;
     setBugActionId(reportId);
     try {
-      const res = await fetch(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(adminApiUrl(`/api/v1/admin/bug-reports/${encodeURIComponent(reportId)}`), {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${authToken}`,

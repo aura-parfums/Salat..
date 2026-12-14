@@ -139,6 +139,97 @@ Deno.serve(async (req: Request) => {
   const method = req.method.toUpperCase();
 
   try {
+    const routeUrl = new URL(route, "https://salat.internal");
+    const routePath = routeUrl.pathname;
+    const routeQuery = routeUrl.searchParams;
+
+    if (method === "GET" && routePath === "/api/v1/health") {
+      const upstream = await fetch("https://api-salah.vercel.app/api/v1/health", { signal: AbortSignal.timeout(6000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    if (method === "GET" && routePath === "/api/v1/available-cities") {
+      const upstream = await fetch("https://api-salah.vercel.app/api/v1/available-cities", { signal: AbortSignal.timeout(6000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    if (method === "GET" && routePath === "/api/v1/prayer-times") {
+      const cityId = (routeQuery.get("cityId") || "").trim();
+      if (!/^\d{1,5}$/.test(cityId)) return json({ error: "Invalid cityId parameter" }, 400);
+      const upstream = await fetch(`https://api-salah.vercel.app/api/v1/prayer-times?cityId=${encodeURIComponent(cityId)}`, { signal: AbortSignal.timeout(6500) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    if (method === "GET" && routePath === "/api/v1/aladhan-calendar") {
+      const year = Number(routeQuery.get("year"));
+      const month = Number(routeQuery.get("month"));
+      const latitude = Number(routeQuery.get("latitude"));
+      const longitude = Number(routeQuery.get("longitude"));
+      const methodId = Number(routeQuery.get("method") || 3);
+      if (!Number.isInteger(year) || year < 2020 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12 || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        return json({ error: "Invalid calendar query parameters" }, 400);
+      }
+      const params = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude), method: String(Number.isInteger(methodId) && methodId >= 0 && methodId <= 99 ? methodId : 3) });
+      const timezone = routeQuery.get("timezonestring");
+      if (timezone) params.set("timezonestring", timezone);
+      const upstream = await fetch(`https://api.aladhan.com/v1/calendar/${year}/${month}?${params}`, { signal: AbortSignal.timeout(9000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    if (method === "GET" && routePath === "/api-docs.json") {
+      const upstream = await fetch("https://api-salah.vercel.app/api-docs.json", { signal: AbortSignal.timeout(8000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    if (method === "GET" && routePath === "/api/v1/quran/surahs") {
+      const upstream = await fetch("https://api.alquran.cloud/v1/surah", { signal: AbortSignal.timeout(8000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    const surahMatch = routePath.match(/^\/api\/v1\/quran\/surah\/(\d+)$/);
+    if (method === "GET" && surahMatch) {
+      const number = Number(surahMatch[1]);
+      if (!Number.isInteger(number) || number < 1 || number > 114) return json({ error: "Invalid Surah number (1-114)" }, 400);
+      const upstream = await fetch(`https://api.alquran.cloud/v1/surah/${number}/quran-uthmani`, { signal: AbortSignal.timeout(8000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    const pageMatch = routePath.match(/^\/api\/v1\/quran\/page\/(\d+)$/);
+    if (method === "GET" && pageMatch) {
+      const number = Number(pageMatch[1]);
+      if (!Number.isInteger(number) || number < 1 || number > 604) return json({ error: "Invalid Mushaf page number (1-604)" }, 400);
+      const upstream = await fetch(`https://api.alquran.cloud/v1/page/${number}/quran-uthmani`, { signal: AbortSignal.timeout(8000) });
+      return new Response(await upstream.text(), { status: upstream.status, headers: corsHeaders });
+    }
+    const adhanMatch = routePath.match(/^\/api\/v1\/adhan-audio\/([a-z0-9_-]+)$/i);
+    if (method === "GET" && adhanMatch) {
+      const sources: Record<string, string> = {
+        makkah: "https://cdn.aladhan.com/audio/adhans/a1.mp3",
+        madinah: "https://cdn.aladhan.com/audio/adhans/a2.mp3",
+        afasy: "https://cdn.aladhan.com/audio/adhans/a4.mp3",
+      };
+      const target = sources[adhanMatch[1]];
+      if (!target) return json({ error: "Unknown Adhan voice" }, 404);
+      const upstream = await fetch(target, { signal: AbortSignal.timeout(15000) });
+      if (!upstream.ok) return json({ error: "Failed to load Adhan audio" }, 502);
+      return new Response(upstream.body, { status: 200, headers: { ...corsHeaders, "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=604800" } });
+    }
+    const recitationMatch = routePath.match(/^\/api\/v1\/recitation-audio\/([^/]+)\/(\d+)\/(\d+)$/);
+    if (method === "GET" && recitationMatch) {
+      const folders: Record<string, string> = {
+        "ar.yasseraldossari": "Yasser_Ad-Dossary_128kbps",
+        "ar.alafasy": "Alafasy_128kbps",
+        "ar.husary": "Husary_128kbps",
+        "ar.minshawi": "Minshawy_Murattal_128kbps",
+        "ar.abdulbasitmurattal": "Abdul_Basit_Murattal_64kbps",
+        "ar.mahermuaiqly": "MaherAlMuaiqly128kbps",
+      };
+      const reciter = decodeURIComponent(recitationMatch[1]);
+      const folder = folders[reciter];
+      const surah = Number(recitationMatch[2]);
+      const ayah = Number(recitationMatch[3]);
+      if (!folder || !Number.isInteger(surah) || surah < 1 || surah > 114 || !Number.isInteger(ayah) || ayah < 1 || ayah > 286) {
+        return json({ error: "Invalid recitation parameters" }, 400);
+      }
+      const target = `https://everyayah.com/data/${folder}/${String(surah).padStart(3, "0")}${String(ayah).padStart(3, "0")}.mp3`;
+      const upstream = await fetch(target, { signal: AbortSignal.timeout(15000) });
+      if (!upstream.ok) return json({ error: "Failed to load recitation audio" }, 502);
+      return new Response(upstream.body, { status: 200, headers: { ...corsHeaders, "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=2592000" } });
+    }
+
     if (method === "GET" && route === "/api/v1/site-config") {
       const cfg = await getConfig();
       return json({ announcementText: cfg.announcement_text || "" });

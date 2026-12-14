@@ -96,7 +96,7 @@ async function releaseMeta(repoInput: string) {
     const version = String(release.tag_name || release.name || "1.0.0").replace(/^v/i, "").trim();
     const buildMatch = `${release.tag_name || ""} ${release.body || ""}`.match(/build[:\s#-]*(\d+)/i);
     return {
-      available: true, source: "github", downloadUrl: "/api/v1/apk-download",
+      available: true, source: "github", downloadUrl: apk.browser_download_url,
       directGithubUrl: apk.browser_download_url, version,
       versionCode: buildMatch ? Number(buildMatch[1]) : 1,
       minAndroid: "Android 7.0+",

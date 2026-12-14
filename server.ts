@@ -112,8 +112,22 @@ const ADMIN_FALLBACK_SCRYPT_HEX =
   'd652b033fedde6189d3388922fd5799063715c06a48db0ef025fe454178b0f5ca34ca368ed6e33990d11e052246de731a0b2e2f76b6b506c56a9157d5cd62cfd';
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-const adminSessions = new Map<string, number>();
 const loginFailures = new Map<string, { count: number; resetAt: number }>();
+
+function getAdminSessionSecret(): string {
+  return (
+    process.env.ADMIN_SESSION_SECRET?.trim() ||
+    process.env.ADMIN_PASSCODE?.trim() ||
+    process.env.ADMIN_PASSWORD?.trim() ||
+    ADMIN_FALLBACK_SCRYPT_HEX
+  );
+}
+
+function createAdminSessionToken(expiresAt: number): string {
+  const payload = Buffer.from(JSON.stringify({ role: 'admin', exp: expiresAt })).toString('base64url');
+  const signature = crypto.createHmac('sha256', getAdminSessionSecret()).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
 
 function verifyAdminPassword(candidate: string): boolean {
   const configured =
@@ -140,15 +154,6 @@ function getClientIp(req: Request): string {
   return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
-function pruneExpiredAdminSessions(): void {
-  const now = Date.now();
-  for (const [token, expiresAt] of adminSessions.entries()) {
-    if (expiresAt <= now) {
-      adminSessions.delete(token);
-    }
-  }
-}
-
 function extractBearerToken(req: Request): string {
   const authHeader = req.headers.authorization;
   if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
@@ -159,9 +164,26 @@ function extractBearerToken(req: Request): string {
 
 function isSessionValid(token: string): boolean {
   if (!token) return false;
-  pruneExpiredAdminSessions();
-  const expiresAt = adminSessions.get(token);
-  return Boolean(expiresAt && expiresAt > Date.now());
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, suppliedSignature] = parts;
+  if (!payload || !suppliedSignature) return false;
+  const expectedSignature = crypto
+    .createHmac('sha256', getAdminSessionSecret())
+    .update(payload)
+    .digest('base64url');
+  const supplied = Buffer.from(suppliedSignature);
+  const expected = Buffer.from(expectedSignature);
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return false;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      role?: unknown;
+      exp?: unknown;
+    };
+    return claims.role === 'admin' && typeof claims.exp === 'number' && claims.exp > Date.now();
+  } catch {
+    return false;
+  }
 }
 
 function requireAdminBearer(req: Request, res: Response, next: NextFunction): void {
@@ -173,7 +195,7 @@ function requireAdminBearer(req: Request, res: Response, next: NextFunction): vo
   next();
 }
 
-async function startServer(): Promise<void> {
+async function startServer(): Promise<express.Application> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '16kb' }));
@@ -775,16 +797,13 @@ async function startServer(): Promise<void> {
     }
 
     loginFailures.delete(ip);
-    pruneExpiredAdminSessions();
-    const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = now + ADMIN_SESSION_TTL_MS;
-    adminSessions.set(token, expiresAt);
+    const token = createAdminSessionToken(expiresAt);
     res.json({ ok: true, token, expiresAt });
   });
 
-  app.post('/api/v1/admin/logout', (req: Request, res: Response) => {
-    const token = extractBearerToken(req);
-    if (token) adminSessions.delete(token);
+  app.post('/api/v1/admin/logout', (_req: Request, res: Response) => {
+    // Admin tokens are short-lived signed tokens; the client discards the token on logout.
     res.json({ ok: true });
   });
 
@@ -1451,6 +1470,12 @@ async function startServer(): Promise<void> {
     res.status(404).json({ error: 'API route not found' });
   });
 
+  // Vercel serves the static Vite output separately and forwards /api/* to api/[...path].ts.
+  // Return the configured Express app instead of starting a long-lived listener.
+  if (process.env.VERCEL) {
+    return app;
+  }
+
   // Mount Vite in dev, or serve static dist/ in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -1480,6 +1505,7 @@ async function startServer(): Promise<void> {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
+  return app;
 }
 
-void startServer();
+export const serverAppPromise = startServer();

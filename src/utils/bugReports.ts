@@ -103,27 +103,11 @@ export function collectBugDiagnostics(
   };
 }
 
-function resolveBugReportEndpoint(): string | null {
-  const configuredBase = (
-    (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
-  )
-    .trim()
-    .replace(/\/+$/, '');
+const SUPABASE_API_ENDPOINT = 'https://favwbudzhsblilrujtcw.supabase.co/functions/v1/salat-api';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_vfGYCB7UIndhht__iKYMRg_vw7wbLyH';
 
-  if (configuredBase && /^https?:\/\//i.test(configuredBase)) {
-    return `${configuredBase}/api/v1/bug-reports`;
-  }
-
-  if (typeof window === 'undefined') return '/api/v1/bug-reports';
-
-  const host = window.location.hostname;
-  const proto = window.location.protocol;
-  // Local Android WebView asset origin has no Express backend unless VITE_API_BASE_URL is configured
-  if (proto === 'file:' || host === 'appassets.androidplatform.net') {
-    return null;
-  }
-
-  return '/api/v1/bug-reports';
+function resolveBugReportEndpoint(): string {
+  return `${SUPABASE_API_ENDPOINT}?path=${encodeURIComponent('/api/v1/bug-reports')}`;
 }
 
 export function formatBugReportClipboardText(
@@ -218,6 +202,7 @@ export async function submitBugReport(
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },

@@ -184,7 +184,7 @@ export const WebsitePortal: React.FC<WebsitePortalProps> = ({
               setApkMeta({
                 ...data,
                 downloadUrl: data.downloadUrl || data.directGithubUrl || getDirectGithubApkUrl(repoToUse),
-                directGithubUrl: data.directGithubUrl || getDirectGithubApkUrl(repoToUse),
+                directGithubUrl: data.directGithubUrl || data.downloadUrl || getDirectGithubApkUrl(repoToUse),
                 githubRepo: repoToUse,
               });
               if (data.version) return;

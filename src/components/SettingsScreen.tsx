@@ -31,7 +31,6 @@ import {
   FadeInMode,
   PrayerReminderMode,
   PreAdhanMinutes,
-  RepeatReminderMinutes,
   resolveAdhanVoiceUrl,
   SalatSettings,
 } from '../utils/salatSettings';

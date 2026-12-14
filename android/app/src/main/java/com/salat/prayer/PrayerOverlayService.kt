@@ -731,7 +731,7 @@ class PrayerOverlayService : Service() {
                 prayerLabel = "$currentPrayerNameAr ($currentTime24h)"
             )
             mainHandler.postDelayed({
-                if (!isDestroyed && !isInReminderMode) {
+                if (isServiceRunning && !isInReminderMode) {
                     startAzanAudio()
                 }
             }, 1_800L)
